@@ -75,6 +75,7 @@ from .semantic import (
     decline_semantic_prompt,
     encode_passages_smart,
     encode_queries_smart,
+    ensure_semantic_index_synced,
     get_semantic_status,
     import_local_model,
     install_model,
@@ -715,11 +716,13 @@ def _main_impl(argv: list[str] | None = None) -> int:
 
     p_sdec = sub.add_parser("semantic-decline")
     p_sdec.add_argument("--reset", action="store_true")
+    p_sdec.add_argument("--snooze-days", type=float, default=None, help="Remind again after N days instead of dismissing permanently.")
     _add_data_args(p_sdec)
     p_sdec.add_argument("--json", action="store_true")
 
     p_sins = sub.add_parser("semantic-install")
     p_sins.add_argument("--model", required=True, choices=sorted(MODEL_SPECS))
+    p_sins.add_argument("--source", default="huggingface", help="Verified source ID (e.g. huggingface, modelscope, hf-mirror).")
     p_sins.add_argument("--approve-download", action="store_true")
     _add_data_args(p_sins)
     p_sins.add_argument("--json", action="store_true")
@@ -867,6 +870,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 },
             }
         is_corrupt = env["env_state"] == "db_corrupt"
+        sem_st_obj = get_semantic_status(paths, str(default_graph["graph_id"]) if (default_graph and default_graph.get("graph_id")) else None)
         out_st: dict[str, object] = {
             "ok": not is_corrupt,
             "initialized": env["initialized"],
@@ -881,9 +885,12 @@ def _main_impl(argv: list[str] | None = None) -> int:
             "state_db": str(paths.state_db),
             "default_graph": default_graph,
             "registered_graph_count": len(glist),
-            "semantic_status": get_semantic_status(paths, str(default_graph["graph_id"]) if (default_graph and default_graph.get("graph_id")) else None)["semantic_status"],
+            "semantic_status": sem_st_obj["semantic_status"],
             "tools": tools_out,
         }
+        ip = sem_st_obj.get("install_prompt")
+        if isinstance(ip, dict) and ip.get("should_prompt"):
+            out_st["semantic_install_prompt"] = ip
         if env.get("hint"):
             out_st["hint"] = env["hint"]
         print(json.dumps(out_st, ensure_ascii=False))
@@ -2547,9 +2554,10 @@ def _main_impl(argv: list[str] | None = None) -> int:
         graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
         if gerr or graph_dir is None or gid is None:
             return _print_graph_error(gerr or "invalid_graph", paths)
-        sem_st = str(get_semantic_status(paths, gid)["semantic_status"])
+        sem_res_obj = get_semantic_status(paths, gid)
+        sem_st = str(sem_res_obj["semantic_status"])
         if not paths.state_db.exists():
-            print(json.dumps({
+            out_uninit_res: dict[str, object] = {
                 "ok": True, "initialized": False, "env_state": env["env_state"], "mode": args.mode,
                 "role": "dynamic_overview_hint_only_query_before_concluding",
                 "graph_id": gid, "instance_id": env["instance_id"], "state_token": "",
@@ -2557,7 +2565,11 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "counts": {"total": 0, "formal": 0, "candidate": 0, "correction": 0, "legacy_unapproved_ai": 0, "topics": 0},
                 "topics": [], "active_tasks": [], "maps": [], "principles_and_corrections": [],
                 "recent_revisions_and_open_issues": [],
-            }, ensure_ascii=False))
+            }
+            ip_r0 = sem_res_obj.get("install_prompt")
+            if isinstance(ip_r0, dict) and ip_r0.get("should_prompt"):
+                out_uninit_res["semantic_install_prompt"] = ip_r0
+            print(json.dumps(out_uninit_res, ensure_ascii=False))
             return 0
         rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
         eff_r = rules if (persisted_r is not None or cli_r is not None) else None
@@ -2577,6 +2589,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
             )
         finally:
             ro_conn.close()
+        ip_r1 = sem_res_obj.get("install_prompt")
+        if isinstance(ip_r1, dict) and ip_r1.get("should_prompt"):
+            res_doc["semantic_install_prompt"] = ip_r1
         print(json.dumps(res_doc, ensure_ascii=False))
         return 0
 
@@ -2593,12 +2608,13 @@ def _main_impl(argv: list[str] | None = None) -> int:
     if args.cmd == "semantic-decline":
         paths = resolve_paths(args.data_root, trial=args.trial)
         ensure_dirs(paths)
-        print(json.dumps(decline_semantic_prompt(paths, dismissed=not args.reset), ensure_ascii=False))
-        return 0
+        res_dec = decline_semantic_prompt(paths, dismissed=not args.reset, snooze_days=args.snooze_days)
+        print(json.dumps(res_dec, ensure_ascii=False))
+        return 0 if res_dec.get("ok") else 2
 
     if args.cmd == "semantic-install":
         paths = resolve_paths(args.data_root, trial=args.trial)
-        ok_si, res_si = install_model(paths, args.model, approve_download=args.approve_download)
+        ok_si, res_si = install_model(paths, args.model, approve_download=args.approve_download, source=args.source)
         if ok_si:
             ok_v, v_msg, _ = verify_installed_model(resolve_model_root(paths), args.model)
             res_si["verified"] = ok_v
@@ -2854,13 +2870,24 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 explain=args.explain,
             )
             sem_status_used = "skipped_exact_id" if args.target_ids else ("disabled" if args.semantic == "off" else "not_installed")
+            sem_sync_info: dict[str, object] | None = None
             if not args.target_ids and args.semantic != "off" and (args.query or args.queries):
                 s_info = get_semantic_status(paths, gid)
                 sem_status_used = str(s_info["semantic_status"])
-                if sem_status_used == "ready":
+                if sem_status_used in ("ready", "index_missing", "index_stale"):
                     try:
                         active_mid = str(s_info["active_model"])
                         spec = MODEL_SPECS[active_mid]
+                        # Zero-maintenance incremental sync (pure SQLite <2ms when fresh; zero model load if nothing pending).
+                        sync_out = ensure_semantic_index_synced(conn, paths, gid, model_id=active_mid, max_items_per_sync=16)
+                        if sync_out.get("encoded_items") or sync_out.get("removed_items") or sync_out.get("partial") or sync_out.get("meta_reset"):
+                            sem_sync_info = {
+                                "encoded_items": sync_out.get("encoded_items", 0),
+                                "removed_items": sync_out.get("removed_items", 0),
+                                "remaining_items": sync_out.get("remaining_items", 0),
+                                "partial": bool(sync_out.get("partial", False)),
+                            }
+                        sem_status_used = "ready"
                         q_list = list(args.queries or []) + ([args.query] if args.query else [])
                         q_vecs = encode_queries_smart(paths, active_mid, q_list)
                         allowed_sem = compute_semantic_allowed_ids(
@@ -2988,6 +3015,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 return 2
             budget_info["rules_changed_rescan_recommended"] = rules_changed
             budget_info["semantic_status"] = sem_status_used
+            if sem_sync_info is not None:
+                budget_info["semantic_sync"] = sem_sync_info
             out_cards: dict[str, object] = {
                 "ok": True,
                 "mode": "cards",

@@ -54,7 +54,20 @@ USER_TOOLS.*.md
 # 自动生成的本机 Skill 链接 / 联接
 .agents/skills/
 
-# 运行时、构建与测试产物
+# 运行时、模型权重、向量索引、构建与测试产物
+*.onnx
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.part
+models/
+model_cache/
+runtime/
+semantic_vectors_*.sqlite*
+.worker_*.json
+.worker_*.lock
 __pycache__/
 *.py[cod]
 .pytest_cache/

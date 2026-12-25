@@ -17,8 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-FORBIDDEN_EXTS = {".db", ".sqlite", ".sqlite3", ".zip", ".bundle", ".7z", ".tar"}
+FORBIDDEN_EXTS = {".db", ".sqlite", ".sqlite3", ".sqlite-shm", ".sqlite-wal", ".db-shm", ".db-wal", ".zip", ".bundle", ".7z", ".tar", ".onnx", ".gguf", ".safetensors", ".pt", ".pth", ".ckpt", ".part"}
 FORBIDDEN_NAMES = {"bootstrap.json", "config.json", "graphs.json", "instance.json", "USER_TOOLS.md"}
+FORBIDDEN_PREFIXES = (".worker_",)
 BINARY_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".ico", ".webp", ".pdf"}
 
 # Controlled synthetic test fixtures explicitly permitted inside `tests/` only.
@@ -105,8 +106,11 @@ def scan(repo_root: Path, mode: str, terms_file: str | None = None, check_identi
 
     for rel in _git_files(mode, repo_root):
         p = Path(rel)
-        if p.name in FORBIDDEN_NAMES or (p.suffix.lower() in FORBIDDEN_EXTS):
+        if p.name in FORBIDDEN_NAMES or p.name.startswith(FORBIDDEN_PREFIXES) or (p.suffix.lower() in FORBIDDEN_EXTS):
             findings.append(f"{rel}:0:forbidden_filename_or_extension")
+            continue
+        if ".venv" in p.parts or "models" in p.parts:
+            findings.append(f"{rel}:0:forbidden_model_or_venv_path")
             continue
         if p.suffix.lower() in BINARY_EXTS:
             continue

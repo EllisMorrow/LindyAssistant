@@ -33,7 +33,70 @@ from .paths import REPO_ROOT, StoragePaths, is_inside_repo, read_instance_id
 CHUNK_SCHEME = "struct_v1"
 DEFAULT_RRF_K = 60
 DEFAULT_SEMANTIC_MIN_SCORE = 0.42
+DEFAULT_PROMPT_COOLDOWN_DAYS = 7.0
+RUNTIME_DEPS_APPROX_MB = 150
 REQUIRED_RUNTIME_PACKAGES = ("onnxruntime", "tokenizers", "numpy")
+
+
+@dataclass(frozen=True)
+class DownloadSourceSpec:
+    source_id: str
+    kind: str  # "official" | "mirror_cn"
+    label: str
+    base_url_template: str  # formatted with {hf_repo}, {hf_revision}
+    verified_note: str
+
+
+# Only live-probed, exact-file-verified sources are listed here.
+# Unverified or mismatched candidates (e.g. ModelScope onnx-community/bge-m3-ONNX,
+# Modelers 404/SPA, Gitee AI 404, GitCode HF SSL EOF, OpenI 401) are intentionally excluded.
+MODEL_DOWNLOAD_SOURCES: dict[str, tuple[DownloadSourceSpec, ...]] = {
+    "bge-m3": (
+        DownloadSourceSpec(
+            source_id="huggingface",
+            kind="official",
+            label="Hugging Face（官方发布源）",
+            base_url_template="https://huggingface.co/{hf_repo}/resolve/{hf_revision}",
+            verified_note="5/5 files HTTP 206 Range + exact byte size verified (pinned revision).",
+        ),
+        DownloadSourceSpec(
+            source_id="modelscope",
+            kind="mirror_cn",
+            label="ModelScope 魔搭社区（国内镜像）",
+            base_url_template="https://modelscope.cn/models/{hf_repo}/resolve/master",
+            verified_note="5/5 files exact byte size + full 64-char SHA-256 verified via ModelScope API & cdn-lfs-cn-1 (master sha fcfa0e19...; mainland China latency not directly tested from this environment).",
+        ),
+        DownloadSourceSpec(
+            source_id="hf-mirror",
+            kind="mirror_cn",
+            label="HF-Mirror（国内镜像入口）",
+            base_url_template="https://hf-mirror.com/{hf_repo}/resolve/{hf_revision}",
+            verified_note="5/5 files HTTP 206 Range + exact byte size verified (redirected to us.aws.cdn.hf.co from this network; mainland China latency not directly tested).",
+        ),
+    ),
+    "multilingual-e5-base": (
+        DownloadSourceSpec(
+            source_id="huggingface",
+            kind="official",
+            label="Hugging Face（官方发布源）",
+            base_url_template="https://huggingface.co/{hf_repo}/resolve/{hf_revision}",
+            verified_note="Pinned revision with full 64-char SHA-256 manifest.",
+        ),
+        DownloadSourceSpec(
+            source_id="hf-mirror",
+            kind="mirror_cn",
+            label="HF-Mirror（国内镜像入口）",
+            base_url_template="https://hf-mirror.com/{hf_repo}/resolve/{hf_revision}",
+            verified_note="Pinned revision mirror; final files verified against pinned SHA-256.",
+        ),
+    ),
+}
+
+UNVERIFIED_SOURCE_NOTES = (
+    "Xenova/bge-m3 has 1 true independent official host (hf.co is a redirect alias, not a separate source). "
+    "2 China mirrors verified exact-match (modelscope, hf-mirror). Excluded: ModelScope onnx-community/bge-m3-ONNX "
+    "(bytes/SHA-256 mismatch), Modelers (404/SPA HTML), Gitee AI (404), GitCode HF (SSL EOF), OpenI (401)."
+)
 
 
 @dataclass(frozen=True)
@@ -239,6 +302,8 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
     active_model = str(cfg.get("semantic_model") or "bge-m3")
     idle_minutes = float(cfg.get("semantic_idle_minutes", DEFAULT_IDLE_MINUTES))
     prompt_dismissed = bool(cfg.get("semantic_prompt_dismissed", False))
+    prompt_last_shown = str(cfg.get("semantic_prompt_last_shown_at") or "") or None
+    prompt_cooldown_days = float(cfg.get("semantic_prompt_cooldown_days", DEFAULT_PROMPT_COOLDOWN_DAYS))
     runtime_py = str(cfg.get("semantic_runtime_python") or "") or None
     runtime_py_ok = bool(runtime_py and Path(runtime_py).is_file())
     deps = check_runtime_deps()
@@ -310,6 +375,28 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
         "runtime_python": runtime_py,
         "runtime_python_exists": runtime_py_ok,
         "prompt_dismissed": prompt_dismissed,
+        "install_prompt": compute_install_prompt_info(
+            status=status,
+            enabled=enabled,
+            prompt_dismissed=prompt_dismissed,
+            last_shown_at=prompt_last_shown,
+            cooldown_days=prompt_cooldown_days,
+            active_model=active_model,
+        ),
+        "download_sources": {
+            mid: [
+                {
+                    "source_id": ds.source_id,
+                    "kind": ds.kind,
+                    "label": ds.label,
+                    "url": ds.base_url_template.format(hf_repo=MODEL_SPECS[mid].hf_repo, hf_revision=MODEL_SPECS[mid].hf_revision),
+                    "verified_note": ds.verified_note,
+                }
+                for ds in srcs
+            ]
+            for mid, srcs in MODEL_DOWNLOAD_SOURCES.items()
+        },
+        "source_audit_note": UNVERIFIED_SOURCE_NOTES,
         "vector_chunk_count": vec_count,
         "indexed_model": vec_model,
         "available_models": {
@@ -387,8 +474,80 @@ def encode_passages_smart(paths: StoragePaths, model_id: str, passages: list[str
     return _encode_texts_smart(paths, model_id, "encode_passages", passages, timeout_s=180.0)
 
 
-def decline_semantic_prompt(paths: StoragePaths, *, dismissed: bool = True) -> dict[str, object]:
-    _save_config_keys(paths, {"semantic_prompt_dismissed": dismissed})
+def compute_install_prompt_info(
+    *,
+    status: str,
+    enabled: bool,
+    prompt_dismissed: bool,
+    last_shown_at: str | None,
+    cooldown_days: float = DEFAULT_PROMPT_COOLDOWN_DAYS,
+    active_model: str = "bge-m3",
+) -> dict[str, object]:
+    """Read-only install reminder decision (ZERO network calls, ZERO config writes)."""
+    spec = MODEL_SPECS.get(active_model) or MODEL_SPECS["bge-m3"]
+    model_mb = round(spec.total_bytes / (1024 * 1024), 1)
+    model_dec_mb = round(spec.total_bytes / 1_000_000)
+    total_mb = round(model_mb + RUNTIME_DEPS_APPROX_MB)
+    if not enabled:
+        should, reason = False, "disabled"
+    elif status in ("ready", "index_missing", "index_stale"):
+        should, reason = False, "already_installed"
+    elif status == "index_corrupt":
+        should, reason = False, "index_corrupt"
+    elif prompt_dismissed:
+        should, reason = False, "dismissed"
+    else:
+        should, reason = True, "eligible"
+        if last_shown_at and cooldown_days > 0:
+            try:
+                prev_dt = datetime.fromisoformat(last_shown_at.replace("Z", "+00:00"))
+                if prev_dt.tzinfo is None:
+                    prev_dt = prev_dt.replace(tzinfo=timezone.utc)
+                elapsed_days = (datetime.now(timezone.utc) - prev_dt).total_seconds() / 86400.0
+                if elapsed_days < cooldown_days:
+                    should, reason = False, "cooldown"
+            except ValueError:
+                pass
+    msg = (
+        f"林迪助手已正常启用。当前使用基础检索模式，可以选择安装约 {model_dec_mb} MB（{model_mb} MiB）"
+        f"的本地离线语义模型（{spec.model_id} INT8 ONNX，另需约 {RUNTIME_DEPS_APPROX_MB} MiB 隔离运行依赖，"
+        f"合计约 {total_mb} MiB），增强模糊表达、口语及跨语言检索。是否现在下载？也可以直接继续使用。"
+    )
+    return {
+        "should_prompt": should,
+        "reason": reason,
+        "recommended_model": spec.model_id,
+        "model_download_bytes": spec.total_bytes,
+        "model_download_mb": model_mb,
+        "runtime_deps_approx_mb": RUNTIME_DEPS_APPROX_MB,
+        "total_approx_mb": total_mb,
+        "cooldown_days": float(cooldown_days),
+        "last_shown_at": last_shown_at,
+        "message": msg,
+    }
+
+
+def decline_semantic_prompt(
+    paths: StoragePaths,
+    *,
+    dismissed: bool = True,
+    snooze_days: float | None = None,
+) -> dict[str, object]:
+    """Persist reminder preference out-of-repo (permanent decline, snooze cooldown, or reset)."""
+    if snooze_days is not None:
+        if snooze_days < 0:
+            return {"ok": False, "error": "snooze_days_must_be_non_negative"}
+        ts = _now_iso()
+        _save_config_keys(paths, {
+            "semantic_prompt_dismissed": False,
+            "semantic_prompt_last_shown_at": ts,
+            "semantic_prompt_cooldown_days": float(snooze_days),
+        })
+        return {"ok": True, "semantic_prompt_dismissed": False, "semantic_prompt_last_shown_at": ts, "cooldown_days": float(snooze_days)}
+    updates: dict[str, object] = {"semantic_prompt_dismissed": dismissed}
+    if not dismissed:
+        updates["semantic_prompt_last_shown_at"] = ""
+    _save_config_keys(paths, updates)
     return {"ok": True, "semantic_prompt_dismissed": dismissed}
 
 
@@ -472,27 +631,65 @@ def import_local_model(paths: StoragePaths, model_id: str, source_dir: Path) -> 
         raise
 
 
+def list_download_sources(model_id: str) -> list[DownloadSourceSpec]:
+    return list(MODEL_DOWNLOAD_SOURCES.get(model_id, ()))
+
+
 def install_model(
     paths: StoragePaths,
     model_id: str,
     *,
     approve_download: bool = False,
+    source: str = "huggingface",
+    max_retries: int = 2,
+    base_url_override: str | None = None,
 ) -> tuple[bool, dict[str, object]]:
-    """Explicitly approved download from pinned official Hugging Face revision ONLY.
+    """Explicitly approved download from a verified source (or explicit local mock override).
 
-    Never executes remote scripts, never switches to unverified mirrors, resumes/verifies `.part`
-    files, and skips already-verified files.
+    Guarantees:
+    - Refuses without `approve_download=True`.
+    - Never executes remote scripts; verifies exact bytes + pinned 64-char SHA-256 BEFORE atomic install.
+    - Supports transient retry, HTTP 206 `.part` resume, and atomic replacement without damaging existing verified files.
+    - Skips re-downloading when model is already installed and passes integrity verification.
     """
+    import time as _time
+
     if not approve_download:
-        return False, {"error": "explicit_download_approval_required", "hint": "Pass --approve-download only after user confirms model name and size."}
+        return False, {"error": "explicit_download_approval_required", "hint": "Pass --approve-download only after user confirms model name, size, and source."}
     if model_id not in MODEL_SPECS:
         return False, {"error": f"unknown_model_id:{model_id}"}
     spec = MODEL_SPECS[model_id]
+
+    if base_url_override:
+        base_url = base_url_override.rstrip("/")
+        source_used = "custom_override"
+    else:
+        srcs = {s.source_id: s for s in list_download_sources(model_id)}
+        if source not in srcs:
+            return False, {
+                "error": f"unknown_or_unverified_source:{source}",
+                "allowed_sources": sorted(srcs),
+            }
+        base_url = srcs[source].base_url_template.format(hf_repo=spec.hf_repo, hf_revision=spec.hf_revision).rstrip("/")
+        source_used = source
+
     mroot = resolve_model_root(paths)
     mdir = mroot / model_id
+    # Short-circuit: never re-download an already-installed, SHA-256 verified model.
+    ok_existing, _, existing_info = verify_installed_model(mroot, model_id)
+    if ok_existing:
+        return True, {
+            "ok": True,
+            "already_installed": True,
+            "model_id": model_id,
+            "source": source_used,
+            "path": str(mdir),
+            "files": {f["path"]: f["sha256"] for f in (existing_info.get("files") or [])},
+        }
+
     mdir.mkdir(parents=True, exist_ok=True)
     file_shas: dict[str, str] = {}
-    base_url = f"https://huggingface.co/{spec.hf_repo}/resolve/{spec.hf_revision}"
+    downloaded_count = 0
 
     for fs in spec.files:
         dst = mdir / fs.rel_path
@@ -502,41 +699,74 @@ def install_model(
             if not fs.sha256_prefix or sha.startswith(fs.sha256_prefix):
                 file_shas[fs.rel_path] = sha
                 continue
+
         part = dst.with_suffix(dst.suffix + ".part")
         url = f"{base_url}/{fs.url_path}"
-        start_pos = part.stat().st_size if part.is_file() else 0
-        headers = {"User-Agent": "LindyAssistant-OptionalSemantic/1.0"}
-        if start_pos > 0:
-            headers["Range"] = f"bytes={start_pos}-"
-        req = urllib.request.Request(url, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                code = getattr(resp, "status", 200)
-                mode = "ab" if (start_pos > 0 and code == 206) else "wb"
-                with part.open(mode) as out_f:
-                    for chunk in iter(lambda: resp.read(1024 * 1024), b""):
-                        out_f.write(chunk)
-        except Exception as exc:
-            return False, {"error": f"download_failed:{fs.rel_path}:{type(exc).__name__}", "partial_retained": part.is_file()}
+        last_err = ""
+        fetched = False
+        for attempt in range(max_retries + 1):
+            start_pos = part.stat().st_size if part.is_file() else 0
+            headers = {"User-Agent": "LindyAssistant-OptionalSemantic/1.0"}
+            if start_pos > 0:
+                headers["Range"] = f"bytes={start_pos}-"
+            req = urllib.request.Request(url, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    code = getattr(resp, "status", 200)
+                    mode = "ab" if (start_pos > 0 and code == 206) else "wb"
+                    with part.open(mode) as out_f:
+                        for chunk in iter(lambda: resp.read(1024 * 1024), b""):
+                            out_f.write(chunk)
+                fetched = True
+                break
+            except Exception as exc:
+                last_err = type(exc).__name__
+                if attempt < max_retries:
+                    _time.sleep(0.25 * (attempt + 1))
+        if not fetched:
+            return False, {
+                "error": f"download_failed:{fs.rel_path}:{last_err}",
+                "source": source_used,
+                "partial_retained": part.is_file(),
+            }
+
         actual_bytes = part.stat().st_size
         if fs.expected_bytes and actual_bytes != fs.expected_bytes:
             part.unlink(missing_ok=True)
-            return False, {"error": f"download_size_mismatch:{fs.rel_path}", "expected": fs.expected_bytes, "actual": actual_bytes}
+            return False, {
+                "error": f"download_size_mismatch:{fs.rel_path}",
+                "source": source_used,
+                "expected": fs.expected_bytes,
+                "actual": actual_bytes,
+            }
         sha = _sha256_file(part)
         if fs.sha256_prefix and not sha.startswith(fs.sha256_prefix):
             part.unlink(missing_ok=True)
-            return False, {"error": f"download_sha256_mismatch:{fs.rel_path}"}
-        part.replace(dst)
+            return False, {
+                "error": f"download_sha256_mismatch:{fs.rel_path}",
+                "source": source_used,
+            }
+        os.replace(part, dst)
         file_shas[fs.rel_path] = sha
+        downloaded_count += 1
 
     atomic_write_json(mdir / "manifest.json", {
         "model_id": model_id,
         "hf_repo": spec.hf_repo,
         "hf_revision": spec.hf_revision,
+        "source": source_used,
         "installed_at": _now_iso(),
         "files": file_shas,
     })
-    return True, {"ok": True, "model_id": model_id, "path": str(mdir), "files": file_shas}
+    return True, {
+        "ok": True,
+        "already_installed": False,
+        "downloaded_files": downloaded_count,
+        "model_id": model_id,
+        "source": source_used,
+        "path": str(mdir),
+        "files": file_shas,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -753,8 +983,14 @@ def sync_semantic_index(
     embed_passages_fn: Callable[[list[str]], list[list[float]]],
     dim: int,
     full_rebuild: bool = False,
+    max_items_per_sync: int | None = None,
 ) -> dict[str, object]:
-    """Incrementally sync derived vectors for active/candidate items; purge withdrawn/isolated."""
+    """Incrementally sync derived vectors for active/candidate items; purge withdrawn/isolated.
+
+    When `max_items_per_sync` is set, encodes at most that many pending items per call and
+    reports `partial=True` + `remaining_items` so queries stay responsive during large batches.
+    Zero model calls are made if nothing needs encoding (e.g. steady state or delete-only).
+    """
     spec = MODEL_SPECS.get(model_id)
     model_rev = spec.hf_revision if spec else "custom"
     inst_id = read_instance_id(paths) or ""
@@ -765,7 +1001,7 @@ def sync_semantic_index(
         vconn = _open_vector_db(vdb_p)
         try:
             meta = {str(r[0]): str(r[1]) for r in vconn.execute("SELECT key, value FROM semantic_meta").fetchall()}
-            if (
+            meta_reset = (
                 full_rebuild
                 or meta.get("instance_id") != inst_id
                 or meta.get("graph_id") != graph_id
@@ -773,7 +1009,8 @@ def sync_semantic_index(
                 or meta.get("model_revision") != model_rev
                 or meta.get("chunk_scheme") != CHUNK_SCHEME
                 or meta.get("dim") != str(dim)
-            ):
+            )
+            if meta_reset:
                 vconn.execute("DELETE FROM semantic_vectors")
                 vconn.executemany(
                     "INSERT OR REPLACE INTO semantic_meta (key, value) VALUES (?, ?)",
@@ -799,12 +1036,13 @@ def sync_semantic_index(
                 SELECT knowledge_id, title, content, conditions_json, exceptions_json
                 FROM knowledge_items
                 WHERE graph_id = ? AND status IN ('active', 'candidate')
+                ORDER BY updated_at DESC, knowledge_id ASC
                 """,
                 (graph_id,),
             ).fetchall()
 
             live_ids: set[str] = set()
-            to_encode: list[tuple[str, str, list[tuple[int, str, str]]]] = []
+            to_encode_all: list[tuple[str, str, list[tuple[int, str, str]]]] = []
             for kid, title, content, cond_j, exc_j in rows:
                 kid_s = str(kid)
                 live_ids.add(kid_s)
@@ -814,12 +1052,19 @@ def sync_semantic_index(
                 conds = json.loads(cond_j or "[]") if isinstance(cond_j, str) else []
                 excs = json.loads(exc_j or "[]") if isinstance(exc_j, str) else []
                 chunks = build_chunks_for_item(str(title or ""), str(content or ""), conds, excs)
-                to_encode.append((kid_s, fhash, chunks))
+                to_encode_all.append((kid_s, fhash, chunks))
 
-            # Purge removed / withdrawn / isolated items immediately
+            # Purge removed / withdrawn / isolated items immediately (zero model load).
             removed_ids = set(existing_hashes) - live_ids
             for rid in removed_ids:
                 vconn.execute("DELETE FROM semantic_vectors WHERE knowledge_id = ?", (rid,))
+
+            if max_items_per_sync is not None and len(to_encode_all) > max_items_per_sync:
+                to_encode = to_encode_all[:max_items_per_sync]
+                remaining = len(to_encode_all) - len(to_encode)
+            else:
+                to_encode = to_encode_all
+                remaining = 0
 
             flat_texts: list[str] = []
             flat_meta: list[tuple[str, str, int, str]] = []
@@ -839,20 +1084,48 @@ def sync_semantic_index(
                         (kid_s, cidx, crole, fhash, _pack_f32(vec)),
                     )
 
-            vconn.execute("INSERT OR REPLACE INTO semantic_meta (key, value) VALUES ('updated_at', ?)", (_now_iso(),))
-            vconn.commit()
+            if meta_reset or removed_ids or flat_texts:
+                vconn.execute("INSERT OR REPLACE INTO semantic_meta (key, value) VALUES ('updated_at', ?)", (_now_iso(),))
+                vconn.commit()
             total_chunks = int(vconn.execute("SELECT COUNT(*) FROM semantic_vectors").fetchone()[0])
             return {
                 "ok": True,
                 "model_id": model_id,
+                "meta_reset": meta_reset,
                 "encoded_items": len(to_encode),
                 "encoded_chunks": len(flat_texts),
                 "removed_items": len(removed_ids),
+                "remaining_items": remaining,
+                "partial": remaining > 0,
                 "total_chunks": total_chunks,
                 "vector_db": str(vdb_p),
             }
         finally:
             vconn.close()
+
+
+def ensure_semantic_index_synced(
+    state_conn: sqlite3.Connection,
+    paths: StoragePaths,
+    graph_id: str,
+    *,
+    model_id: str,
+    max_items_per_sync: int = 16,
+    embed_passages_fn: Callable[[list[str]], list[list[float]]] | None = None,
+) -> dict[str, object]:
+    """Zero-maintenance pre-query incremental sync (NO model load when already fresh)."""
+    spec = MODEL_SPECS[model_id]
+    fn = embed_passages_fn or (lambda batch: encode_passages_smart(paths, model_id, batch))
+    return sync_semantic_index(
+        state_conn,
+        paths,
+        graph_id,
+        model_id=model_id,
+        embed_passages_fn=fn,
+        dim=spec.dim,
+        full_rebuild=False,
+        max_items_per_sync=max_items_per_sync,
+    )
 
 
 def search_semantic_vectors(
