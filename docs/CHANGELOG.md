@@ -2,6 +2,25 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.3.36 — 第二代检索增强与可选离线语义混合召回（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 变更摘要
+
+- **WP1 收口（零 schema 变更）**：
+  - `search_index.py`：从 `_STAGE_C_STOP_BIGRAMS` 移除否定/顺序/比较/量词（`不能`/`不要`/`不是`/`没有`/`不会`/`之前`/`之后`/`不同`/`一样`/`太多`/`太少` 等），避免长句回退抹除关键逻辑方向（经回归与无关常识题验证零误命中反弹）。
+  - `cues.py` / `__main__.py`：`ingest`/`correct` 实质修订导致既有活跃线索失效时返回 `stale_cues`（`stale_count`、`knowledge_id`、`cue_refresh_recommended: true`），不静默复用旧线索。
+  - `LEARNING_GUIDE.md`：移除无来源 `--dialogue-source` 全局导航建议，全局概览统一指向动态只读 `resume`。
+- **WP4 动态概览、`state_token` 与单跳结构关系**：
+  - 新增纯标准库 `lindy_assistant/resume.py` 及 `resume --mode daily|deep` CLI 子命令（`mode=ro`、零扫盘、零模型）：计算实时可见 `state_token`（16 位哈希，可检测同数量原地修订与撤回替换）并输出权限安全概览。
+  - L2 `recall --compact --id` 返回 `rel` 单跳结构关系，L1 `recall --cards` 返回权限安全的 `f.corr` / `f.sup_by` / `f.ss` 计数标志（并精确收敛 `budget.returned_chars` 至最终 JSON 长度）。**明确边界**：仅覆盖 4 类结构关系（`manual_correction`、`superseded_by`、`same_source_non_independent`、`supersedes`），**不含**跨条目独立决定性反例关系。
+- **WP2 / WP3 可选离线语义引擎与按需驻留 Worker**：
+  - 新增 `lindy_assistant/semantic.py` 与 `lindy_assistant/semantic_worker.py`（核心默认仍纯标准库零依赖；不依赖 Caelune；严禁隐式自动下载）。
+  - 默认推荐 `Xenova/bge-m3` INT8 ONNX（另支持 `Xenova/multilingual-e5-base` INT8 ONNX），固定完整 64 位 SHA-256 校验，兼容 `tokenizers 1.0+` 与 `0.x`，结构感知分块保留尾部条件/例外，派生向量库独立存放于 `<cache_root>/semantic_vectors_<graph_id>.sqlite`，`recall --cards --semantic auto` 执行实时权限预过滤后的 FTS5 + 向量 RRF（`k=60`）融合。
+  - 按需无状态驻留 Worker：纯标准库 `AF_PIPE`（Windows 命名管道）/ `AF_UNIX` + 随机 `authkey`，无网络端口、无系统服务、无自启、不缓存正文/规则；默认闲置 30 分钟自动释放（仅有效推理完成重置），支持 `idle_minutes=0` 即用即放及手动 `semantic-unload`。
+  - 修复隔离 `.venv` 下 `semantic-rebuild` 及 `idle_minutes=0` 跨进程编码路径（统一走 `encode_passages_smart`/`encode_queries_smart`）。
+  - 新增 10 个语义管理子命令（CLI 共 `43` 个子命令）：`semantic-status`/`semantic-decline`/`semantic-install`/`semantic-import`/`semantic-verify`/`semantic-switch`/`semantic-rebuild`/`semantic-remove`/`semantic-idle`/`semantic-unload`。
+- **新增回归测试**：`tests/test_gen2_wp1_wp4_semantic.py`（全量共 `48` 套脱敏合成测试，schema 保持 `v11` 无需迁移）。
+
 ## v0.3.35 — 第二阶段：低成本认知继承与检索/检查点规范强化（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
 
 ### 变更摘要

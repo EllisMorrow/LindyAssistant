@@ -2,7 +2,7 @@
 
 > **产品定位**：林迪助手以 **AI Skill** 为核心使用入口，配套同仓库的轻量级本地 **Python 程序**（仅复制 `SKILL.md` 无法独立运行；不内置大语言模型）。  
 > **AI 自适应从零部署入口**：[AGENT-SETUP.md](AGENT-SETUP.md) · **外部工具与官方下载**：[EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md) · **第三方 MCP/CLI 扩展**：[EXTENDING-TOOLS.md](EXTENDING-TOOLS.md)  
-> 面向全新电脑上的用户与 AI Agent，所有路径均使用占位符。零第三方 Python 依赖，仅使用标准库。  
+> 面向全新电脑上的用户与 AI Agent，所有路径均使用占位符。**基础模式零第三方 Python 依赖**（仅使用标准库）；如需进一步增强跨表述口语召回，可在用户明确批准后在独立隔离 `.venv` 中启用可选离线语义增强（见第 8 节）。  
 > **获取说明**：当前仓库为私有开发仓库，未公开发行；安装前需由用户提供有访问权限的仓库地址或项目压缩包。
 
 ## 1. 环境要求
@@ -81,3 +81,10 @@ python "<NEW_PROJECT_ROOT>\scripts\setup_check.py"
    rmdir "%USERPROFILE%\.gemini\config\skills\LindyAssistant"
    ```
 2. 按需清理 `<APPDATA>\LindyAssistant-Trial` 与 `<LOCALAPPDATA>\LindyAssistant-Trial`。正式库 `<APPDATA>\LindyAssistant` 仅在你确认不需要历史知识与人工纠正时手动备份后删除。
+
+## 8. 可选离线语义增强（默认不安装、不自动下载）
+
+- **定位**：纯可选增强。不安装时所有核心能力均通过 Python 标准库与 SQLite FTS5 正常运行。
+- **推荐模型**：`Xenova/bge-m3` INT8 ONNX（约 558 MB，1024 维；隔离 `.venv` 需 `onnxruntime` CPU、`tokenizers`、`numpy`，合计约 151 MB）。
+- **启用方式**：先在独立 `.venv` 安装依赖并记录 `config.json` 中的 `semantic_runtime_python` 与 `model_root`，再在获得用户明确批准后执行 `semantic-install --model bge-m3 --approve-download`（或离线 `semantic-import`）与 `semantic-rebuild`。
+- **资源与隐私边界**：按需通过 Windows `AF_PIPE`（或 `AF_UNIX`）启动无状态编码 Worker，无网络端口、无系统服务、不自启、不缓存正文/规则；默认闲置 30 分钟自动释放，可设 `semantic-idle --minutes 0`（即用即放）或随时 `semantic-unload` 立即卸载。

@@ -1,11 +1,11 @@
-# CLI 命令参考（`v0.3.34` / schema `v11`）
+# CLI 命令参考（`v0.3.36` / schema `v11`）
 
 > 所有参数均经 `python LindyAssistant/run_lindy.py <cmd> --help` 与源码逐项核对。  
 > **快速合成体验**（免长参数）：`python scripts/demo.py [--json]`（仅标准库，使用 `examples/demo_garden/` 与自动清理的唯一临时目录）。  
 > 通用数据参数：多数命令支持 `--data-root <DIR>`（显式指定目录）、`--trial`（自动隔离到 `<APPDATA>\LindyAssistant-Trial`）与 `--json`（结构化 JSON 输出）。  
 > 统一调用前缀：`python "<SKILL_DIR>/run_lindy.py" <cmd> ...`（路径含中文或空格请加引号）。
 
-## 命令总览（共 32 个子命令）
+## 命令总览（共 43 个子命令）
 
 | 分组 | 子命令 | 可能本地写入 |
 |---|---|---|
@@ -14,7 +14,8 @@
 | 外部工具 | `tool-status`、`tool-set`、`tool-locate`、`qkv-search` | `tool-status`/`tool-locate`/`qkv-search` **零写入**；`tool-set` 写 `config.json` |
 | 权限规则 | `rules-set`、`rules-show` | `rules-show` **零写入**；`rules-set` 写规则并隔离/脱敏派生 Markdown |
 | 扫描与读取 | `scan`、`discover`、`read`、`read-batch`、`image-hash` | `scan`/`discover` 建/开 SQLite 与缓存；`read`/`read-batch` 索引未命中时写缓存；`image-hash` 零写入 |
-| 知识与检索 | `ingest`、`correct`、`retract`、`recall`、`cue-set`、`cue-list`、`index-rebuild` | `ingest`/`correct`/`retract`/`cue-set`/`index-rebuild` 写 SQLite（与派生视图）；`recall`/`cue-list` **未建库时不建库** |
+| 知识与检索 | `ingest`、`correct`、`retract`、`recall`、`resume`、`cue-set`、`cue-list`、`index-rebuild` | `ingest`/`correct`/`retract`/`cue-set`/`index-rebuild` 写 SQLite（与派生视图）；`recall`/`resume`/`cue-list` **未建库时不建库** |
+| 可选离线语义 | `semantic-status`、`semantic-decline`、`semantic-install`、`semantic-import`、`semantic-verify`、`semantic-switch`、`semantic-rebuild`、`semantic-remove`、`semantic-idle`、`semantic-unload` | `semantic-status`/`semantic-verify` **零写入**（不拉起 Worker、不重置闲置计时）；其余按需写配置/模型目录/派生向量库或释放进程 |
 | 任务检查点 | `task-save`、`task-list`、`task-show` | `task-list`/`task-show` **零写入**（`task-list` 以 `mode=ro` 校验权限并隐藏受限自由文本）；`task-save` 写检查点 |
 | 备份与迁移 | `backup-export`、`backup-verify`、`backup-restore` | `backup-verify` 零写入；其余写归档或目标空目录 |
 
@@ -137,12 +138,12 @@
 ## 7. 知识召回
 
 ### `recall`
-- **参数**：`[--graph G] [--rules JSON] [--topic T] [--query Q] [--queries Q1 Q2 ...] [--limit 20] [--max-chars N] [--include-candidates | --candidates-only | --formal-only] [--catalog | --cards | --compact] [--explain] [--layer|--layers map judgment case] [--prefer-layer {map,judgment,case}] [--exclude-ids ID...] [--id|--ids ID_OR_PREFIX...] [--alias-file JSON] [--data-root DIR] [--trial] [--json]`
+- **参数**：`[--graph G] [--rules JSON] [--topic T] [--query Q] [--queries Q1 Q2 ...] [--limit 20] [--max-chars N] [--include-candidates | --candidates-only | --formal-only] [--catalog | --cards | --compact] [--explain] [--semantic {auto,on,off}] [--layer|--layers map judgment case] [--prefer-layer {map,judgment,case}] [--exclude-ids ID...] [--id|--ids ID_OR_PREFIX...] [--alias-file JSON] [--data-root DIR] [--trial] [--json]`
 - **分层渐进召回（P1-C，零新增子命令）**：
   - `--catalog`（L0 极简知识目录，默认 `max_chars=1200`）：纯本地 SQL 聚合确定性生成（零 LLM、零正文加载、零持久缓存、零 N+1，兼容只读连接），默认含候选以提供意识，显式传 **`--formal-only`** 严格限正式、`--candidates-only` 严格限候选、`--topic <T>` 严格限主题（范围参数互斥）；不兼容参数（`--query`/`--queries`/`--id`/`--exclude-ids`/`--layer`/`--prefer-layer`/`--alias-file`/`--explain`/`--compact`/`--cards`）显式拒返 `rc=2`。`budget.returned_chars` 为所有字段（含 `rules_changed_rescan_recommended`）填充后的**精确最终 CLI JSON 长度**，并另报 `budget.payload_chars`（有效目录载荷长度，**不**宣称为精确 Token）；极小预算无法容纳最小响应时显式返回 `budget_exceeded: true`、`omission_reason: "budget_too_small"` 与 **`min_budget_for_empty`**（准确表达**正常空目录**所需的最低字符预算，不含超限诊断本身）。
-  - `--cards`（L1 低成本索引卡，默认 `max_chars=2000`）：复用与 `--compact` 相同的排序、正式优先、软性案例预留、实时鉴权与精确预算控制，返回唯一短 `id`、身份（`k`/`st`）、版本号 `r`（便于低成本识别同数量原地修订）、`tp`、`t`、`ly` 与最小标志 `f`（`cond`/`exc`/`img`/`src`/`sup`，其中 `sup` 为已鉴权单跳替代提示），**不含截断正文**以免裁掉否定词/条件；显式标记 `role: "index_cards_expand_before_deciding"`。
+  - `--cards`（L1 低成本索引卡，默认 `max_chars=2000`）：复用与 `--compact` 相同的排序、正式优先、软性案例预留、实时鉴权与精确预算控制，返回唯一短 `id`、身份（`k`/`st`）、版本号 `r`（便于低成本识别同数量原地修订）、`tp`、`t`、`ly` 与最小标志 `f`（`cond`/`exc`/`img`/`src`/`sup`，以及基于实时权限过滤的单跳结构关系计数标志 `corr`/`sup_by`/`ss`），**不含截断正文**以免裁掉否定词/条件；显式标记 `role: "index_cards_expand_before_deciding"`；当启用可选离线语义引擎且 `--semantic auto|on` 时与 FTS5 执行 RRF（`k=60`）融合并返回 `semantic_status`（如 `hybrid_rrf` / `not_installed`）；`budget.returned_chars` 精确收敛为最终输出 JSON 长度。
   - `--topic <T>` 为**精确匹配**（部分主题名检索请用 `--query`）；日常正式模式默认**不传** `--data-root`/`--trial`（由 `bootstrap.json` 决定）。
-  - L2 批量展开：`recall --compact --include-candidates --id <ID1> <ID2> ...`（**保持与 L1 相同的范围**：日常研究用 `--include-candidates`，仅正式时用 `--formal-only`，仅候选时用 `--candidates-only`；简单问题可直接一次召回，无需强走四层）。
+  - L2 批量展开：`recall --compact --include-candidates --id <ID1> <ID2> ...`（返回实时权限过滤的 `rel` 单跳结构关系：`manual_correction`、`superseded_by`、`same_source_non_independent`、`supersedes`；**不含**跨条目独立决定性反例关系。**保持与 L1 相同的范围**：日常研究用 `--include-candidates`，仅正式时用 `--formal-only`，仅候选时用 `--candidates-only`；简单问题可直接一次召回，无需强走四层）。
   - L3 核验：复用 `read`、`read-batch`、`image-hash`、`cue-list`。
 - **关键口径**：
   - **分区隔离**：默认 `recall` **不包含**候选知识；使用 `--include-candidates` 同时返回独立的 `items` 与 `candidates` 分区，或 `--candidates-only` 仅查候选。
@@ -158,6 +159,20 @@
 ### `cue-list`
 - **参数**：`--id <FULL_ID> [--include-stale] [--graph G] [--rules JSON] [--data-root DIR] [--trial] [--json]`
 - **用途**：按实时权威权限只读查看指定知识的检索线索；授权成功响应顶层额外返回当前整体 `cue_rev`（空线索初始为 `0`、全部清空或局部更新后仍为整体最新版本；`knowledge_cue_meta` 异常时返回 `cue_rev: null`、`cue_meta_status: "unavailable"` 与诊断提示）。`withdrawn`/`isolated`/动态撤权/跨图谱/规则损坏即使加 `--include-stale` 也一律拒绝，返回中性错误且**不泄露** `cue_rev` 或任何元数据；`--include-stale` 仅用于查看**仍有权限**但来源过期或已替代条目的历史线索。
+
+### `resume`（`v0.3.36`）
+- **参数**：`[--mode {daily,deep}] [--max-chars N] [--graph G] [--rules JSON] [--data-root DIR] [--trial] [--json]`
+- **用途**：纯只读（`mode=ro`、零扫盘、零模型加载）生成当前实时授权可见的知识概览、`state_token`（16 位哈希，可识别同数量原地修订与撤回替换）与主题/原则/纠正/检查点摘要。默认 `daily` 为 `1800` 字符，`deep` 为 `5000` 字符。
+
+### 可选离线语义增强命令（`v0.3.36`）
+- `semantic-status [--graph G] [--data-root DIR] [--trial] [--json]`：纯只读查看启用状态、模型目录、Worker 运行状态、已索引分块数与可用模型清单（**不拉起 Worker、不重置闲置计时**）。
+- `semantic-decline [--reset] [--data-root DIR] [--trial] [--json]`：记录用户暂不安装（避免反复提示）；`--reset` 重新允许提示。
+- `semantic-install --model {bge-m3,multilingual-e5-base} --approve-download [--data-root DIR] [--trial] [--json]`：仅在用户明确同意后下载并做完整 SHA-256 校验（不传 `--approve-download` 一律拒绝 `explicit_download_approval_required`）。
+- `semantic-import --model <ID> --from-dir <DIR>` / `semantic-verify --model <ID>`：离线导入本地模型目录及重新校验完整性。
+- `semantic-switch --model <ID> [--disable]` / `semantic-remove --model <ID>`：切换/禁用或移除模型（自动卸载旧 Worker）。
+- `semantic-rebuild [--graph G] [--full]`：通过隔离 `.venv` Worker 增量同步或全量重建 `<cache_root>/semantic_vectors_<graph_id>.sqlite`。
+- `semantic-idle --minutes <N>`：配置闲置自动释放分钟数（默认 `30`；设为 `0` 表示即用即放并立即卸载当前 Worker）。
+- `semantic-unload [--model <ID>]`：手动立即卸载驻留 Worker 并释放内存。
 
 ### `index-rebuild`
 - **参数**：`[--graph G] [--data-root DIR] [--trial] [--json]`

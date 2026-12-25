@@ -1,4 +1,4 @@
-# 架构设计、模块职责与工具调度（`v0.3.34` / schema `v11`）
+# 架构设计、模块职责与工具调度（`v0.3.36` / schema `v11`）
 
 > **系统分工**：`LindyAssistant/SKILL.md` 提供 AI 操作规范入口，宿主 AI Agent 负责理解、推理与（按需）视觉分析，配套 `lindy_assistant/` Python 标准库程序负责存储、权限、检索、追溯与接力；SQLite 与 Markdown 保存用户长期资产；外部可选 CLI/MCP（如 Tine、Caelune、QuickKV 及保留兼容位 `lindy_engine` 的自有研究 CLI）按需编排。
 
@@ -14,7 +14,10 @@
 | `lindy_assistant/fingerprint.py` | 展开/主文 SHA-256 指纹与增量变更判定 |
 | `lindy_assistant/graphs.py` | 仓库外多图谱注册（`graphs.json`）、默认图谱解析、结构签名与多重身份迁移验证（`relocate`） |
 | `lindy_assistant/store.py` | SQLite WAL 状态与权威知识库（schema `v11`，含 `knowledge_cues` 与单调版本表 `knowledge_cue_meta`），升级前自动 WAL 安全 `.bak-v<N>` 备份，拒绝未知更高版本；已完成 `v11` 初始化后若 `knowledge_cue_meta` 意外缺失则标记异常并拒绝线索写入（**不**假装从 `knowledge_cues` 还原已清空版本，需从完整备份恢复） |
-| `lindy_assistant/search_index.py` | 可重建派生 SQLite FTS5 + BM25 索引（中文重叠双字相邻短语、无碰撞符号编码、独立 `alias_tok`/`cue_tok` 列、排除 `confusable`、`fts_dirty`/触发器缺失自愈与 `SAVEPOINT` 事务安全、缺 FTS5/只读脏库降级） |
+| `lindy_assistant/search_index.py` | 可重建派生 SQLite FTS5 + BM25 索引（中文重叠双字相邻短语、无碰撞符号编码、独立 `alias_tok`/`cue_tok` 列、排除 `confusable`、Stage-C 保留否定/顺序/比较词、`fts_dirty`/触发器缺失自愈与 `SAVEPOINT` 事务安全、缺 FTS5/只读脏库降级） |
+| `lindy_assistant/resume.py` | 纯标准库只读动态概览（`mode=ro`、零扫盘、零模型）、可见状态指纹 `state_token`（16 位哈希）与 4 类实时鉴权单跳结构关系（`manual_correction`/`superseded_by`/`same_source_non_independent`/`supersedes`；不含跨条目独立决定性反例关系） |
+| `lindy_assistant/semantic.py` | 可选离线本地语义引擎（默认 `Xenova/bge-m3` INT8 ONNX，兼容 `tokenizers 1.0+`/`0.x`，固定 SHA-256 校验，结构感知分块保护尾部条件/例外，派生向量库独立存放于 `<cache_root>/semantic_vectors_<graph_id>.sqlite`，实时权限预过滤 + RRF 融合；严禁隐式下载） |
+| `lindy_assistant/semantic_worker.py` | 按需无状态驻留编码 Worker：纯标准库 `AF_PIPE`/`AF_UNIX` + 随机 `authkey`，无网络端口/无系统服务/无自启，不缓存正文与规则；默认闲置 30 分钟自动释放（仅有效推理重置），支持 `idle_minutes=0` 即用即放及手动卸载 |
 | `lindy_assistant/cues.py` | 稀疏检索线索（`alias`/`phenomenon_cue`/`confusable`）、噪声与密钥过滤、本地去重、`fact_hash` 失效、`cue_rev` 乐观锁与作用域 `query_aliases` 解析；公开读写入口自动加载/合并实时持久化规则并在缺上下文或规则损坏时 fail-closed，`batch_fetch_active_cues()` 为仅供已鉴权调用方使用的内部批量读取函数 |
 | `lindy_assistant/images.py` | 纯标准库已学习图片证据追踪：安全相对路径、引用校验、流式 SHA-256、去重缓存（不缓存单条判定结论）与变更/缺失暂停恢复 |
 | `lindy_assistant/knowledge.py` | 知识入库、单 `primary` + 多角色补充证据（`supporting`/`condition`/`exception`/`case`）、实时新鲜度与权限校验、乐观锁修订、人工纠正保护、派生 Markdown 渲染、表达层精简召回与通用加权排序 |
