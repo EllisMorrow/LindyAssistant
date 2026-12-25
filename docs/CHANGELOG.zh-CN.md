@@ -1,0 +1,72 @@
+[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)
+
+# 变更记录（CHANGELOG）
+
+> 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
+
+## v0.3.37 — 第二代产品化收尾：免维护自动增量索引、镜像源核验与提醒冷却（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 变更摘要
+
+- **免维护自动增量语义同步**：`recall --cards --semantic auto|on` 在检索前调用 `ensure_semantic_index_synced(..., max_items_per_sync=16)`——已新鲜时纯 SQLite <2 ms 短路（零模型加载）；仅撤回/删除时纯 SQLite 立即清理（零模型加载）；新增/修订/纠正/模型切换时自动按批增量编码并立即可检索；大批量返回 `budget.semantic_sync.partial=true` 与 `remaining_items` 且不影响 FTS5。
+- **模型权重与 Git 仓库彻底分离**：`.gitignore` 与 `scripts/privacy_check.py` 新增阻断 `*.onnx`/`*.gguf`/`*.safetensors`/`*.pt`/`*.pth`/`*.ckpt`/`*.part`、`.venv/`、`models/`、`runtime/`、`semantic_vectors_*.sqlite*` 及 `.worker_*` 文件。
+- **下载源实测核验与安全下载加固**：`MODEL_DOWNLOAD_SOURCES` 仅收录实测文件精确一致源（官方：`huggingface`；国内镜像：`modelscope` 5/5 完整 64 位 SHA-256 一致、`hf-mirror` 5/5 字节一致；明确排除不匹配的 `onnx-community/bge-m3-ONNX` 及不可用候选）。`install_model` 新增 `--source`、失败重试、HTTP 206 `.part` 断点续传、固定 SHA-256 原子替换及已安装校验短路。
+- **授权与礼貌提醒冷却机制**：`status`/`resume`/`semantic-status` 只读返回 `install_prompt`（默认 7 天冷却，绝不联网、绝不阻塞任务）；`semantic-decline` 新增 `--snooze-days <N>`。
+- **新增回归测试**：`tests/test_semantic_productization.py`（全量共 **`49`** 套脱敏合成测试）。
+- **开源发布收口（召回优先 + `resume` 修复 + `GPL-3.0-only`）**：
+  - 修复 `recall --cards` 混合 RRF 截断顺序缺陷（先按真实 RRF 排名再应用 `limit`/`max_chars`），新增温和相对尾部裁剪（`anchor_score=0.65`, `max_drop=0.12`，绝不抬高全局 `0.50` 阈值，绝不裁剪关键词命中项），`--explain` 下将低分纯语义项标为 `semantic_weak`。
+  - 修复 `resume --mode daily` 受限历史检查点挤爆 1,800 字符预算问题（紧凑受限标志 + 两阶段公平保底裁剪，优先保留体系地图与近期修订）。
+  - 澄清 `semantic-status` 输出：`host_deps`/`host_deps_ok`/`runtime_source`/`runtime_ready`/`runtime_note` 消除宿主无 ML 依赖但隔离 venv 已就绪时的误导提示。
+  - 新增官方 `LICENSE`（`GPL-3.0-only`）、`THIRD_PARTY_NOTICES.md`，更新 `README.md`、`DECISIONS.md`（`D-025`）与 `docs/OPEN-SOURCE-READINESS.md`。
+
+## v0.3.36 — 第二代检索增强与可选离线语义混合召回（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 变更摘要
+
+- **WP1 收口（零 schema 变更）**：
+  - `search_index.py`：从 `_STAGE_C_STOP_BIGRAMS` 移除否定/顺序/比较/量词（`不能`/`不要`/`不是`/`没有`/`不会`/`之前`/`之后`/`不同`/`一样`/`太多`/`太少` 等），避免长句回退抹除关键逻辑方向（经回归与无关常识题验证零误命中反弹）。
+  - `cues.py` / `__main__.py`：`ingest`/`correct` 实质修订导致既有活跃线索失效时返回 `stale_cues`（`stale_count`、`knowledge_id`、`cue_refresh_recommended: true`），不静默复用旧线索。
+  - `LEARNING_GUIDE.md`：移除无来源 `--dialogue-source` 全局导航建议，全局概览统一指向动态只读 `resume`。
+- **WP4 动态概览、`state_token` 与单跳结构关系**：
+  - 新增纯标准库 `lindy_assistant/resume.py` 及 `resume --mode daily|deep` CLI 子命令（`mode=ro`、零扫盘、零模型）：计算实时可见 `state_token`（16 位哈希，可检测同数量原地修订与撤回替换）并输出权限安全概览。
+  - L2 `recall --compact --id` 返回 `rel` 单跳结构关系，L1 `recall --cards` 返回权限安全的 `f.corr` / `f.sup_by` / `f.ss` 计数标志（并精确收敛 `budget.returned_chars` 至最终 JSON 长度）。**明确边界**：仅覆盖 4 类结构关系（`manual_correction`、`superseded_by`、`same_source_non_independent`、`supersedes`），**不含**跨条目独立决定性反例关系。
+- **WP2 / WP3 可选离线语义引擎与按需驻留 Worker**：
+  - 新增 `lindy_assistant/semantic.py` 与 `lindy_assistant/semantic_worker.py`（核心默认仍纯标准库零依赖；不依赖 Caelune；严禁隐式自动下载）。
+  - 默认推荐 `Xenova/bge-m3` INT8 ONNX（另支持 `Xenova/multilingual-e5-base` INT8 ONNX），固定完整 64 位 SHA-256 校验，兼容 `tokenizers 1.0+` 与 `0.x`，结构感知分块保留尾部条件/例外，派生向量库独立存放于 `<cache_root>/semantic_vectors_<graph_id>.sqlite`，`recall --cards --semantic auto` 执行实时权限预过滤后的 FTS5 + 向量 RRF（`k=60`）融合。
+  - 按需无状态驻留 Worker：纯标准库 `AF_PIPE`（Windows 命名管道）/ `AF_UNIX` + 随机 `authkey`，无网络端口、无系统服务、无自启、不缓存正文/规则；默认闲置 30 分钟自动释放（仅有效推理完成重置），支持 `idle_minutes=0` 即用即放及手动 `semantic-unload`。
+  - 修复隔离 `.venv` 下 `semantic-rebuild` 及 `idle_minutes=0` 跨进程编码路径（统一走 `encode_passages_smart`/`encode_queries_smart`）。
+  - 安全与可靠性加固：`semantic_worker` 移除 CLI `--authkey` 参数改走 `stdin` 管道交接（POSIX 状态文件 `0o600`）；`get_semantic_status` 校验 `runtime_python` 存在性；`search_semantic_vectors` 校验逐条 `fact_hash` 以跳过陈旧派生向量。
+  - 新增 10 个语义管理子命令（CLI 共 `43` 个子命令）：`semantic-status`/`semantic-decline`/`semantic-install`/`semantic-import`/`semantic-verify`/`semantic-switch`/`semantic-rebuild`/`semantic-remove`/`semantic-idle`/`semantic-unload`。
+- **新增回归测试**：`tests/test_gen2_wp1_wp4_semantic.py`（全量共 `48` 套脱敏合成测试，schema 保持 `v11` 无需迁移）。
+
+## v0.3.35 — 第二阶段：低成本认知继承与检索/检查点规范强化（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 变更摘要
+
+- **`recall --cards` 暴露版本号 `r`**：L1 索引卡新增 `r` 字段（约 6 字节/卡），跨 Agent 仅凭 L1 即可低成本识别同数量原地修订与例外补充。
+- **Stage-C 长句回退过滤无实义虚词二元组**：在 `search_index.py` 新增小型领域无关的 `_STAGE_C_STOP_BIGRAMS`（仅作用于 `n >= 7` 长句宽松回退，不影响精确检索与短词），消除无关长问句与口语型 `phenomenon_cue` 间的虚词二元组误碰撞。
+- **Skill 与学习指南固化**：
+  - `LindyAssistant/SKILL.md`：明确日常正式模式默认不传 `--data-root`/`--trial`、`--topic` 为精确匹配、事件触发式长上下文恢复、检查点字段契约、以及实质修订后按需刷新 `stale` 线索。
+  - `LindyAssistant/LEARNING_GUIDE.md`：新增第 10 节（触发式认知导航 `map` 写法与撤权连坐权衡、`phenomenon_cue` 短语纪律与 `stale` 刷新、专家判断深化清单、检查点字段契约与 `primary_fingerprint` 提醒）。
+  - `docs/CLI-REFERENCE.md`：对齐 `--cards` 的 `r` 字段、`--topic` 精确匹配说明与 `task-save` 字段契约。
+- **新增回归测试**：`tests/test_phase2_cognitive_inheritance.py`（共 `47` 套回归测试，schema 不变无需数据库迁移）。
+
+## v0.3.34 — 第一代正式基线（schema `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 核心能力与兼容要点
+
+- **权限与隐私隔离**：五类页面权限（`exclude` 绝对优先）、持久化规则作为授权上限（稀疏 `reference_pages` 收窄严格生效）、检查点 `mode=ro` 鉴权与受限自由文本隐藏（`conn=None` fail-closed）、规则损坏/意外缺失 fail-closed（`rules_unreadable` / `rules_missing_unexpectedly`）、运行期 `is_inside_repo()` 硬拒绝向源码仓库写入用户数据或缓存。
+- **知识治理与可信度**：对话与非对话 `ai_inference` 默认均落为 `candidate`；未显式授权禁止静默升格为正式类型/分区；历史未认可 `ai_inference+active` 记录在读取时零修改保守归入候选分区并附诊断；撤回与隔离条目禁止修订复活。
+- **检索与主动召回**：FTS5（`FTS_INDEX_VERSION="4"`，经纯派生 `fts_rowid_map` 解耦隐式 `rowid`，抗 `VACUUM` 重排并支持 O(log N) 单行删除）+ Unicode/CJK 安全英文缩写边界（修复 `.NET` 等前导点符号分词）+ 稀疏检索线索（`alias` / `phenomenon_cue` / `confusable`）+ L0 `--catalog` / L1 `--cards` / L2 `--compact` 分层召回（对称支持 `--formal-only` / `--include-candidates` / `--candidates-only`）。
+- **数据迁移与备份一致性**：`backup-export` 跨文件快照一致性重试与 `manifest.json` 规则摘要；`backup-restore` 拒绝高于程序支持的 schema 版本、仅允许恢复至全新空目录、遇意外缺失规则拒渲派生 Markdown。
+- **提交隐私保护**：新增标准库脚本 `scripts/privacy_check.py` 与可版本化 `.githooks/pre-commit`（支持外部私人敏感词文件，检查暂存区与 Git 身份）。
+- **文档与 Skill**：精简 `LindyAssistant/SKILL.md` 并内置“决定性差异核对”；统一 Level 1–6 官方定义（区分 L0–L3 召回层）；明确 Tine 非必需及 `pages/` + `journals/` 目录边界；更新 32 个 CLI 子命令文档。
+
+### 数据库 Schema 兼容性概要（自动升级前生成 `.bak-v<N>` WAL 备份）
+
+| Schema | 引入关键能力 | 兼容说明 |
+|---|---|---|
+| `v8` | 多证据来源表与修订乐观锁基础 | 旧版程序拒开更高版本库 |
+| `v9` | 已学习图片 SHA-256 证据追踪（`image_evidence`） | `v9 → v11` 经隔离副本验证完整无损 |
+| `v10` | 稀疏检索线索表（`knowledge_cues`） | 独立表，不改写事实正文与事实 `revision` |
+| `v11` | 单调线索版本表（`knowledge_cue_meta`） | 清空线索不回退 `cue_rev`；缺失时拒写保护 |

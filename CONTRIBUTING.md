@@ -1,27 +1,41 @@
-# 贡献指南（CONTRIBUTING）
+# Contributing to Lindy Assistant
 
-感谢关注林迪助手（Lindy Assistant）。本项目当前仍处于私有开发阶段，以下为简洁的协作与开源准备规范。
+Thank you for contributing to Lindy Assistant (`v0.4.0`, schema `v11`).
 
-## 1. 核心原则
+## 1. Core Principles
 
-- **最小充分变更**：优先用清晰、可维护的方案解决真实问题，避免无收益的复杂抽象。
-- **轻量标准库优先**：核心运行时仅使用 Python 3.10+ 标准库与 SQLite，不随意引入第三方依赖或常驻后台服务。
-- **严格隐私隔离**：提交的代码、文档、测试、示例与提交说明中**禁止**包含真实笔记、个人案例、用户名、本机绝对路径、真实图谱/实例 ID、凭据或本地数据库。一律使用占位符与虚构通用示例（如园艺、烘焙、设备维护）。
+- **Minimal, sufficient changes**: Solve real problems clearly and maintainably; avoid speculative abstractions.
+- **Stdlib-first core**: The core runtime depends only on the Python 3.10+ standard library and built-in SQLite—no third-party runtime dependencies or always-on background services.
+- **Strict privacy isolation**: Never commit real notes, personal cases, usernames, local absolute paths, graph/instance IDs, credentials, local databases, or model weights (`*.onnx`, `*.gguf`, `*.safetensors`, `*.part`). Always use placeholders (`<PROJECT_ROOT>`, `<GRAPH_DIR>`, etc.) and fictional examples (gardening, baking, equipment maintenance).
 
-## 2. 提交前本地检查
+## 2. Pre-Commit Checks
 
 ```powershell
-# 运行独立部署与环境检查
+# Environment & link check
 python scripts/setup_check.py
 
-# 运行全部隔离合成回归测试（全部使用临时目录）
+# Bilingual docs check (pairs, top language switches, relative links, Mermaid fences)
+python scripts/check_i18n_docs.py
+
+# Privacy & model-weight guard on staged changes
+python scripts/privacy_check.py --staged --check-identity
+
+# Run all 50 isolated synthetic test suites (temp dirs only)
 Get-ChildItem tests\test_*.py | ForEach-Object { python $_.FullName }
 ```
 
-## 3. 文档同步
+Enable the optional local pre-commit hook: `git config --local core.hooksPath .githooks`. Never bypass `scripts/privacy_check.py` with `--no-verify`.
 
-变更 CLI 参数、配置格式、权限规则或行为边界时，请同步更新 `docs/CLI-REFERENCE.md`、`docs/ARCHITECTURE.md`、`LindyAssistant/SKILL.md` 等受影响文档。
+## 3. Bilingual Doc-Sync Checklist
 
-## 4. 许可证状态
+When changing CLI flags, config fields, scope rules, defaults, or behavior boundaries:
 
-本项目采用 **`GNU General Public License v3.0 only`（`SPDX-License-Identifier: GPL-3.0-only`）**，见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。提交贡献即表示同意按同一许可证分发。
+- [ ] Update **both** the English primary `<FILE>.md` and Simplified Chinese `<FILE>.zh-CN.md` in the same commit/PR (see [docs/GLOSSARY-AND-I18N.md](docs/GLOSSARY-AND-I18N.md)).
+- [ ] Preserve the single-line top language switch (`English · 简体中文` linking to the paired `.md` and `.zh-CN.md` files) on both files.
+- [ ] Check `docs/CLI-REFERENCE.md`, `docs/CHANGELOG.md`, `PROGRESS.md`, and `LindyAssistant/SKILL.md` if behavior or flags changed.
+- [ ] Never translate JSON machine keys, enum values, `LICENSE` verbatim text, or stored user content.
+- [ ] Run `python scripts/check_i18n_docs.py` and confirm 0 issues.
+
+## 4. License
+
+Lindy Assistant is licensed under **`GNU General Public License v3.0 only` (`SPDX-License-Identifier: GPL-3.0-only`)**—see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). By submitting a contribution, you agree to distribute it under the same license.

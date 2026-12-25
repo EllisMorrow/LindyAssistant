@@ -1,21 +1,21 @@
-# 安全与隐私说明（SECURITY）
+# Security Policy
 
-## 1. 安全边界声明
+## 1. Security Boundary
 
-林迪助手提供的是**应用层**权限规则与本地知识管理机制：
+Lindy Assistant provides **application-layer** scope enforcement and local knowledge management:
 
-- 权限规则（`core` / `progressive` / `reference` / `catalog_only` / `exclude`）**仅约束通过本程序执行的操作**。
-- 本程序**无法替代**操作系统级文件访问控制或 AI Agent 运行沙箱。拥有独立文件系统权限的第三方 Agent 仍可能直接访问磁盘文件。
-- **本地存储不等于离线推理**：数据保存在本机，但如果连接的宿主 AI 使用云端模型，经你授权读取的内容仍会被发送给对应模型服务商。
+- Scope rules (`core` / `progressive` / `reference` / `catalog_only` / `exclude`) govern **only operations executed through Lindy Assistant**.
+- They **cannot replace** OS-level file permissions or AI agent sandboxes. A third-party agent with direct filesystem access may still read files on disk.
+- **Local storage does not mean offline inference**: data stays on your machine, but authorized content read by a cloud-hosted AI model is still sent to that model provider.
+- **External tools are not auto-restricted**: Lindy Assistant rules do not automatically constrain external Tine, Caelune, QuickKV, or other third-party MCP/CLI tools.
 
-## 2. 使用建议
+## 2. Recommended Practices
 
-- 首次接入新 AI 客户端时，先使用仓库自带的虚构示例 `examples/demo_garden` 验证流程，确认其隐私政策与访问权限后再决定是否授权真实资料。
-- 备份归档（`backup-export` 生成的 ZIP）包含个人知识、人工纠正与规则，必须私密保管，切勿上传至公开仓库或用普通网盘实时同步活动 SQLite 数据库。
-- 切勿在 `config.json` 或 `USER_TOOLS.md` 中写入明文 API Key、Token 或密码。
+- Test any new AI client against the fictional `examples/demo_garden` sample first; review its privacy and data-retention policies before granting access to real notes.
+- Backup archives produced by `backup-export` contain personal knowledge, dialogue memory, manual corrections, and rules—store them privately, never commit them to Git, and never live-sync an active SQLite database via consumer cloud drives.
+- Never store plaintext API keys, tokens, or passwords in `config.json` or `USER_TOOLS.md`.
+- Keep model weights and isolated `.venv` directories outside the Git repository (enforced by `.gitignore` and `scripts/privacy_check.py`).
 
-## 3. 安全问题反馈
+## 3. Reporting a Vulnerability
 
-当前项目处于私有开发阶段。如发现权限绕过、数据损坏或隐私泄露风险，请直接私下联系仓库所有者并提供最小可复现的**合成**步骤，**切勿**附上真实私人笔记、数据库或凭据。
-
-> 待项目正式公开后，将在此补充公开漏洞披露途径（如 GitHub Security Advisories）。
+If you discover a scope bypass, data-corruption risk, or privacy leak, please report it privately to the repository maintainer (or via GitHub Security Advisories when enabled) with minimal **synthetic** reproduction steps. **Do not** attach real private notes, databases, or credentials.

@@ -5,7 +5,7 @@ Lindy Assistant (`EllisMorrow/LindyAssistant`) is licensed under **`GPL-3.0-only
 ## Core Program & Bundled Assets
 
 - **Core Python runtime (`lindy_assistant/`, `LindyAssistant/`, `scripts/`)**: Copyright (C) 2026 EllisMorrow. Uses **Python 3.10+ standard library** (including built-in `sqlite3`) with **zero bundled third-party runtime packages**.
-- **Repository banner (`docs/assets/banner.jpg`)**: Provided by the project owner (`EllisMorrow`) for this repository; contains no real personal notes or private data.
+- **Repository artwork (`docs/assets/`)**: `hero-en.jpg`, `hero-zh-CN.jpg`, `social-preview.jpg`, `demo-en.gif`, `demo-zh-CN.gif`, and archived `banner.jpg` were created/provided for this repository by project owner `EllisMorrow` using fictional scenes only; zero EXIF/GPS metadata and zero real personal notes.
 - **Synthetic examples & tests (`examples/`, `tests/`)**: Fictional domain fixtures (e.g., gardening, software operations) created for verification; zero real personal records.
 
 ## Optional Offline Semantic Dependencies (NOT Bundled)

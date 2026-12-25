@@ -1,14 +1,15 @@
-# PROGRESS.md｜项目当前基线
+# PROGRESS.md — Current Project Baseline
 
-> 基线版本：**`v0.3.37`**（SQLite schema **`v11`**，`FTS_INDEX_VERSION="4"`）— 第二代产品化收尾：免维护自动增量语义索引、镜像源核验、提醒冷却与模型/Git 彻底分离。
+> Baseline: **`v0.4.0`** (SQLite schema **`v11`**, `FTS_INDEX_VERSION="4"`, license **`GPL-3.0-only`**) — Internationalization & global open-source release: English-primary documentation paired with Simplified Chinese `.zh-CN.md` counterparts, canonical glossary, and automated bilingual doc checks.
 
-## 当前状态
+## Current Status
 
-- **核心架构**：AI Skill 入口 + 轻量本地 Python 3.10+ 标准库程序 + SQLite（WAL）+ 派生 Markdown（核心零第三方运行依赖）；可选隔离 `.venv` 运行仓库外离线语义模型（默认 `Xenova/bge-m3` INT8 ONNX，权重永不入仓，按需 `AF_PIPE` 驻留、30 分钟闲置自动释放、无网络端口与系统服务）。
-- **已就绪能力**：五类权限与授权上限、即时撤权隔离、多证据与图片 SHA-256 追踪、对话记忆与显式审批升格门禁、乐观锁修订与非破坏性撤回、FTS5 稳定行映射（`fts_rowid_map`）+ Stage-C 逻辑否定词保留与修饰词门禁 + 稀疏检索线索 + `stale_cues` 修订提示、分层主动召回（L0–L3）+ 只读动态 `resume`/`state_token` + L1 `f.corr`/`f.sup_by`/`f.ss` 与 L2 `rel` 单跳结构关系提示、免维护自动增量离线混合语义 RRF 检索（43 个 CLI 子命令，含官方与国内镜像源校验及 7 天提醒冷却）、检查点自由文本隐私保护、跨文件快照一致备份与迁移恢复、以及提交前隐私与模型文件隔离检查（`scripts/privacy_check.py` + `.githooks/pre-commit`）。
-- **回归测试**：**49 套**脱敏合成测试（`tests/test_*.py`），全部使用独立临时目录。
-- **许可证状态**：已正式选定 **`GNU General Public License v3.0 only`（`SPDX-License-Identifier: GPL-3.0-only`）**，见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **Core architecture**: AI Skill entry + lightweight local Python 3.10+ stdlib runtime + SQLite (WAL) + derived Markdown (**zero third-party core dependencies**). Optional isolated `.venv` runs an out-of-repo offline semantic model (default `Xenova/bge-m3` INT8 ONNX; weights never committed; on-demand `AF_PIPE`/`AF_UNIX` resident worker, 30-minute idle auto-release, no network ports or background daemons).
+- **Ready capabilities**: Five-class scope rules with authorization ceiling, instant revocation isolation, multi-evidence and image SHA-256 tracking, dialogue memory (`__dialogue__`) with explicit promotion gate, optimistic-lock revisions and non-destructive retraction, FTS5 with stable `fts_rowid_map` + Stage-C negation/modifier safeguards + sparse retrieval cues + `stale_cues` notices, layered proactive recall (L0–L3) + read-only dynamic `resume`/`state_token` + single-hop `rel` / `f.corr` / `f.sup_by` / `f.ss` hints, auto-incremental offline hybrid semantic RRF retrieval (`43` CLI subcommands, verified official & mirror download sources, 7-day prompt snooze), checkpoint free-text redaction, cross-file snapshot-consistent backups & migration, and pre-commit privacy + model-weight checks (`scripts/privacy_check.py` + `.githooks/pre-commit`).
+- **Internationalization (EN/ZH)**: English-primary documentation (`*.md`) paired with Simplified Chinese counterparts (`*.zh-CN.md`), single-line top language switches, official glossary ([docs/GLOSSARY-AND-I18N.md](docs/GLOSSARY-AND-I18N.md)), and stdlib checker (`scripts/check_i18n_docs.py`). `SKILL.md` stays a single canonical English-core file with bilingual triggers; `LICENSE` stays English-only verbatim.
+- **Regression tests**: **`50` synthetic test suites** (`tests/test_*.py`), all running in isolated temp directories.
+- **License**: **`GNU General Public License v3.0 only` (`SPDX-License-Identifier: GPL-3.0-only`)** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## 后续方向
+## Next Direction
 
-- 进入长期真实使用驱动阶段，围绕 Level 1–6 能力框架（见 [README.md](README.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)）按真实痛点克制演进，不提前堆叠重型基础设施。
+- Driven by long-term real-world usage around the Level 1–6 capability framework (see [README.md](README.md) and [docs/ROADMAP.md](docs/ROADMAP.md)), evolving conservatively without piling on heavy infrastructure.

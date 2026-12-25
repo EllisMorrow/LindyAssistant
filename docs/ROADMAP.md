@@ -1,71 +1,70 @@
-# 路线图（ROADMAP）
+[English](ROADMAP.md) · [简体中文](ROADMAP.zh-CN.md)
 
-## 已完成（`v0.3.34` / schema `v11`，第一代完整基线）
+# Roadmap
 
-- [x] 五类权限模型、即时撤权隔离与保守间接依赖边界（P0–P3.1.1）
-- [x] 共享子目录页面定位、同名冲突检测、防联接循环与 `PageIndex` 缓存批量读取（P3.0–P3.2）
-- [x] Tine + Markdown 混合读取（`--reader auto`）、大纲模式、分段读取与附件定位
-- [x] 仓库外多图谱注册、默认图谱记忆、位移不变 Bottom-k MinHash 迁移签名（兼容升级旧版 `v1` 步长签名）与 WAL 安全备份恢复（P3.0–`v0.3.12`）
-- [x] 显式可选的个性化资产迁移（`--include-query-aliases` / `--include-user-tools` + 敏感扫描 + `USER_TOOLS.imported.md` 人工核验暂存）与 `backup-restore --force` 弃用消除
-- [x] 外部工具分层检查、重定位、QuickKV 只读术语检索与 `doctor`
-- [x] 独立主文候选持久化、分区召回与写入前实时新鲜度核验（P3.2–P3.2.1）
-- [x] 表达层精简召回（`--compact`）、通用加权排序/去重/精确回查与按需学习规范 `LEARNING_GUIDE.md`（P3.3）
-- [x] 多证据来源支持（单 `primary` + 多角色补充证据）、原子验证、撤权联动与 `budget_too_small` 修正（P3.3.1，schema 保持 `v8`）
-- [x] 知识修订（含人工纠正）强制乐观锁、未传字段/证据保留、完整 ID 约束、换主题清旧视图与 `isolated` 替代防复活（P3.3.2–P3.3.4）
-- [x] `--trial` / `--data-root` 隔离、零 `PYTHONPATH` Skill 共享入口与一条命令零配置体验 `scripts/demo.py`
-- [x] 全仓文档工程、第三方 Agent 零背景接入指南、四类客户端能力矩阵与开源准备清单
+## Completed (`v0.4.0` / schema `v11`)
 
-- [x] 持续批量缺失保护、已学习图片 SHA-256 证据追踪与子目录 Logseq 图片路径兼容（`v0.3.13`–`v0.3.16`，schema `v9`）
-- [x] 只读查询零初始化保护（`inspect_env_state`）与零基础首页/教程/渐进学习文档收尾（`v0.3.17`）
-- [x] 主动长期记忆、对话来源 `__dialogue__` 与撤回视图一致性（`v0.3.18`–`v0.3.19`）
-- [x] P0/P1-A/P1-B/P1-C：检索基础、FTS5 经典索引与稳定行映射 `fts_rowid_map`（`FTS_INDEX_VERSION="4"`）、稀疏检索线索、统一可见性门禁与 `--catalog`/`--cards`/`--formal-only` 分层召回（`v0.3.20`–`v0.3.32`，schema `v11`）
-- [x] `v0.3.33` 第一代工程收口：持久化规则授权上限、检查点自由文本撤权隐藏、备份跨文件快照重试与 `manifest` 摘要、Unicode/CJK 英文缩写边界、AI 推断写入门禁、Skill 精简与“决定性差异核对”
+- [x] Five-level scope model, instant revocation isolation, and conservative indirect dependency checks (P0–P3.1.1)
+- [x] Shared subdirectory page locator, ambiguous-page detection, link-loop protection, and `PageIndex`-cached batch reads (P3.0–P3.2)
+- [x] Hybrid Tine + Markdown reading (`--reader auto`), outline mode, chunked reads, and attachment locating
+- [x] Out-of-repo multi-graph registry, default graph memory, shift-invariant Bottom-k MinHash migration signatures, and WAL-safe backup/restore (P3.0–`v0.3.12`)
+- [x] Explicit opt-in asset migration (`--include-query-aliases`, `--include-user-tools` with sensitive scanning and `USER_TOOLS.imported.md` staging) and removal of destructive `backup-restore --force`
+- [x] Tiered external tool probes, relocation, read-only QuickKV term lookup, and `doctor`
+- [x] Independent primary-content candidate persistence, partitioned recall, and live freshness verification (P3.2–P3.2.1)
+- [x] Compact recall (`--compact`), weighted ranking/dedup/exact lookup, and on-demand `LEARNING_GUIDE.md` (P3.3)
+- [x] Multi-evidence sources (single `primary` + multi-role supplements), atomic validation, revocation cascade, and `budget_too_small` fix (P3.3.1, schema `v8`)
+- [x] Mandatory optimistic locking on revisions and manual corrections, field/evidence preservation, full-ID enforcement, topic-change view cleanup, and `isolated` non-revival (P3.3.2–P3.3.4)
+- [x] `--trial` / `--data-root` isolation, zero-`PYTHONPATH` shared Skill entry, and one-command synthetic demo (`scripts/demo.py`)
+- [x] Persistent missing-file protection, tracked image SHA-256 verification, and subdirectory Logseq image paths (`v0.3.13`–`v0.3.16`, schema `v9`)
+- [x] Zero-init read-only queries (`inspect_env_state`) and beginner guides (`v0.3.17`)
+- [x] Dialogue memory (`__dialogue__`) and consistent retraction views (`v0.3.18`–`v0.3.19`)
+- [x] Retrieval foundation, FTS5 with stable `fts_rowid_map` (`FTS_INDEX_VERSION="4"`), sparse retrieval cues, unified visibility gate, and L0–L3 layered recall (`v0.3.20`–`v0.3.32`, schema `v11`)
+- [x] Gen-1 hardening (`v0.3.33`–`v0.3.34`): persisted rules ceiling, checkpoint redaction on revocation, cross-file snapshot backup retries, Unicode/CJK acronym boundaries, AI-inference default-candidate gate, `scripts/privacy_check.py`, and Level 1–6 framework
+- [x] Gen-2 retrieval, zero-maintenance auto-incremental semantic index, and open-source release (`v0.3.35`–`v0.3.37`): `r` revision on cards, Stage-C negation/modifier safeguards, RRF ordering fix and gentle tail trim, compact `resume`/`state_token`, 4 single-hop structural relations, optional offline `bge-m3` (official + 2 verified mirrors, 7-day prompt snooze, 30-minute idle release), and `GPL-3.0-only` licensing
+- [x] **`v0.4.0` Internationalization & Global Open-Source Readiness**: Full English-primary documentation paired with `.zh-CN.md` counterparts, canonical glossary and bilingual sync checker (`scripts/check_i18n_docs.py`), single canonical English-core `SKILL.md` with EN/ZH triggers, bilingual root docs, and `50` synthetic test suites (`tests/test_*.py`)
 
-- [x] `v0.3.34` 第一代基线：AI 推断默认候选与显式升格门禁、历史异常记录保守只读隔离、稀疏 `reference_pages` 收窄修复、检查点 `conn=None` fail-closed 边界、Level 1–6 官方定义与提交前轻量隐私保护（`scripts/privacy_check.py`）
-- [x] `v0.3.35`–`v0.3.37` 第二代检索增强、免维护自动增量语义索引与开源发布：`recall --cards` `r` 版本号、Stage-C 修饰词门禁、RRF 顺序修复与温和尾部裁剪、紧凑 `resume`/`state_token`、4 类单跳结构关系、可选离线 `bge-m3`（官方+2 国内镜像核验、7 天提醒冷却、30 分钟闲置释放）、`GPL-3.0-only` 正式开源
+## Long-Term Capability Framework (Levels 1–6)
 
-## 长期能力分级路线（Level 1–6）
+> Distinct from L0–L3 recall tiers. **Levels 5 and 6 are core long-term goals**; Level 6 does **not** mean full autonomy, replacing human judgment, or training model weights.
 
-> **概念区分**：Level 1–6 是本项目正式长期产品能力框架，不同于日常召回时的 L0/L1/L2/L3 层级。**Level 5 与 Level 6 是重要长期目标；Level 6 不等于全自动代理、替代用户决策或自主训练模型。**
-
-| 级别 | 能力定义 | 当前状态 |
+| Level | Definition | Status |
 |---|---|---|
-| **Level 1｜知识保存** | 长期保存知识、经验、偏好、纠正及其来源 | ✅ 已实现并自动化回归（含 AI 推断默认候选） |
-| **Level 2｜知识检索** | 在持续增长的知识库中准确、高效、低成本地查找相关知识 | ✅ 已实现（真实聊天效果待盲测） |
-| **Level 3｜知识继承与关联** | 不同 AI、窗口和研究任务继承已有知识、研究进度并建立有价值的关联 | ✅ 已实现（跨客户端真实窗口待盲测） |
-| **Level 4｜个人知识研究与应用** | 根据用户知识体系、历史经验、适用条件、反例与原始证据辅助解决新问题 | 🟡 基础已就绪，推理与差异核对依赖宿主 AI |
-| **Level 5｜主动认知辅助** | 无需用户特别提醒，主动联想到相关经验、发现遗漏与盲区，及时提醒且避免不必要干扰 | 🟡 长期核心目标（Skill 规范已定义，待真实盲测） |
-| **Level 6｜持续反馈与认知进化** | 通过真实实践、新证据、用户反馈与纠正持续校准认知、减少错误复发、发现待验证规律 | ⏳ 长期核心目标（非全自动代理/不改模型，真实使用驱动） |
+| **Level 1 · Preserve** | Durably store knowledge, experience, preferences, corrections, and provenance | ✅ Implemented & regression-tested |
+| **Level 2 · Retrieve** | Accurately and cheaply find relevant items as the store grows | ✅ Implemented (real-chat blind test pending) |
+| **Level 3 · Inherit & Connect** | Share knowledge, progress, and useful links across agents and sessions | ✅ Implemented (cross-client blind test pending) |
+| **Level 4 · Apply & Research** | Support solving new problems with conditions, exceptions, counterexamples, and raw evidence | 🟡 Ready at foundation; reasoning relies on host AI |
+| **Level 5 · Proactive Assistance** | Surface relevant experience, omissions, and blind spots timely without noise | 🟡 Long-term core goal (Skill rules defined; blind test pending) |
+| **Level 6 · Continuous Calibration** | Calibrate cognition via real outcomes, new evidence, and user corrections | ⏳ Long-term core goal (driven by real use; not autonomous agent) |
 
-## 待验证 / 长期使用阶段（停止主动扩开发）
+## Real-World Validation Phase
 
-- [x] `v0.3.34` 第一代核心工程基线就绪
-- [ ] 完成真实跨客户端新窗口体验验收（按需参考通用接入指南）
-- [ ] 长期真实个人专业研究与渐进式知识沉淀，按需复用既有外部工具组合
-- [ ] 在真实研究中验证“候选知识审核与转正式”的实际操作流程（严格遵守当前来源完整性与修订校验）
+- [x] `v0.4.0` bilingual open-source baseline ready
+- [ ] Cross-client blind validation in fresh windows
+- [ ] Long-term real-world domain research and progressive distillation
+- [ ] Validate candidate-to-formal review workflows under current provenance and revision rules
 
-## 候选功能 A–E 分类评估
+## Candidate Feature Classification (A–E)
 
-> 分类：**A** 当前工作流必须补齐 · **B** 值得开发但需真实使用验证 · **C** 通过 Skill 或现有工具组合即可解决 · **D** 当前已有能力足够无需开发 · **E** 偏离项目目的或维护成本过高，取消当前计划。
+**A** Must-have · **B** Worth building after real usage evidence · **C** Solvable via Skill/existing tools · **D** Already sufficient · **E** Out of scope / cancelled.
 
-| 候选功能 | 分类 | 简洁依据与当前边界 |
+| Candidate | Class | Notes |
 |---|---|---|
-| 查询命令避免意外初始化正式数据库 | **已完成（`v0.3.17`）** | `status`/`doctor`/`graph-list`/`tool-status`/`rules-show`/`task-list`/`task-show`/`recall` 现已纯只读返回 `initialized: false` 与 `env_state` |
-| 图片文件指纹和图片变更检测 | **已完成（`v0.3.14`–`v0.3.16`）** | 已支持 `image-hash`、`--image-evidence-*` 与 `scan --recheck-images`（schema `v9`，不做视觉比对） |
-| 来源变更后的精细化知识失效 | **B** | 现有页级/块级保守隔离已安全；仅当真实误伤频率影响日常研究时再评估细化 |
-| `ingest` / `correct` 结构化 JSON 输入 | **B** | 高性价比但不阻塞开始研究；仅在高频写入真实遇到长参数/转义痛点时增加 `--input-json` |
-| 候选知识审核与正式知识转化 | **C（待真实研究验证）** | 经核对 `knowledge.py`：`--independent-primary-evidence` 仅限 `candidate` + `primary_only`，**不能**仅靠追加 `--user-approved` 就将不完整页候选转为 `user_principle`（仍须满足来源完整性、无受限/无效依赖、指纹/块 UUID 与乐观锁修订限制）。不绕过证据限制；列为真实研究阶段验证的工作流 |
-| 个人知识与经验的历史演变管理 | **C** | 现有 `--supersedes-id`、`--revise-id`、时间/状态语义与 `LEARNING_GUIDE.md` 已可表达；先真实使用验证 |
-| 外部 PDF、论文、网页、对话知识沉淀 | **C（区分检索与存储边界）** | **已有工具（如 Caelune-MCP `pdf`/`tika`）能检索读取外部资料**，但**林迪助手当前存储仍要求有效图谱来源页，`external_reference` 不等于原生支持任意外部文件作为独立来源**，严禁伪绑定无关笔记页。无需自建 PDF 系统或外部来源库 |
-| 普通 Markdown 多级文件夹支持 | **E** | 偏离个人现有工作流（已有 Logseq/Tine 图谱与 Caelune）；不为假想普通用户增加 `flat_md` 维护负担 |
-| 林迪助手自己的 MCP Server（含无终端客户端适配） | **E** | 取消当前计划：CLI 足够稳定；单个客户端临时终端故障不足以构成自建 MCP Server、打破零依赖或维护协议层的理由 |
-| 历史路线图中的其余重型项（本地 HTTP/公网服务、GUI 等） | **E** | 明确取消，见下方“原则上不开发” |
+| Zero-init read-only queries | **Done (`v0.3.17`)** | Read-only commands return `initialized: false` and `env_state` without creating DBs |
+| Image SHA-256 tracking & change detection | **Done (`v0.3.14`–`v0.3.16`)** | `image-hash`, `--image-evidence-*`, `scan --recheck-images` (schema `v9`; no vision comparison) |
+| Finer-grained invalidation on source edits | **B** | Conservative page/block isolation is safe; refine only if false invalidations hurt real work |
+| Structured JSON input for `ingest` / `correct` | **B** | Add `--input-json` only if long CLI quoting becomes a real pain point |
+| Candidate review & promotion workflow | **C (validate in use)** | `--independent-primary-evidence` stays `candidate` + `primary_only`; `--user-approved` cannot bypass source integrity or revision checks |
+| Evolution history of personal viewpoints | **C** | Covered by `--supersedes-id`, `--revise-id`, status/timestamps, and `LEARNING_GUIDE.md` |
+| External PDFs, papers, web pages | **C (boundary note)** | External tools (e.g., Caelune-MCP) can search/read them, but storage still requires a valid graph source page—never fake-bind unrelated notes |
+| Arbitrary flat Markdown folders | **E** | Outside target Logseq/Tine workflow; avoids unnecessary maintenance |
+| Built-in Lindy Assistant MCP Server | **E** | CLI is reliable and zero-dependency; single-client terminal glitches do not justify maintaining a protocol server |
+| Heavyweight services (HTTP server, GUI, etc.) | **E** | Cancelled; see non-goals below |
 
-## 原则上不开发（避免重复建设）
+## Explicitly Out of Scope
 
-- 不开发新的通用全文搜索引擎、向量数据库/向量检索系统、个人词库程序、结构化查询或正则分析引擎
-- 不内置 OCR、视觉模型、大语言模型或自建通用 PDF 阅读系统
-- 不开发图形化管理界面、通用插件市场、常驻后台服务、公网 HTTP 服务或文件监听任务队列
-- 不开发多电脑离线双向自动合并，不为单个客户端临时故障建设复杂适配层
-- 不扫描整个硬盘自动搜刮用户文件，不自动安装或修改外部工具
-- 不把任何私人笔记、真实路径、私人工具清单或凭据写入代码仓库
+- New general-purpose full-text engines, vector databases, personal dictionaries, or regex query engines
+- Built-in OCR, vision models, LLMs, or custom PDF readers
+- GUIs, plugin marketplaces, always-on background daemons, public HTTP servers, or file-watcher queues
+- Automated offline two-way multi-machine merges
+- Whole-disk scanning or auto-installing/modifying external tools
+- Committing private notes, real paths, personal tool lists, or credentials

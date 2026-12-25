@@ -1,206 +1,186 @@
-# 零基础完整使用教程（USER-GUIDE）
+[English](USER-GUIDE.md) · [简体中文](USER-GUIDE.zh-CN.md)
 
-> **核心价值**：**让知识和经验属于你，并能被不同的 AI 持续继承。**  
-> 本教程面向**完全没看过开发过程、不懂命令行**的普通用户。你只需要会跟 AI 助手说中文，跟着下面的 12 步走一遍，就能从零上手。  
-> 所有示例均使用虚构的“园艺笔记”场景。需要查看底层命令细节时，可随时查阅 [CLI-REFERENCE.md](CLI-REFERENCE.md)。
+# Beginner's Guide (12 Steps)
+
+> **Core idea**: **Your knowledge and experience should belong to you and carry across AI agents.**  
+> This guide is written for readers with no command-line background. Follow these 12 steps by talking to your AI assistant in plain English. All examples use fictional **gardening notes**. For exact CLI flags, see [CLI-REFERENCE.md](CLI-REFERENCE.md).
 
 ---
 
-## 开始前：先分清三个“库”
+## Before You Start: Know the Four Environments
 
-林迪助手把数据严格分开，避免你一不小心弄乱正式记录：
+Lindy Assistant keeps environments strictly separate so experiments never clutter your real knowledge base:
 
-| 环境名称 | 用途 | 什么时候用 |
+| Environment | Purpose | When to use |
 |---|---|---|
-| **示例临时目录** | 跑 `python scripts/demo.py` 时自动创建、跑完自动删除 | 第一次体验软件功能 |
-| **试用库（`--trial`）** | 独立练习目录（如 `LindyAssistant-Trial`） | 想拿少量真实笔记试水，不想污染正式库 |
-| **实验库（自定义目录）** | 临时指定一个单独文件夹（`--data-root <DIR>`） | 专门测试新方法或做对比实验 |
-| **正式库** | 默认的长期知识库（如 `%APPDATA%\LindyAssistant`） | 确认准备长期积累个人知识时启用 |
+| **Demo temp dir** | Auto-created and deleted by `python scripts/demo.py` | First-time walkthrough |
+| **Trial store (`--trial`)** | Isolated practice folder (`LindyAssistant-Trial`) | Trying a few real notes safely |
+| **Custom store (`--data-root <DIR>`)** | Any standalone folder you choose | Dedicated experiments or comparisons |
+| **Production store** | Default long-term store (e.g. `<APPDATA>/LindyAssistant`) | Ongoing personal knowledge accumulation |
 
-> **小提示**：不要一直把试用库当正式库用。等你确认这套流程适合自己后，再启用正式库（或把已校准好的内容从备份迁入正式库）。
+> **Tip**: Don't treat the trial store as your permanent archive. Once the workflow clicks, switch to the production store (or restore curated notes from a backup).
 
 ---
 
-## 第 1 步：拿到完整项目
+## Step 1: Get the Full Repository
 
-- **你要做什么**：取得林迪助手的完整文件夹（有仓库权限就用 Git 克隆，没有就解压项目 ZIP 压缩包）。记住它解压在哪里，比如 `<PROJECT_ROOT>`。
-- **常见误区**：**不要**只复制单个 `SKILL.md` 文件。没有同目录的 `run_lindy.py` 和 `lindy_assistant/` 程序，助手无法保存或管理知识。
+- **What to do**: Clone the repo with Git or extract the ZIP archive to a folder you'll remember — call it `<PROJECT_ROOT>`.
+- **Common mistake**: **Don't** copy only `SKILL.md`. Without the sibling `run_lindy.py` and parent `lindy_assistant/` package, the assistant cannot store, scope, or recall knowledge.
 
-## 第 2 步：检查电脑环境
+## Step 2: Check Your Machine
 
-- **你要做什么**：确认电脑装了 **Python 3.10 或更新版本**（`sqlite3` 会随 Python 自带）。Git、Tine、Caelune、QuickKV 等外部工具都**不是必需的**。
-- **可以直接发给 AI 的话**：
-  > 请帮我检查这台电脑能不能运行林迪助手（路径：`<PROJECT_ROOT>`）：检查 Python 版本、是否有 sqlite3，并运行 `scripts/setup_check.py`（只读检测，不会改任何东西）。如果缺环境请告诉我怎么装。
-- **成功时应看到**：Python 版本 ≥ 3.10，且检查结果正常（刚解压时提示客户端还没联接属于正常情况）。
-- **常见失败处理**：找不到 `python` 时，去 [python.org/downloads](https://www.python.org/downloads/) 安装并勾选“Add Python to PATH”，安装后重开终端或 AI 客户端。
+- **What to do**: Confirm **Python 3.10+** is installed (`sqlite3` ships with Python). Git, Tine, Caelune, and QuickKV are all optional.
+- **Say to your AI**:
+  > Please check whether this machine can run Lindy Assistant at `<PROJECT_ROOT>`: check the Python version and `sqlite3`, and run `scripts/setup_check.py` (read-only). Tell me what to install if anything is missing.
+- **What success looks like**: Python ≥ 3.10 and no errors (warnings about unlinked clients are expected right after extracting).
+- **If `python` isn't found**: Install it from [python.org/downloads](https://www.python.org/downloads/) (check "Add Python to PATH" on Windows), then reopen your terminal or AI client.
 
-## 第 3 步：接入你的 AI 客户端
+## Step 3: Connect Your AI Client
 
-- **你要做什么**：让 Codex、Gemini / Antigravity 或其他支持终端的 AI 找到林迪助手。支持原生 Skill 的客户端建立一个指向 `<PROJECT_ROOT>\LindyAssistant` 的**目录联接**（不要拷贝两份）；不支持 Skill 的客户端直接调用 `run_lindy.py` 即可。
-- **可以直接发给 AI 的话**：
-  > 请阅读 `<PROJECT_ROOT>/docs/INSTALLATION.md` 和 `docs/AGENT-SETUP.md`，帮我把我当前使用的 AI 客户端联接到 `<PROJECT_ROOT>\LindyAssistant`（不要复制多份副本），然后运行 `python scripts/setup_check.py` 确认联接正常。
-- **成功时应看到**：`setup_check.py` 输出里对应客户端显示 `points_to_repo: true`。
-- **常见失败处理**：移动过项目文件夹导致失效时，重跑 `setup_check.py` 查看失效项，删除旧联接后按 `INSTALLATION.md` 重建即可。
+- **What to do**: Link Codex, Gemini CLI / Antigravity, Claude Code, or another CLI-capable agent to `<PROJECT_ROOT>/LindyAssistant` (single source of truth — never duplicate the folder).
+- **Say to your AI**:
+  > Please read `<PROJECT_ROOT>/docs/INSTALLATION.md` and `docs/AGENT-SETUP.md`, link my current AI client to `<PROJECT_ROOT>/LindyAssistant` using `scripts/install.py` (no duplicate copies), and run `python scripts/setup_check.py` to confirm it works.
+- **What success looks like**: `points_to_repo: true` for your client.
+- **If you move the repo later**: Re-run `setup_check.py`, remove the stale link, and relink from the new path.
 
-## 第 4 步：跑一次零配置示例验证
+## Step 4: Run the Zero-Config Gardening Demo
 
-- **你要做什么**：在碰任何真实资料之前，用自带的虚构“园艺笔记”确认程序完全正常。
-- **可以直接发给 AI 的话**：
-  > 请在仓库根目录运行 `python scripts/demo.py`，确认从环境检查、权限拦截、候选保存到跨进程召回和任务检查点全部通过。不要碰我的任何私人文件。
-- **成功时应看到**：全部体验步骤显示通过，并且临时目录已自动清理。
-- **常见失败处理**：把完整报错贴回给 AI 即可；示例完全不依赖外部软件或网络。
+- **What to do**: Verify the entire pipeline on fictional gardening notes before touching any personal files.
+- **Say to your AI**:
+  > Run `python scripts/demo.py` from the repo root and confirm environment checks, permission blocking, candidate saving, cross-process recall, and task checkpoints all pass. Don't touch my personal files.
+- **What success looks like**: Every step passes and the temporary directory cleans itself up automatically.
 
-## 第 5 步：选择你要学习的第一份资料
+## Step 5: Pick Your First 1–3 Notes
 
-- **你要做什么**：准备一个符合图谱结构的笔记目录，先选出 **1–3 篇**起步笔记。**真实兼容边界**（依据源码 `locator.py`）：
-  - **Tine 不是必需的**：没有 Tine 也会直接用本地 Markdown 读取；装了 Tine 才额外获得大纲、反向引用与 OG/TQL 查询增强。
-  - **只支持 `pages/` 与 `journals/` 内的 `.md` 文件**（支持多层子目录、中文与空格文件名；**不扫描**根目录散装 `.md` 或任意其他命名的文件夹，同名冲突会显式拒读）：
+- **What to do**: Point to a note directory containing `pages/` and/or `journals/` (nested subfolders, Unicode, and spaces in filenames are supported; loose root `.md` files and arbitrary folder names are **not** scanned):
 
 ```text
 <GRAPH_DIR>/
-├── pages/       # 放你的 .md 笔记（可再建子目录）
-├── journals/    # 可选：放日期日志 .md
-└── assets/      # 可选：放配图等附件
+├── pages/       # Markdown notes (subfolders OK)
+├── journals/    # Optional daily logs
+└── assets/      # Optional images and attachments
 ```
 
-  - 建议第一次先用**试用库**练习，或明确告诉 AI 你要启用哪个环境。
-- **可以直接发给 AI 的话**：
-  > 林迪助手，我想先在试用库里接入这个笔记目录：`<GRAPH_DIR>`，名字叫“我的笔记”。先注册并设为默认，**不要**急着扫描或读取任何正文。
-- **成功时应看到**：AI 确认已注册成功，并告知当前环境（试用库还是正式库）和 `graph_id`。
-- **常见失败处理**：如果提示不是有效图谱或路径找不到，检查路径是否包含多余引号或拼写错误（路径支持中文和空格）。
+- **Say to your AI**:
+  > Lindy Assistant, please register `<GRAPH_DIR>` in my trial store under the name "Garden Notes" and set it as default. **Do not** scan or read any note contents yet.
+- **What success looks like**: The AI confirms registration, reports whether you're in trial or production mode, and shows the `graph_id`.
 
-## 第 6 步：确认授权范围（最重要的一步）
+## Step 6: Set Your Permission Boundaries (Most Important Step)
 
-- **你要做什么**：明确告诉 AI 哪些页面**允许读**、哪些**绝对禁止读**。林迪助手把页面分成五档，你平时只需关心最常用的三种：
-  - **允许精读（`core` / `progressive`）**：可以读正文、提炼知识。
-  - **仅看目录（`catalog_only`）**：只能知道存在，严禁读正文。
-  - **完全排除（`exclude`）**：不读、不存、不发给模型、不回显名字。
-- **可以直接发给 AI 的话**：
-  > 林迪助手，请帮我设置权限规则：先只允许读取 `《第一篇》`、`《第二篇》` 的正文，排除 `《隐私页》` 和私人日记目录。规则保存后给我看一遍确认结果，再执行增量扫描。
-- **成功时应看到**：`rules-show` 返回的授权名单与你说的一致，扫描结果没有读取被排除的页面。
-- **常见失败处理**：注意，林迪助手的权限规则**只约束通过林迪助手执行的操作**；如果 AI 自己拥有直接读盘能力或调用了 Tine/Caelune 等外部工具，要同时提醒它在授权范围内查询，禁止“全库搜索后再过滤”。
+- **What to do**: Explicitly tell the AI what it may read and what is strictly off-limits. See [PERMISSIONS.md](PERMISSIONS.md) for the full 5-scope model; most beginners only need three:
+  - **Allow full reading (`core` / `progressive`)**: Can read body text and distill knowledge.
+  - **Catalog only (`catalog_only`)**: May see the page exists; **cannot** read its body.
+  - **Exclude (`exclude`)**: Never read, stored, sent to the model, or echoed back.
+- **Say to your AI**:
+  > Set permission rules so you can only read `Tomato Watering` and `Raised Bed Soil`. Exclude `Private Diary` and my personal journal prefix. Show me the saved rules before running an incremental scan.
+- **What success looks like**: `rules-show` matches your list and no excluded page is scanned.
+- **Heads-up**: Rules govern **operations executed through Lindy Assistant**. If your AI also has direct filesystem access or external tools (Tine/Caelune), tell it to stay within the same scope before querying.
 
-## 第 7 步：学习第一篇资料（含图片注意事项）
+## Step 7: Learn Your First Note (Including Images)
 
-- **你要做什么**：让 AI 按授权范围阅读这 1–3 篇笔记。如果笔记里有图片，确保你当前用的 AI 具备看图能力。
-- **可以直接发给 AI 的话**：
-  > 林迪助手，请按授权范围阅读 `《第一篇》`（大页面先看大纲再分段读）。如果里面有我授权的图片也一起看，把直接看到的现象、图里的标注、我写的文字和你自己的推断分开说明。没有看图能力就直说，不要猜。
-- **成功时应看到**：AI 清楚汇报读到了什么、有没有未展开的跨页引用或没读到的附件。
-- **常见失败处理**：提示“同名页面冲突（`ambiguous`）”时，说明子目录里有两篇同名笔记，给其中一篇改名后再扫即可。
+- **What to do**: Have the AI read your approved 1–3 notes. For pages with photos or diagrams, make sure your current AI has vision support.
+- **Say to your AI**:
+  > Read `Tomato Watering` within my approved scope (check the outline first if it's long). If it includes approved images, inspect them and clearly separate what's visible in the photo, image labels, my note text, and your own inference. If you can't view images, say so instead of guessing.
+- **What success looks like**: A clear summary listing what was read, any unexpanded cross-page references, and any attachments not yet inspected.
+- **If you see `ambiguous`**: Two subfolders contain notes with the exact same name. Rename one and rescan.
 
-## 第 8 步：保存第一条“候选知识”并确认存住了
+## Step 8: Save Your First Candidate Insight and Verify It
 
-- **你要做什么**：让 AI 把有长期价值的判断、适用条件、例外和具体案例保存下来。AI 刚提炼出的内容会先存成**候选知识（`candidate`）**，不会自动冒充你本人确认的**正式知识**。
-- **可以直接发给 AI 的话**：
-  > 林迪助手，请把刚才从 `《第一篇》` 提炼出来的核心判断（保留适用条件、例外和真实来源块位置）保存为候选知识，标明你的客户端名字。保存完成后，立刻帮我把刚存的条目查出来给我看，包括标题、来源、状态和知识 ID。
-- **成功时应看到**：你亲眼看到查询返回里有这条记录、`status` 为 `candidate`，且带有正确的来源页面与内容（如有绑定图片，还会看到图片哈希指纹）。
-- **常见失败处理**：提示“磁盘文件已变化”说明读完之后你又改过笔记，让 AI 重新扫描、重新读一次再存即可。
+- **What to do**: Save durable takeaways — along with conditions, exceptions, and concrete examples — as **`candidate`** knowledge (AI-distilled items never auto-promote themselves to user-confirmed formal knowledge).
+- **Say to your AI**:
+  > Save the key takeaways from `Tomato Watering` as candidate knowledge, preserving conditions, exceptions, and source block location, tagged with your client name. Then recall what you just saved so I can see its title, source, status, and knowledge ID.
+- **What success looks like**: You see the stored record with `status: candidate`, accurate source metadata, and (when images were bound) the image SHA-256 hash.
+- **If warned that the file changed on disk**: You edited the note after reading it. Rescan, re-read, and save again.
 
-## 第 9 步：开一个新窗口验证“真的继承了”
+## Step 9: Test Inheritance in a Fresh Window
 
-- **你要做什么**：关掉刚才的思路，打开一个**完全没有历史聊天记录**的新窗口（或者换另一个已接入的 AI 客户端）。
-- **可以直接发给 AI 的话**：
-  > 林迪助手，请先只读查看我的环境状态、任务进度，以及包括候选知识在内的已有知识（别忘了区分正式知识和候选知识，也留意预算有没有截断漏掉案例），告诉我你现在已经知道哪些判断、例外和待办？
-- **成功时应看到**：新窗口不靠聊天记录，就能说出你刚才保存的判断、条件、例外和来源，并明确标注它是“候选知识”。
-- **常见失败处理**：如果新 AI 说“什么都没查到”，很可能是它只跑了默认正式召回而忘了加 `--include-candidates`，或者查错了目录（比如查了正式库而不是你刚才用的试用库）。
+- **What to do**: Open a brand-new chat window (or a second connected AI client) with **no** chat history.
+- **Say to your AI**:
+  > Lindy Assistant, run a read-only check of my status, task progress, and saved knowledge (including candidates). Tell me what judgments, exceptions, and next steps you already know, and clearly distinguish formal items from candidates.
+- **What success looks like**: The new window recovers your insight, conditions, exceptions, and source without seeing the old chat.
+- **If it says "nothing found"**: Check whether it omitted `--include-candidates` or queried the wrong store (production vs `--trial`).
 
-## 第 10 步：记录一次人工纠正
+## Step 10: Record a Manual Correction
 
-- **你要做什么**：当你发现 AI 理解错了某个细节时，直接用自然语言纠正它。你的纠正会被单独保护，其他 AI 不能随便覆盖。
-- **可以直接发给 AI 的话**：
-  > 林迪助手，记住我的这条人工纠正：`<你正确的理解>`。适用条件是 `<条件>`，例外是 `<例外>`，对应来源是 `《第一篇》`。以后优先以这条纠正为准。
-- **成功时应看到**：AI 确认写入了 `manual_correction`，并在之后查相关问题时把它放在正式保护区展示给你。
+- **What to do**: When an AI gets a nuance wrong, correct it in plain English. Manual corrections are protected so other agents can't overwrite them silently.
+- **Say to your AI**:
+  > Remember this manual correction: `<your corrected rule>`. It applies when `<condition>`, with exception `<exception>`, sourced from `Tomato Watering`. Prefer this over earlier notes.
+- **What success looks like**: The AI confirms saving a `manual_correction` entry, which appears in the protected formal section on future recalls.
 
-## 第 11 步：保存任务进度（方便下次接力）
+## Step 11: Save a Task Checkpoint for Handoff
 
-- **你要做什么**：每次研究告一段落，让 AI 存一份任务检查点，记录做到哪、还剩什么、有哪些未决问题。
-- **可以直接发给 AI 的话**：
-  > 林迪助手，帮我保存当前任务进度（任务名用 `<任务ID>`）：写清楚已完成哪些页面、沉淀了哪些知识 ID、还有哪些待确认问题，以及下一步该做什么。
-- **成功时应看到**：`task-show` 能读出刚保存的进度，版本号递增；下次接手时直接说“继续 `<任务ID>`”。
+- **What to do**: At the end of a session, save a lightweight checkpoint recording progress, open questions, and next steps.
+- **Say to your AI**:
+  > Save a task checkpoint named `spring-soil-prep`: list completed pages, saved knowledge IDs, open questions, and the exact next step.
+- **What success looks like**: `task-show` returns the saved checkpoint with an incremented revision. Next time, just say "Continue `spring-soil-prep`."
 
-## 第 12 步：定期备份与恢复（换电脑也适用）
+## Step 12: Back Up and Restore Periodically
 
-- **你要做什么**：隔一段时间（或重大整理前后）把长期知识库导出成备份压缩包，放在仓库外的安全位置。**注意：原始笔记和图片需要你自己另外备份。**
-- **可以直接发给 AI 的话**：
-  - 备份：“林迪助手，把当前知识库导出备份到 `<备份文件路径.zip>`，并帮我校验这个备份是不是完整可用。”
-  - 恢复到新目录 / 新电脑：“林迪助手，先把备份 `<备份文件路径.zip>` 校验一遍，再用 `backup-restore --target-data-root <一个全新的空目录>` 恢复进去。恢复后先不要强行绑定，陪我核验并重新绑定笔记目录 `<新笔记目录>`。”
-- **成功时应看到**：`backup-verify` 返回 `verified`，恢复后能完整看到原有知识、纠正、规则和检查点；**绝对不要**把备份包上传到 GitHub 或公开网盘。
+- **What to do**: Export a backup ZIP outside the repository before big reorganizations (and **back up your raw Markdown notes and images separately**).
+- **Say to your AI**:
+  - Back up: *"Export a backup of my current knowledge store to `<BACKUP_PATH.zip>` and verify it."*
+  - Restore on a new machine/folder: *"Verify `<BACKUP_PATH.zip>`, restore it to `<NEW_EMPTY_DIR>` with `backup-restore`, and help me verify and rebind my notes folder `<NEW_GRAPH_DIR>` without using `--force`."*
+- **What success looks like**: `backup-verify` returns `verified`, and the restored store preserves your knowledge, corrections, rules, and checkpoints. **Never** upload backup ZIPs to public Git repos.
 
 ---
 
-## 长期渐进式学习：把 AI 逐渐培养成懂你的助手
+## Growing Your Assistant Over Time
 
-跑通上面的 12 步只是开始。平时不用一次性把几百篇笔记全喂给 AI——只需按下面这套长期工作流慢慢积累：
+You don't need to feed hundreds of notes in at once. Build gradually:
 
-### 先分清 `core`（核心）与 `progressive`（渐进）
-
-| 层级 | 程序权限（代码硬边界） | 工作流含义（谁来决定） |
+| Scope | Hard code boundary | Workflow role |
 |---|---|---|
-| **`core`（核心笔记）** | 可编目、可读正文、可沉淀知识 | 你挑出的少量起步主干笔记（Skill 优先围绕它们发现线索） |
-| **`progressive`（渐进笔记）** | **与 `core` 权限相同**（可编目、可读正文、可沉淀知识） | 后续经你批准、按需逐步扩圈学习的关联笔记 |
-| **`reference` / `catalog_only` / `exclude`** | `reference` 仅临时参考；`catalog_only` 禁读正文；`exclude` 彻底不可见 | 严控边界，排除规则绝对优先 |
+| **`core`** | Catalog, read body, distill knowledge | 2–3 starter backbone notes you pick first |
+| **`progressive`** | **Same hard boundary as `core`** | Related notes you approve later, batch by batch |
+| **`reference` / `catalog_only` / `exclude`** | Temporary ref / no body / completely invisible | Strict boundaries; `exclude` always wins |
 
-> **说明**：程序本身只强制执行“能不能编目 / 读正文 / 沉淀”，而“先学哪篇、哪篇更重要”由你和宿主 AI 配合 Skill 工作流共同决定。
+### Handy Prompts for Ongoing Work
 
-### 12 个长期使用场景（直接复制发给 AI）
-
-| 场景 | 直接这样对 AI 说 |
+| Goal | What to say |
 |---|---|
-| 1. 第一次选核心笔记 | “帮我先选出 2–3 篇最能代表我整体思路的笔记作为 `core` 核心起点，其他暂时先保持 `catalog_only`。” |
-| 2. 从少量资料起步建框架 | “林迪助手，先只读这几篇核心笔记，帮我建立初步体系地图和核心判断（先存为候选），别扩读其他页面。” |
-| 3. 决定下一批最值得学什么 | “根据刚才的核心笔记，帮我找出关联线索和知识缺口，按学习价值推荐下一批 3–5 篇，并说明各自理由和大概篇幅。” |
-| 4. 避免一次学完所有资料 | “这轮只看我刚才批准的这几篇；遇到未授权的链接或大页面先看大纲和目录，不要擅自扩大范围。” |
-| 5. 根据实际问题深入阅读 | “我现在要解决 `……` 这个问题：先查已有候选和纠正，只有缺证据的地方再按授权范围去补读原文。” |
-| 6. 处理图片、图注、案例与未展开引用 | “按授权范围读这篇里的案例和配图：分开说明直接看到的画面、图内标注、原文文字和你的推断；没展开的引用或看不清的地方如实标注，不要猜。” |
-| 7. 检查矛盾与遗漏 | “结合我库里已有的判断、案例和人工纠正（留意预算有没有截断案例），帮我检查有哪些前后矛盾、缺条件或没覆盖到的例外。” |
-| 8. 修改原始笔记后局部更新 | “我最近改了 `《……》`（和/或替换了里面的图片），请做一次增量扫描（有图片改动时顺带重核图片指纹），只告诉我哪些旧知识受影响。” |
-| 9. 记录人工纠正 | “记住我的这条人工纠正：`……`，适用条件 `……`，例外 `……`，对应来源 `《……》`。” |
-| 10. 换另一个 AI 继续研究 | “林迪助手，不要看以前聊天，先查看当前检查点、正式库里的候选判断、案例和人工纠正，告诉我做到哪一步、还有什么没确认，然后继续。” |
-| 11. 确认成果真的存住了 | “把刚才新增或修改的知识重新查出来给我看，列清标题、来源页、状态（候选/正式/纠正）、知识 ID、版本号与图片绑定状态。” |
-| 12. 长期备份与维护资产 | “帮我导出正式知识库备份到仓库外并校验完整性；提醒我另行备份原始笔记和图片。” |
-
-> 四种配合使用的学习方式（渐进式学习 / 增量更新 / 按需学习 / 反馈式学习）与知识生命周期状态流转，详见 [KNOWLEDGE.md](KNOWLEDGE.md)。
+| Pick starter notes | "Pick 2–3 notes that best represent my gardening approach as `core`, and leave the rest `catalog_only`." |
+| Find the next batch | "Based on those core notes, suggest the next 3–5 related notes to learn, with reasons and rough lengths." |
+| Answer a real question | "Before reading more notes, recall existing candidates and corrections on `<topic>`. Only read raw files where evidence is missing." |
+| Spot contradictions | "Check my stored judgments, cases, and manual corrections (watch for budget truncation) for conflicts or missing exceptions." |
+| Update after edits | "I updated `Raised Bed Soil` (and swapped a photo). Run an incremental scan with image hashes and tell me which old entries are affected." |
+| Switch AI clients | "Without reading old chats, inspect my latest checkpoint, candidates, cases, and corrections, then pick up where we left off." |
+| Check what's saved | "List what you just added or updated with title, source page, status, knowledge ID, revision, and image binding status." |
 
 ---
 
-## 主动长期记忆与“AI 已经学了多少”
+## Active Memory & Checking Progress
 
-### 主动长期记忆（无需每条都说“记住”）
-- **持续生效**：在当前会话加载或调用过林迪助手后，AI 会在正常交流中留意值得长期保留的经验、稳定偏好、关键决策、失败案例与明确纠正，以**原生对话来源（`__dialogue__`）**保存在长期知识库里（不伪绑定笔记、不抓全部聊天记录、自动拦截密码/密钥）。
-- **随时掌控**：想临时关掉只需说 **“本次交流不要保存 / 暂停记忆 / 仅只读”**；想查看说 **“列出我保存的对话记忆和偏好”**；想撤回说 **“撤回/遗忘这条记忆”**（非破坏性标记为 `withdrawn`，从召回隐藏；注：历史备份包内仍可能保留撤回前副本）。
-- **能力边界诚实**：代码负责存储、防重、撤回、可信度校验与敏感词拦截；“在后续未提及林迪助手的轮次里主动触发记忆”依赖宿主 AI 持续遵循 Skill 规范（不依赖后台监听服务）。
-
-### 怎样问“AI 已经学习了多少”？
-- 可以直接问：**“你目前学了我的哪些内容？哪些只是发现还没读？哪些只读了一部分？哪些还没经我确认？哪些来源变了？下一轮最值得学什么？”**
-- **准确统计 vs 近似判断**：程序可准确给出已编目页数、活动/候选/纠正/已撤回条目数、绑定图片状态与 `stale_sources`；“理解得有多深”“哪些领域还薄弱”只能由 AI 结合记录综合判断，**不要用扫描数量或虚假百分比代替学习质量**。
+- **Active memory during a loaded session**: Once Lindy Assistant is loaded in a conversation, the AI watches for durable experiences, stable preferences, key decisions, failure cases, and corrections, saving them with native dialogue provenance (`__dialogue__` — never fake note links, never full chat transcripts, and secrets are filtered out).
+- **Stay in control**: Say **"don't save this session / read-only"** to pause saving, **"list my dialogue memories"** to inspect them, or **"retract that memory"** to mark it `withdrawn` (hidden from recall; note that older backup ZIPs may still contain pre-retraction snapshots).
+- **Honest capability boundary**: Code enforces storage, deduplication, retraction, provenance, and secret filtering. Remembering to trigger proactively on later turns depends on the host AI following `SKILL.md` — there is no background listener.
+- **Asking "what have you learned?"**: Program counters accurately report cataloged pages, active/candidate/correction/withdrawn entries, image status, and `stale_sources`. Deeper understanding is judged qualitatively by the AI — never trust fake completion percentages.
 
 ---
 
-## 日常极简速查表
+## Everyday Quick Commands (Plain English)
 
-| 你想做什么 | 直接这样说（口语/简称均可，依赖客户端 Skill 支持） |
+| Want to… | Say… |
 |---|---|
-| 启用助手 | **“使用林迪助手”** |
-| 继续上次研究 | **“继续学习上次的内容”** |
-| 主动记下新经验 | **“记住这条经验”**（会话加载后也会主动留意高价值信息，无需每条强调） |
-| 暂停本次保存 | **“这次聊天不要保存”**（或“暂停记忆 / 严格只读”） |
-| 纠正已有知识 | **“纠正刚才那条知识”**（写为受保护的人工纠正） |
-| 撤回 / 遗忘 | **“撤回刚才那条记忆”**（非破坏性隐藏，历史备份包仍可能含旧副本） |
-| 排除历史干扰 | **“这次独立分析，不参考我的历史知识”** |
-| 只看正式知识 | **“只参考正式确认的知识”**（全程 `--formal-only`，不含候选） |
-| 查看已学内容 | **“查看助手已经学习过什么”**（区分已发现未读、候选、正式、纠正与已过期来源） |
-| 备份长期资产 | **“帮我备份长期知识库”**（记得**另行备份**原始笔记和图片） |
-| 查看当前库与状态 | “林迪助手，只读检查一下当前实际数据目录、缓存目录和默认笔记库（别创建新库）。” |
-| 看看最近改了什么笔记 | 平时新开会话调用助手时，AI 会默认先帮你做一次轻量增量检查（没变就不打扰；不是后台监控）；改完重要笔记或想核验隐蔽替换时，直接说“做一次完整检查（含图片指纹）”。**放心：检查只会挑出真正变化且相关的内容，不会让 AI 从头重学全部笔记；单纯改了文件时间也不等于知识变化。** |
-| 查以前积累的经验 | “林迪助手，先查一下相关判断、对话记忆和案例（包括候选和人工纠正），注意看有没有被预算截断。”（**不必死记专业词**：比如记录了“盆栽根系缺氧”，直接问“土一直很湿叶子却发黄”或英文 `Root hypoxia` 也能靠稀疏检索线索或 AI 查询假设找回；但不能保证覆盖所有表达，也不代替你核实判断。） |
-| 移动了笔记文件夹 | “林迪助手，我把笔记库搬到了 `<新路径>`，帮我验证身份并重新绑定，别盲目强制覆盖。” |
-| 检查全部组件是否正常 | “林迪助手，帮我运行一次全面体检 `doctor --deep`。” |
+| Turn it on | "Use Lindy Assistant" |
+| Resume last session | "Continue where we left off" |
+| Save an insight | "Remember this lesson" |
+| Pause saving | "Don't save anything in this chat" |
+| Correct a mistake | "Correct that last entry" |
+| Forget something | "Retract that memory" |
+| Think fresh | "Analyze this independently without my historical knowledge" |
+| Formal only | "Use only formally confirmed knowledge (`--formal-only`)" |
+| Check progress | "Show what you've learned so far" |
+| Check recall | "Recall related judgments, dialogue memories, and cases (include candidates and corrections, check budget truncation)." |
+| Back up | "Export and verify a backup of my knowledge store" |
+| Move notes folder | "I moved my notes to `<NEW_PATH>`; verify identity and rebind without `--force`." |
+| Full health check | "Run `doctor --deep`" |
 
 ---
 
-## 可选：命令行参数补充与进阶文档
+## Further Reading
 
-- 不支持 Skill 的 AI 或想手动操作时，全部 32 个命令见 [CLI-REFERENCE.md](CLI-REFERENCE.md)。
-- 想接入 Tine / Caelune / QuickKV 或你自己的 MCP / CLI，见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md) 与 [EXTENDING-TOOLS.md](EXTENDING-TOOLS.md)。
-- 多电脑迁移与多 Agent 协作细节，见 [MULTI-AGENT-AND-MIGRATION.md](MULTI-AGENT-AND-MIGRATION.md)。
-- 遇到报错、同名冲突、同步缺失或恢复拦截，见 [TROUBLESHOOTING.md](TROUBLESHOOTING.md)。
+- All **43 CLI commands**: [CLI-REFERENCE.md](CLI-REFERENCE.md)
+- Optional external tools (Tine, Caelune, QuickKV, custom MCP/CLI): [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md) · [EXTENDING-TOOLS.md](EXTENDING-TOOLS.md)
+- Multi-machine migration & multi-agent workflows: [MULTI-AGENT-AND-MIGRATION.md](MULTI-AGENT-AND-MIGRATION.md)
+- Optional offline semantic search: [SEMANTIC-MODELS.md](SEMANTIC-MODELS.md)
+- Permissions, privacy, and troubleshooting: [PERMISSIONS.md](PERMISSIONS.md) · [PRIVACY-AND-SECURITY.md](PRIVACY-AND-SECURITY.md) · [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
