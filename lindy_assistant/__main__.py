@@ -1118,11 +1118,12 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "mtime_ns": row[2],
                 "size_bytes": row[3],
                 "fingerprint": row[4],
-                "status": row[5],
-                "last_error": row[6],
+                "primary_fingerprint": row[5],
+                "status": row[6],
+                "last_error": row[7],
             }
             for row in conn.execute(
-                "SELECT page, scope_state, mtime_ns, size_bytes, fingerprint, status, last_error FROM catalog_state WHERE graph_id = ?",
+                "SELECT page, scope_state, mtime_ns, size_bytes, fingerprint, primary_fingerprint, status, last_error FROM catalog_state WHERE graph_id = ?",
                 (graph_id,),
             ).fetchall()
         }
@@ -1143,8 +1144,10 @@ def _main_impl(argv: list[str] | None = None) -> int:
         restored_from_ambiguous: set[str] = set()
         missing_pages: set[str] = set()
         restored_from_missing_exact: set[str] = set()
+        restored_from_missing_primary_exact: set[str] = set()
         mass_missing_triggered = False
         stale_extra_pages: set[str] = set()
+        missing_rev_dep_pages: set[str] = set()
         read_failed_pages: set[str] = set()
 
         # Pass 0: Ambiguous (same-name collision) pages — exclude ALWAYS wins; otherwise pause & isolate!
@@ -1240,7 +1243,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                         )
                         existing[d]["status"] = "stale"
                         existing[d]["fingerprint"] = None
-                        stale_extra_pages.add(d)
+                        missing_rev_dep_pages.add(d)
                         invalidated_pages.add(d)
 
         # Persistent mass-missing ratio: counts ALL currently missing non-excluded body pages
@@ -1387,7 +1390,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
         )
 
         # Pass 3: Expand, fingerprint, store dependencies, unresolved_refs & states
-        newly_changed: list[str] = []
+        primary_changed: set[str] = set()
+        expanded_only_changed: set[str] = set()
+        newly_authorized_pages: set[str] = set()
         for name, raw in sorted(read_texts.items()):
             state, mtime_ns, size_bytes = read_meta[name]
             _, deps, exp_warn = expand_text(raw, ctx_blocks, ctx_texts)  # type: ignore[arg-type]
@@ -1398,28 +1403,54 @@ def _main_impl(argv: list[str] | None = None) -> int:
             replace_dependencies(conn, graph_id, name, deps, commit=False)
             replace_unresolved_refs(conn, graph_id, name, exp_warn, commit=False)
             prev = existing.get(name)
+            if (
+                prev is not None
+                and prev["scope_state"] == "catalog_only"
+                and state in ("core", "progressive", "reference")
+            ):
+                # Newly authorized page: NEVER treat as a modification of existing evidence!
+                new_status = "reference" if state == "reference" else ("stale" if name in invalidated_pages else "pending")
+                upsert_page_state(conn, graph_id, name, state, fp, new_status, mtime_ns=mtime_ns, size_bytes=size_bytes, completeness=completeness, primary_fingerprint=primary_fp, last_error=None, commit=False)
+                changed_count += 1
+                newly_authorized_pages.add(name)
+                continue
             if prev is not None and prev["fingerprint"] == fp and prev["scope_state"] == state and prev["status"] in ("fresh", "pending", "reference"):
                 upsert_page_state(conn, graph_id, name, state, fp, prev["status"], mtime_ns=mtime_ns, size_bytes=size_bytes, completeness=completeness, primary_fingerprint=primary_fp, commit=False)
                 unchanged_count += 1
                 continue
             if (
                 prev is not None
-                and prev["fingerprint"] == fp
                 and prev["scope_state"] == state
                 and prev["status"] == "read_failed"
                 and prev.get("last_error") == "file_missing"
+                and prev.get("primary_fingerprint") is not None
+                and prev.get("primary_fingerprint") == primary_fp
             ):
-                # Reappeared unchanged after temporary disappearance/sync -> restore safely (never touches isolated items!)
+                # Reappeared with verified unchanged primary text after temporary disappearance/sync.
+                # Restore page status safely; exact per-item gate below restores `full` items ONLY
+                # when composite fp also matches, and `primary_only` items when primary_fp matches.
                 restore_status = "reference" if state == "reference" else "pending"
                 upsert_page_state(conn, graph_id, name, state, fp, restore_status, mtime_ns=mtime_ns, size_bytes=size_bytes, completeness=completeness, primary_fingerprint=primary_fp, last_error=None, commit=False)
-                restored_from_missing_exact.add(name)
+                if prev["fingerprint"] == fp:
+                    restored_from_missing_exact.add(name)
+                else:
+                    restored_from_missing_primary_exact.add(name)
+                    expanded_only_changed.add(name)
                 unchanged_count += 1
                 continue
             new_status = "reference" if state == "reference" else ("stale" if name in invalidated_pages else "pending")
             upsert_page_state(conn, graph_id, name, state, fp, new_status, mtime_ns=mtime_ns, size_bytes=size_bytes, completeness=completeness, primary_fingerprint=primary_fp, commit=False)
             changed_count += 1
             if prev is not None:
-                newly_changed.append(name)
+                prev_pfp = prev.get("primary_fingerprint")
+                if prev_pfp is not None and prev_pfp == primary_fp:
+                    # Primary text verified unchanged! Only expanded composite fp changed
+                    # or a previously cleared (NULL) fp was just recomputed.
+                    if prev["fingerprint"] != fp:
+                        expanded_only_changed.add(name)
+                else:
+                    # Real primary-text edit (or unknown/NULL prior primary_fingerprint -> fail safe).
+                    primary_changed.add(name)
 
         # Pass 4: Also sanitize catalog_state if a page was previously `ambiguous` and is now cleanly resolved
         if restored_from_ambiguous:
@@ -1429,9 +1460,10 @@ def _main_impl(argv: list[str] | None = None) -> int:
                         "UPDATE catalog_state SET last_error = NULL WHERE graph_id = ? AND page = ? AND last_error = 'ambiguous_page'",
                         (graph_id, rname),
                     )
-        # Pass 4: Propagate stale to existing reverse dependents NOT freshly re-read in this scan!
-        stale_knowledge_pages = set(newly_changed) | stale_extra_pages
-        for name in newly_changed:
+        # Pass 4: Propagate stale ONLY for real `primary_changed` edits (NOT newly authorized
+        # pages and NOT expanded-only recomputations — prevents false cascades & ping-pong loops!).
+        stale_rev_dep_pages: set[str] = set()
+        for name in sorted(primary_changed):
             for dep in collect_reverse_dependents(conn, graph_id, name):
                 if dep != name and dep in existing and dep not in read_texts:
                     conn.execute(
@@ -1439,12 +1471,25 @@ def _main_impl(argv: list[str] | None = None) -> int:
                         (graph_id, dep),
                     )
                     invalidated_pages.add(dep)
-                    stale_knowledge_pages.add(dep)
+                    stale_rev_dep_pages.add(dep)
+
+        primary_stale_pages = primary_changed | stale_extra_pages
+        expanded_stale_pages = expanded_only_changed | stale_rev_dep_pages | missing_rev_dep_pages
+        all_stale_pages = primary_stale_pages | expanded_stale_pages
 
         if restricted_pages:
             invalidate_knowledge_for_pages(conn, paths.knowledge_dir, graph_id, restricted_pages, restricted=True, commit=False)
-        if stale_knowledge_pages - restricted_pages:
-            invalidate_knowledge_for_pages(conn, paths.knowledge_dir, graph_id, stale_knowledge_pages - restricted_pages, restricted=False, commit=False)
+        if all_stale_pages - restricted_pages:
+            invalidate_knowledge_for_pages(
+                conn,
+                paths.knowledge_dir,
+                graph_id,
+                all_stale_pages - restricted_pages,
+                restricted=False,
+                commit=False,
+                primary_changed_pages=primary_stale_pages - restricted_pages,
+                expanded_changed_pages=expanded_stale_pages - restricted_pages,
+            )
         if read_failed_pages:
             from .knowledge import render_l2_markdown
 
@@ -1473,8 +1518,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
         # Unified safe recovery of `stale` items when BOTH text sources AND image evidence are clean & match!
         # NEVER resurrects `isolated` or `superseded` items, and NEVER promotes `candidate` -> `active`.
         candidate_restore_kids: set[str] = set(img_check["restored_image_knowledge_ids"])  # type: ignore[arg-type]
-        if restored_from_missing_exact:
-            mr_ph = ",".join("?" for _ in restored_from_missing_exact)
+        missing_restore_pages = restored_from_missing_exact | restored_from_missing_primary_exact
+        if missing_restore_pages:
+            mr_ph = ",".join("?" for _ in missing_restore_pages)
             for (rkid,) in conn.execute(
                 f"""
                 SELECT DISTINCT k.knowledge_id
@@ -1482,7 +1528,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 JOIN knowledge_sources s ON k.knowledge_id = s.knowledge_id
                 WHERE k.graph_id = ? AND s.source_page IN ({mr_ph}) AND k.status = 'stale'
                 """,
-                (graph_id, *sorted(restored_from_missing_exact)),
+                (graph_id, *sorted(missing_restore_pages)),
             ).fetchall():
                 candidate_restore_kids.add(rkid)
 
@@ -1492,18 +1538,19 @@ def _main_impl(argv: list[str] | None = None) -> int:
 
             for kid in sorted(candidate_restore_kids):
                 krow = conn.execute(
-                    "SELECT topic, kind, status, unverified_notes_json FROM knowledge_items WHERE knowledge_id = ? AND graph_id = ?",
+                    "SELECT topic, kind, status, evidence_scope, unverified_notes_json FROM knowledge_items WHERE knowledge_id = ? AND graph_id = ?",
                     (kid, graph_id),
                 ).fetchone()
                 if krow is None or krow[2] != "stale":
                     continue
-                topic, kind, _, unv_j = krow
+                topic, kind, _, ev_sc, unv_j = krow
                 src_rows = conn.execute(
-                    "SELECT source_page, source_fingerprint FROM knowledge_sources WHERE knowledge_id = ? AND graph_id = ?",
+                    "SELECT source_page, source_fingerprint, role FROM knowledge_sources WHERE knowledge_id = ? AND graph_id = ?",
                     (kid, graph_id),
                 ).fetchall()
                 all_ok = bool(src_rows)
-                for sp, saved_sfp in src_rows:
+                is_po = str(ev_sc or "") in ("independent_primary_partial_page", "primary_only")
+                for sp, saved_sfp, srole in src_rows:
                     if sp in restricted_pages or sp in ambiguous_names or classify_page(sp, rules) not in ("core", "progressive"):
                         all_ok = False
                         break
@@ -1511,12 +1558,21 @@ def _main_impl(argv: list[str] | None = None) -> int:
                         "SELECT scope_state, status, fingerprint, primary_fingerprint FROM catalog_state WHERE graph_id = ? AND page = ?",
                         (graph_id, sp),
                     ).fetchone()
-                    if c_st is None or c_st[0] not in ("core", "progressive") or c_st[1] in ("restricted", "catalog_only", "read_failed", "stale"):
+                    if c_st is None or c_st[0] not in ("core", "progressive") or c_st[1] in ("restricted", "catalog_only", "read_failed"):
                         all_ok = False
                         break
-                    if saved_sfp and saved_sfp not in (c_st[2] or "", c_st[3] or ""):
-                        all_ok = False
-                        break
+                    if c_st[1] == "stale":
+                        if not (is_po and srole in ("primary", "supporting", "condition", "exception", "case") and saved_sfp and c_st[3] and saved_sfp == c_st[3]):
+                            all_ok = False
+                            break
+                    elif saved_sfp:
+                        if is_po:
+                            if not c_st[3] or saved_sfp != c_st[3]:
+                                all_ok = False
+                                break
+                        elif saved_sfp not in (c_st[2] or "", c_st[3] or ""):
+                            all_ok = False
+                            break
                 if all_ok:
                     for im in list_item_image_evidence(conn, kid):
                         if im["evidence_status"] != "active" or classify_page(str(im["source_page"]), rules) not in ("core", "progressive"):
@@ -1600,6 +1656,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
             "changed_count": changed_count,
             "pending_count": pending_count,
             "invalidated_count": len(invalidated_pages),
+            "newly_authorized_count": len(newly_authorized_pages),
+            "expansion_updated_count": len(expanded_only_changed),
+            "expansion_updated_pages": sorted(expanded_only_changed)[:50],
             "failed_count": failed_count,
             "missing_count": len(missing_pages),
             "image_check": {

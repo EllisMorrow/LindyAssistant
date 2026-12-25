@@ -5,7 +5,7 @@ license: GPL-3.0-only
 compatibility: Requires Python 3.10+ (stdlib + built-in sqlite3) and the companion run_lindy.py + lindy_assistant/ package in the same repository.
 metadata:
   author: EllisMorrow
-  version: "0.4.0"
+  version: "0.4.1"
   homepage: https://github.com/EllisMorrow/LindyAssistant
 ---
 
@@ -35,7 +35,8 @@ metadata:
 
 1. **Lightweight Incremental Check → Recall → Fill Gaps**:
    - On the first call of a new session when initialized with `binding_verified: true` and `available: true` (unless user asked for read-only/no-scan), run one normal `scan`, then `recall --catalog` (L0 existence hint only — **never** cite L0 as evidence). Do not re-scan repeatedly in the same short session.
-   - Stay silent when nothing changed. Always surface `graph_path_unavailable`, `graph_binding_unverified`, `mass_missing_detected`, `read_failed`, image changes, name collisions, rule changes, `rules_unreadable`, or `rules_missing_unexpectedly`. New pages default to `catalog_only`; never widen permissions implicitly.
+   - Stay silent when nothing changed. Always surface `graph_path_unavailable`, `graph_binding_unverified`, `mass_missing_detected`, `read_failed`, image changes, name collisions, rule changes, `rules_unreadable`, `rules_missing_unexpectedly`, or abnormal stale/data risks concisely. New pages default to `catalog_only`; never widen permissions implicitly.
+   - Within an already-authorized topic scope, autonomously plan reading order and keep studying without re-asking every few pages; prioritize uncovered evidence, images, conditions, and counterexamples instead of re-reading unchanged learned text. Report naturally (what was learned, discovered, or needs attention) — avoid dumping internal IDs, CLI commands, DB fields, or mechanical checklists unless asked.
 2. **Recall-First & Restrained Association**:
    - Priority order: **never miss critical conditions/corrections > relevant recall > precision/ranking > token cost > latency**.
    - Check `f.cond`/`f.exc`/`f.img`/`f.sup`/`f.corr`/`f.sup_by`/`f.ss` on L1 cards and expand before concluding. Under `--explain`, note `why: "semantic_weak"` marks marginal semantic-only hits (not hidden, inspect carefully).

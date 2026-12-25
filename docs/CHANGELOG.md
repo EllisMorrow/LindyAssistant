@@ -4,6 +4,19 @@
 
 > Clean open-source baseline and concise release summary with SQLite schema compatibility notes.
 
+## v0.4.1 — Long-Term Knowledge Reliability & Lifecycle Hardening (schema `v11` / `FTS_INDEX_VERSION="4"`)
+
+### Summary
+
+- **Eliminated false stale cascades on authorization expansion**: `scan` now loads `primary_fingerprint` and distinguishes `newly_authorized_pages` (`catalog_only` → authorized), `primary_changed` (real primary-text edits or missing `primary_fingerprint` fail-safe), and `expanded_only_changed` (expanded composite fingerprint recomputed while primary text is verified unchanged). Reverse-dependency `stale` propagation runs only for real `primary_changed` edits, eliminating false cascades and cross-scan ping-pong loops.
+- **Evidence-scope-aware invalidation & visibility**: `invalidate_knowledge_for_pages(..., restricted=False)` now accepts selective `primary_changed_pages` / `expanded_changed_pages` checks, never overwrites `superseded` to `stale`, and preserves `primary_only` / `independent_primary_partial_page` items whose explicit primary/supporting `source_fingerprint` still matches the page's verified `primary_fingerprint`. Shared freshness gate `_source_row_fresh_for_item` unifies `check_knowledge_visibility`, recall, L0 catalog, short-ID scoping, and superseded-link checks (zero relaxation of `exclude`, `catalog_only`, `reference`, `read_failed`, or image checks).
+- **Explicit `primary_only` persistence (zero schema change)**: `ingest_l2_item` persists `evidence_scope="primary_only"` when `primary_only=True` without `independent_primary_evidence` (legacy `"full"` items are never guessed to be `primary_only`).
+- **Closed stale-vector leak in semantic search**: `compute_semantic_allowed_ids` now sets `require_fresh_sources=True, allow_stale_status=False`, keeping unverified non-correction items out of semantic results.
+- **Safe restore of deleted-and-restored pages**: `scan` now restores `primary_only` items when a temporarily missing file returns with verified matching `primary_fingerprint` (never restores `superseded`/`withdrawn`/`isolated` and never auto-promotes `candidate` → `active`).
+- **Additive `scan` diagnostics**: Added `newly_authorized_count`, `expansion_updated_count`, and `expansion_updated_pages` (capped at 50) without breaking existing JSON fields.
+- **Skill & learning guides**: Updated `LindyAssistant/SKILL.md`, `LEARNING_GUIDE.md`, and `LEARNING_GUIDE.zh-CN.md` for autonomous in-scope study planning, evidence-gap focus, contradiction/temporal preservation, and natural user-facing reporting.
+- **Tests**: Added `tests/test_knowledge_reliability_v041.py` (`13/13` checks; **`51`** synthetic suites total). Zero schema change (`v11`).
+
 ## v0.4.0 — Internationalization & Global Open-Source Release (schema `v11` / `FTS_INDEX_VERSION="4"`)
 
 ### Summary

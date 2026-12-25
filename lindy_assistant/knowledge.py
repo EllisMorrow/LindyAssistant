@@ -1790,6 +1790,8 @@ def ingest_l2_item(
             if unres_cnt:
                 auto_unverified_notes.append(f"unresolved_refs_not_used:{unres_cnt}")
             auto_unverified_notes = list(dict.fromkeys(auto_unverified_notes))
+        elif primary_only and (not item.evidence_scope or item.evidence_scope == "full"):
+            evidence_scope = "primary_only"
 
         # Multi-source / indirect content-contributing dependency validation (BOTH embedded AND referenced!).
         extra_source_rows: list[tuple[str, str, str]] = []
@@ -2478,6 +2480,49 @@ def retract_knowledge_item(
     return True, {"knowledge_id": tid, "status": "withdrawn", "revision": new_rev}
 
 
+_PRIMARY_ONLY_EVIDENCE_SCOPES = frozenset({"independent_primary_partial_page", "primary_only"})
+
+
+def _is_primary_only_scope(evidence_scope: str | None) -> bool:
+    return (evidence_scope or "").strip() in _PRIMARY_ONLY_EVIDENCE_SCOPES
+
+
+def _source_row_fresh_for_item(
+    ev_scope: str | None,
+    kind: str,
+    src_role: str,
+    saved_sfp: str,
+    c_scope: str,
+    c_status: str,
+    c_pfp: str | None,
+) -> bool:
+    """Single shared freshness check across visibility, recall, catalog, and short-ID helpers.
+
+    - Never relaxes `exclude`, `catalog_only`, `reference`, or `read_failed` boundaries.
+    - Preserves `manual_correction` visibility on still-authorized stale/read_failed sources.
+    - Allows a `primary_only` / `independent_primary_partial_page` item to stay visible when its
+      page's *expanded* `catalog_state.status` is `stale` (e.g. an upstream referenced page changed),
+      ONLY if its explicit primary/supplemental `source_fingerprint` is non-empty and matches the
+      page's verified non-empty `primary_fingerprint`.
+    - Never guesses for legacy `'full'` items or when fingerprints are NULL/empty.
+    """
+    if c_scope not in DISTILLABLE_SCOPES:
+        return False
+    if kind == "manual_correction":
+        return True
+    if c_status in ("read_failed", "restricted", "catalog_only"):
+        return False
+    if c_status == "stale":
+        return (
+            _is_primary_only_scope(ev_scope)
+            and src_role in ("primary", *EVIDENCE_ROLES)
+            and bool(saved_sfp)
+            and bool(c_pfp)
+            and saved_sfp == c_pfp
+        )
+    return True
+
+
 def invalidate_knowledge_for_pages(
     conn: sqlite3.Connection,
     knowledge_dir: Path,
@@ -2485,13 +2530,16 @@ def invalidate_knowledge_for_pages(
     pages: set[str],
     restricted: bool = False,
     commit: bool = True,
+    *,
+    primary_changed_pages: set[str] | None = None,
+    expanded_changed_pages: set[str] | None = None,
 ) -> int:
     if not pages:
         return 0
     ph = ",".join("?" for _ in pages)
     rows = conn.execute(
         f"""
-        SELECT DISTINCT k.knowledge_id, k.topic, k.kind
+        SELECT DISTINCT k.knowledge_id, k.topic, k.kind, k.status, k.evidence_scope
         FROM knowledge_items k
         JOIN knowledge_sources s ON k.knowledge_id = s.knowledge_id
         WHERE s.graph_id = ? AND s.source_page IN ({ph})
@@ -2499,9 +2547,15 @@ def invalidate_knowledge_for_pages(
         (graph_id, *sorted(pages)),
     ).fetchall()
 
+    selective = (not restricted) and (
+        primary_changed_pages is not None or expanded_changed_pages is not None
+    )
+    p_chg = primary_changed_pages or set()
+    e_chg = expanded_changed_pages or set()
+
     affected_topics: set[str] = set()
     changed = 0
-    for kid, topic, kind in rows:
+    for kid, topic, kind, status, ev_scope in rows:
         if kind == "manual_correction":
             if restricted:
                 cur = conn.execute(
@@ -2522,9 +2576,51 @@ def invalidate_knowledge_for_pages(
                 affected_topics.add(topic)
                 changed += 1
         else:
-            # Never weaken an already-isolated or withdrawn item back to `stale` (would risk leak/resurrection!).
+            # Never weaken `isolated`, `withdrawn`, OR `superseded` items to `stale`!
+            if status in ("isolated", "withdrawn", "superseded"):
+                continue
+            if selective:
+                src_rows = conn.execute(
+                    "SELECT source_page, source_fingerprint, role FROM knowledge_sources WHERE knowledge_id = ? AND graph_id = ?",
+                    (kid, graph_id),
+                ).fetchall()
+                should_stale = False
+                is_po = _is_primary_only_scope(ev_scope)
+                for sp, sfp, srole in src_rows:
+                    if is_dialogue_source(sp):
+                        continue
+                    c_row = conn.execute(
+                        "SELECT fingerprint, primary_fingerprint, status FROM catalog_state WHERE graph_id = ? AND page = ?",
+                        (graph_id, sp),
+                    ).fetchone()
+                    c_fp = str(c_row[0]) if (c_row and c_row[0]) else ""
+                    c_pfp = str(c_row[1]) if (c_row and c_row[1]) else ""
+                    c_st = str(c_row[2]) if (c_row and c_row[2]) else ""
+                    if c_row is None or c_st == "read_failed":
+                        should_stale = True
+                        break
+                    if is_po:
+                        if sp in p_chg:
+                            should_stale = True
+                            break
+                        # Fail closed when primary evidence hash is missing or mismatched.
+                        if not sfp or not c_pfp or sfp != c_pfp:
+                            should_stale = True
+                            break
+                        # For primary_only items, an expanded-only change (sp only in e_chg)
+                        # with matching primary_fingerprint MUST NOT invalidate the item!
+                    else:
+                        if sp in p_chg:
+                            should_stale = True
+                            break
+                        if sp in e_chg:
+                            if not c_fp or not sfp or sfp != c_fp:
+                                should_stale = True
+                                break
+                if not should_stale:
+                    continue
             cur = conn.execute(
-                "UPDATE knowledge_items SET status = 'stale' WHERE knowledge_id = ? AND status NOT IN ('isolated', 'withdrawn')",
+                "UPDATE knowledge_items SET status = 'stale' WHERE knowledge_id = ? AND status NOT IN ('isolated', 'withdrawn', 'superseded')",
                 (kid,),
             )
             if cur.rowcount:
@@ -2614,7 +2710,7 @@ def check_knowledge_visibility(
         return False, r_err, None
     row = conn.execute(
         """
-        SELECT graph_id, kind, status, title, content, conditions_json, exceptions_json
+        SELECT graph_id, kind, status, title, content, conditions_json, exceptions_json, evidence_scope
         FROM knowledge_items
         WHERE knowledge_id = ?
         """,
@@ -2624,6 +2720,7 @@ def check_knowledge_visibility(
         return False, "knowledge_not_accessible", None
     kind = str(row[1])
     status = str(row[2])
+    ev_scope = str(row[7] or "full")
     if status in ("withdrawn", "isolated"):
         return False, "knowledge_not_accessible", None
     if status == "superseded" and not allow_superseded:
@@ -2643,12 +2740,15 @@ def check_knowledge_visibility(
         if eff_rules is not None and classify_page(sp, eff_rules) not in DISTILLABLE_SCOPES:
             return False, "knowledge_not_accessible", None
         c_row = conn.execute(
-            "SELECT scope_state, status FROM catalog_state WHERE graph_id = ? AND page = ?",
+            "SELECT scope_state, status, primary_fingerprint FROM catalog_state WHERE graph_id = ? AND page = ?",
             (graph_id, sp),
         ).fetchone()
         if c_row is None or str(c_row[0]) not in DISTILLABLE_SCOPES:
             return False, "knowledge_not_accessible", None
-        if require_fresh_sources and kind != "manual_correction" and str(c_row[1]) in ("read_failed", "stale"):
+        if require_fresh_sources and not _source_row_fresh_for_item(
+            ev_scope, kind, s["role"], s["source_fingerprint"],
+            str(c_row[0]), str(c_row[1]), str(c_row[2] or ""),
+        ):
             return False, "knowledge_source_unverified", None
 
     img_ev = list_item_image_evidence(conn, knowledge_id)
@@ -2709,16 +2809,16 @@ def _resolve_authorized_short_ids_for_subset(
         for il in extra_imgs.values():
             for im in il:
                 extra_pages.add(str(im["source_page"]))
-        cat_map: dict[str, tuple[str, str]] = {}
+        cat_map: dict[str, tuple[str, str, str]] = {}
         pl = sorted(extra_pages)
         for i in range(0, len(pl), 500):
             ch = pl[i : i + 500]
             ph = ",".join("?" for _ in ch)
-            for pg, sc_st, st_v in conn.execute(
-                f"SELECT page, scope_state, status FROM catalog_state WHERE graph_id = ? AND page IN ({ph})",
+            for pg, sc_st, st_v, pfp_v in conn.execute(
+                f"SELECT page, scope_state, status, primary_fingerprint FROM catalog_state WHERE graph_id = ? AND page IN ({ph})",
                 (graph_id, *ch),
             ).fetchall():
-                cat_map[str(pg)] = (str(sc_st), str(st_v))
+                cat_map[str(pg)] = (str(sc_st), str(st_v), str(pfp_v or ""))
         rules_cache: dict[str, str] = {}
 
         def _cls(pg: str) -> str:
@@ -2732,8 +2832,8 @@ def _resolve_authorized_short_ids_for_subset(
         for i in range(0, len(extra_list), 500):
             ch = extra_list[i : i + 500]
             ph = ",".join("?" for _ in ch)
-            for pk, knd in conn.execute(
-                f"SELECT knowledge_id, kind FROM knowledge_items WHERE knowledge_id IN ({ph})",
+            for pk, knd, ev_sc in conn.execute(
+                f"SELECT knowledge_id, kind, evidence_scope FROM knowledge_items WHERE knowledge_id IN ({ph})",
                 tuple(ch),
             ).fetchall():
                 es = extra_srcs.get(pk)
@@ -2751,7 +2851,10 @@ def _resolve_authorized_short_ids_for_subset(
                         ok_p = False
                         break
                     ci = cat_map.get(sp)
-                    if ci is None or ci[0] not in DISTILLABLE_SCOPES or (knd != "manual_correction" and ci[1] in ("read_failed", "stale")):
+                    if ci is None or not _source_row_fresh_for_item(
+                        str(ev_sc or "full"), str(knd), s["role"], s["source_fingerprint"],
+                        ci[0], ci[1], ci[2],
+                    ):
                         ok_p = False
                         break
                 if ok_p:
@@ -2836,7 +2939,7 @@ def _collect_allowed_knowledge(
     allowed_set: set[str] = set()
     scored: list[tuple[tuple[float, int, int, str, str], dict[str, object]]] = []
     rules_cache: dict[str, str] = {}
-    cat_map: dict[str, tuple[str, str]] = {}
+    cat_map: dict[str, tuple[str, str, str]] = {}
     loaded_cat_pages: set[str] = set()
     cat_map_full = False
     pool_capped = False
@@ -2858,11 +2961,11 @@ def _collect_allowed_knowledge(
         for i in range(0, len(missing), 500):
             chunk = missing[i : i + 500]
             ph = ",".join("?" for _ in chunk)
-            for pg, sc_st, st_v in conn.execute(
-                f"SELECT page, scope_state, status FROM catalog_state WHERE graph_id = ? AND page IN ({ph})",
+            for pg, sc_st, st_v, pfp_v in conn.execute(
+                f"SELECT page, scope_state, status, primary_fingerprint FROM catalog_state WHERE graph_id = ? AND page IN ({ph})",
                 (graph_id, *chunk),
             ).fetchall():
-                cat_map[str(pg)] = (str(sc_st), str(st_v))
+                cat_map[str(pg)] = (str(sc_st), str(st_v), str(pfp_v or ""))
             loaded_cat_pages.update(chunk)
 
     def _process_chunk(
@@ -2917,7 +3020,10 @@ def _collect_allowed_knowledge(
                 if c_info is None or c_info[0] not in DISTILLABLE_SCOPES:
                     source_ok = False
                     break
-                if kind != "manual_correction" and c_info[1] in ("read_failed", "stale"):
+                if not _source_row_fresh_for_item(
+                    ev_scope, kind, src["role"], src["source_fingerprint"],
+                    c_info[0], c_info[1], c_info[2],
+                ):
                     source_ok = False
                     break
             if not source_ok:
@@ -3323,9 +3429,9 @@ def _collect_allowed_knowledge(
         if not rows:
             return [], {"blocked_by_rules": 0, "excluded_by_ids_count": 0, "matched_count": 0, "retrieval_path": retrieval_path}, {}, None
         cat_map = {
-            str(pg): (str(sc_st), str(st_v))
-            for pg, sc_st, st_v in conn.execute(
-                "SELECT page, scope_state, status FROM catalog_state WHERE graph_id = ?",
+            str(pg): (str(sc_st), str(st_v), str(pfp_v or ""))
+            for pg, sc_st, st_v, pfp_v in conn.execute(
+                "SELECT page, scope_state, status, primary_fingerprint FROM catalog_state WHERE graph_id = ?",
                 (graph_id,),
             ).fetchall()
         }
@@ -3599,10 +3705,10 @@ def _filter_authorized_supersedes_ids(
         ch = sup_list[i : i + 400]
         ph = ",".join("?" for _ in ch)
         rows = conn.execute(
-            f"SELECT knowledge_id, kind, status FROM knowledge_items WHERE graph_id = ? AND knowledge_id IN ({ph})",
+            f"SELECT knowledge_id, kind, status, evidence_scope FROM knowledge_items WHERE graph_id = ? AND knowledge_id IN ({ph})",
             (graph_id, *ch),
         ).fetchall()
-        vis_candidates = {str(r[0]): str(r[1]) for r in rows if str(r[2]) not in ("withdrawn", "isolated")}
+        vis_candidates = {str(r[0]): (str(r[1]), str(r[3] or "full")) for r in rows if str(r[2]) not in ("withdrawn", "isolated")}
         if not vis_candidates:
             continue
         srcs = _batch_fetch_sources(conn, graph_id, set(vis_candidates.keys()))
@@ -3610,18 +3716,18 @@ def _filter_authorized_supersedes_ids(
         pages = {
             s["source_page"] for sl in srcs.values() for s in sl if not is_dialogue_source(s["source_page"])
         }
-        cat_map: dict[str, tuple[str, str]] = {}
+        cat_map: dict[str, tuple[str, str, str]] = {}
         if pages:
             pl = sorted(pages)
             for j in range(0, len(pl), 400):
                 pch = pl[j : j + 400]
                 pph = ",".join("?" for _ in pch)
-                for pg, sc, st in conn.execute(
-                    f"SELECT page, scope_state, status FROM catalog_state WHERE graph_id = ? AND page IN ({pph})",
+                for pg, sc, st, pfp_v in conn.execute(
+                    f"SELECT page, scope_state, status, primary_fingerprint FROM catalog_state WHERE graph_id = ? AND page IN ({pph})",
                     (graph_id, *pch),
                 ).fetchall():
-                    cat_map[str(pg)] = (str(sc), str(st))
-        for sid, skind in vis_candidates.items():
+                    cat_map[str(pg)] = (str(sc), str(st), str(pfp_v or ""))
+        for sid, (skind, sev_scope) in vis_candidates.items():
             sl = srcs.get(sid)
             if not sl:
                 continue
@@ -3637,10 +3743,10 @@ def _filter_authorized_supersedes_ids(
                     ok_s = False
                     break
                 cm = cat_map.get(sp)
-                if cm is None or cm[0] not in DISTILLABLE_SCOPES:
-                    ok_s = False
-                    break
-                if skind != "manual_correction" and cm[1] in ("read_failed", "stale"):
+                if cm is None or not _source_row_fresh_for_item(
+                    sev_scope, skind, s["role"], s["source_fingerprint"],
+                    cm[0], cm[1], cm[2],
+                ):
                     ok_s = False
                     break
             if not ok_s:
@@ -4021,6 +4127,7 @@ def build_knowledge_catalog(
             cat_map[str(pg)] = (str(sc), str(st))
 
     blocked_hard: list[str] = []
+    blocked_read_failed: list[str] = []
     blocked_stale: list[str] = []
     for sp in src_pages:
         if is_dialogue_source(sp):
@@ -4034,7 +4141,9 @@ def build_knowledge_catalog(
         if cm is None or cm[0] not in DISTILLABLE_SCOPES:
             blocked_hard.append(sp)
             continue
-        if cm[1] in ("read_failed", "stale"):
+        if cm[1] == "read_failed":
+            blocked_read_failed.append(sp)
+        elif cm[1] == "stale":
             blocked_stale.append(sp)
 
     blocked_img_hard = sorted({
@@ -4074,12 +4183,30 @@ def build_knowledge_catalog(
             f"NOT EXISTS (SELECT 1 FROM knowledge_sources ks WHERE ks.knowledge_id = ki.knowledge_id AND ks.graph_id = ki.graph_id AND {sub_sql})"
         )
         params.extend(sub_p)
-    if blocked_stale:
-        sub_sql, sub_p = _chunked_in_clause("ks.source_page", blocked_stale)
+    if blocked_read_failed:
+        sub_sql, sub_p = _chunked_in_clause("ks.source_page", blocked_read_failed)
         where_clauses.append(
             f"(ki.kind = 'manual_correction' OR NOT EXISTS (SELECT 1 FROM knowledge_sources ks WHERE ks.knowledge_id = ki.knowledge_id AND ks.graph_id = ki.graph_id AND {sub_sql}))"
         )
         params.extend(sub_p)
+    if blocked_stale:
+        sub_sql, sub_p = _chunked_in_clause("ks.source_page", blocked_stale)
+        po_ph = ",".join("?" for _ in _PRIMARY_ONLY_EVIDENCE_SCOPES)
+        role_vals = ("primary", *EVIDENCE_ROLES)
+        role_ph = ",".join("?" for _ in role_vals)
+        where_clauses.append(
+            f"(ki.kind = 'manual_correction' OR NOT EXISTS ("
+            f"SELECT 1 FROM knowledge_sources ks "
+            f"LEFT JOIN catalog_state cs_s ON cs_s.graph_id = ks.graph_id AND cs_s.page = ks.source_page "
+            f"WHERE ks.knowledge_id = ki.knowledge_id AND ks.graph_id = ki.graph_id AND {sub_sql} "
+            f"AND NOT (ki.evidence_scope IN ({po_ph}) AND ks.role IN ({role_ph}) "
+            f"AND ks.source_fingerprint != '' AND COALESCE(cs_s.primary_fingerprint, '') != '' "
+            f"AND ks.source_fingerprint = cs_s.primary_fingerprint)"
+            f"))"
+        )
+        params.extend(sub_p)
+        params.extend(sorted(_PRIMARY_ONLY_EVIDENCE_SCOPES))
+        params.extend(role_vals)
     if blocked_img_hard:
         sub_sql, sub_p = _chunked_in_clause("ie.source_page", blocked_img_hard)
         where_clauses.append(

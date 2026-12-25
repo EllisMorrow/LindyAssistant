@@ -495,13 +495,14 @@ def invalidate_for_scope_change(
     elif new_scope_state == "catalog_only":
         conn.execute(
             """
-            INSERT INTO catalog_state (graph_id, page, scope_state, mtime_ns, size_bytes, fingerprint, status, completeness, machine_summary, last_error)
-            VALUES (?, ?, 'catalog_only', NULL, NULL, NULL, 'catalog_only', 'restricted', NULL, NULL)
+            INSERT INTO catalog_state (graph_id, page, scope_state, mtime_ns, size_bytes, fingerprint, primary_fingerprint, status, completeness, machine_summary, last_error)
+            VALUES (?, ?, 'catalog_only', NULL, NULL, NULL, NULL, 'catalog_only', 'restricted', NULL, NULL)
             ON CONFLICT(graph_id, page) DO UPDATE SET
                 scope_state = 'catalog_only',
                 mtime_ns = NULL,
                 size_bytes = NULL,
                 fingerprint = NULL,
+                primary_fingerprint = NULL,
                 status = 'catalog_only',
                 completeness = 'restricted',
                 machine_summary = NULL,

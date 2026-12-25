@@ -26,14 +26,16 @@ Capture elements actually supported by the source (**never invent missing fields
 
 **Splitting discipline**:
 - No fixed item count per note (0, 1, or many).
-- Never split a judgment away from its required conditions or exceptions.
+- Never over-compress multiple independently retrievable principles into one bloated entry; never split a judgment away from its required conditions or exceptions.
+- Distinguish index/directory pages, tag aggregation pages, empty links, missing/not-found pages, and unauthorized (`catalog_only`) pages — do not treat them as equivalent evidence gaps.
 - Prioritize scarce high-value insight: conflicting tradeoffs, why a plausible option was rejected, mistakes/corrections, and personal review workflows.
 
 ## 3. Experience & Historical Evolution
 
 Preserve practice status without flattening time:
 - In active use / previously used / experimental / reducing weight / abandoned / read-only theory.
-- Never turn "studied once" into "actively used", historical views into current principles, or anecdotal thresholds into statistical truth.
+- Never turn "studied once" into "actively used", historical views into current principles, subjective self-assessments into empirical data, or anecdotal thresholds into statistical truth.
+- When views conflict, preserve both viewpoints and their temporal context rather than smoothing contradictions away.
 
 ## 4. Attribution, Multi-Evidence & Revision Discipline
 
@@ -61,8 +63,8 @@ Distinguish: (1) user-approved principle / manual correction, (2) personal exper
 ## 7. Incremental Checks & Progressive Graph Learning
 
 - `status`, `doctor`, `graph-list`, `rules-show`, `task-list`, `task-show`, `recall`, and `resume` read saved SQLite state only (no disk scan). `scan` checks disk metadata (not zero-write); `--force-recheck` re-hashes text; `--recheck-images` re-hashes tracked images.
-- When learning: start from 1–3 `core` pages → expand via `discover` with explicit user approval for new pages/images → save distilled units + real checkpoint updates (`--completed`/`--pending` = **real page names only**; put open questions & proposed next batch in `--open-questions`!).
-- **6-item learning report** (for substantive rounds): what was read, what was newly understood, what was revised, what was saved (title/layer/source/status/ID), what remains unknown, and recommended next batch with rationale.
+- When learning: start from 1–3 `core` pages → expand via `discover` within the authorized scope (planning reading order autonomously without re-asking every few pages; seek explicit approval only for *new* pages/images outside scope) → target uncovered evidence, linked notes, images, conditions, and counterexamples instead of mechanically re-reading unchanged learned texts → save distilled units + real checkpoint updates (`--completed`/`--pending` = **real page names only**; put open questions & proposed next batch in `--open-questions`!).
+- **User-facing reporting**: lead naturally with what was learned, key discoveries, and open risks/conflicts. Do **not** dump internal IDs, raw CLI commands, DB field names, or mechanical audit checklists by default — provide them only when asked or when surfacing a real abnormal invalidation, permission issue, or data risk.
 
 ## 8. Native Dialogue Memory (`--dialogue-source`)
 

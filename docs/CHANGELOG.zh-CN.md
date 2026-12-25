@@ -4,6 +4,27 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.4.1 — 长期知识可靠性与生命周期专项修复（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 变更摘要
+
+- **消除扩大授权引发的误失效级联与往复抖动**：`scan` 现载入 `primary_fingerprint`，严格区分 `newly_authorized_pages`（`catalog_only` → 已授权）、`primary_changed`（真实主文变更，或历史 `primary_fingerprint` 缺失时安全保守判定）与 `expanded_only_changed`（主文校验未变、仅展开复合指纹重算或从 `NULL` 补齐）。反向依赖 `stale` 传播仅由真实 `primary_changed` 触发，彻底消除跨轮扫描往复清空指纹（ping-pong）问题。
+- **按证据范围精确失效与可见性统一**：`invalidate_knowledge_for_pages(..., restricted=False)` 支持 `primary_changed_pages` / `expanded_changed_pages` 精确判断，不再将 `superseded` 覆盖为 `stale`；当 `primary_only` / `independent_primary_partial_page` 条目的显式主文/佐证指纹仍与页面 `primary_fingerprint` 精确一致时保持有效。抽离统一 `_source_row_fresh_for_item` 供 `check_knowledge_visibility`、召回、L0 目录、短 ID 消歧与替代关系复用（不放松 `exclude`/`catalog_only`/`reference`/`read_failed` 及图片证据检查）。
+- **显式持久化 `primary_only` 语义（零 schema 变更）**：`ingest_l2_item` 在 `primary_only=True`（非 `independent_primary_evidence`）时写入 `evidence_scope="primary_only"`；不对历史 `"full"` 条目做猜测。
+- **封堵语义向量陈旧结果泄漏**：`compute_semantic_allowed_ids` 改为 `require_fresh_sources=True, allow_stale_status=False`，确保未核验的过期/读取失败非纠正条目不再混入语义检索。
+- **临时缺失文件恢复更准确**：文件失而复得且主文 `primary_fingerprint` 精确一致时，允许恢复仍有效的 `primary_only` 候选条目（永不恢复 `superseded`/`withdrawn`/`isolated`，永不自动升格 `candidate` → `active`）。
+- **`scan` 新增非破坏性诊断字段**：增加 `newly_authorized_count`、`expansion_updated_count`、`expansion_updated_pages`（最多 50 项）。
+- **Skill 与学习指南优化**：精简优化 `LindyAssistant/SKILL.md`、`LEARNING_GUIDE.md` 与 `LEARNING_GUIDE.zh-CN.md`，增强授权范围内自主安排学习顺序、区分目录/空链/未授权页、保留观点冲突与时间背景，以及面向用户的自然汇报体验。
+- **新增回归测试**：新增 `tests/test_knowledge_reliability_v041.py`（`13/13` 项通过；全量共 **`51`** 套合成隔离测试）。数据库 schema 保持 `v11` 无需迁移。
+
+## v0.4.0 — 国际化与全球开源发布（schema `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 变更摘要
+
+- **英文默认与完整双语文档体系**：全仓升级为英文主文档 `*.md` + 简体中文对应文档 `*.zh-CN.md`（共 54 份 Markdown / 22 对双语文档），新增术语表 [GLOSSARY-AND-I18N.md](GLOSSARY-AND-I18N.md) 与纯标准库校验脚本 `scripts/check_i18n_docs.py`。
+- **轻量 CLI 国际化与安装器**：新增纯标准库 `lindy_assistant/i18n.py` 与全局 `--lang` 参数（JSON API 字段零破坏），新增跨平台安装脚本 `scripts/install.py` / `install.ps1` / `install.sh` 及英文园艺沙盒 `examples/demo_garden_en/`。
+- **英文核心 `SKILL.md` 与视觉素材**：`LindyAssistant/SKILL.md` 升级符合 `agentskills.io` 规范（中英双语触发），集成 `docs/assets/` 双语主图、动图与 Social Preview。
+
 ## v0.3.37 — 第二代产品化收尾：免维护自动增量索引、镜像源核验与提醒冷却（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
 
 ### 变更摘要

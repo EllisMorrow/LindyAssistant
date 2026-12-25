@@ -1306,9 +1306,9 @@ def compute_semantic_allowed_ids(
             kid_s,
             knowledge_dir=knowledge_dir,
             effective_rules=effective_rules,
-            require_fresh_sources=False,
+            require_fresh_sources=True,
             allow_superseded=False,
-            allow_stale_status=True,
+            allow_stale_status=False,
         )
         if not ok_vis:
             continue

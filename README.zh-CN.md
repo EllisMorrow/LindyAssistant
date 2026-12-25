@@ -15,7 +15,7 @@
 
 > **让知识和经验属于你，并能被不同的 AI 持续继承。**
 
-[![版本](https://img.shields.io/badge/version-v0.4.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
+[![版本](https://img.shields.io/badge/version-v0.4.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
 [![本地优先](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.zh-CN.md)
