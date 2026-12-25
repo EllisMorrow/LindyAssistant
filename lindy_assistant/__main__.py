@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 
 from . import __schema_version__, __version__
@@ -36,6 +37,7 @@ from .graphs import (
     resolve_graph_arg,
     set_default_graph,
 )
+from .i18n import detect_lang, t as _t
 from .knowledge import (
     DIALOGUE_BASIS_VALUES,
     DIALOGUE_SOURCE_PAGE,
@@ -487,7 +489,27 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main_impl(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="lindy_assistant")
+    # Extract optional global --lang flag early without breaking existing subcommand parsers.
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    cleaned_argv: list[str] = []
+    explicit_lang: str | None = None
+    idx = 0
+    while idx < len(raw_argv):
+        tok = raw_argv[idx]
+        if tok == "--lang" and idx + 1 < len(raw_argv):
+            explicit_lang = raw_argv[idx + 1]
+            idx += 2
+            continue
+        if tok.startswith("--lang="):
+            explicit_lang = tok.split("=", 1)[1]
+            idx += 1
+            continue
+        cleaned_argv.append(tok)
+        idx += 1
+    if explicit_lang:
+        os.environ["LINDY_LANG"] = detect_lang(explicit_lang)
+    argv = cleaned_argv
+    parser = argparse.ArgumentParser(prog="lindy_assistant", description=_t("cli_description"))
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     def _add_data_args(p: argparse.ArgumentParser) -> None:

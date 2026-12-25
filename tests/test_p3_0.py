@@ -227,7 +227,7 @@ def main() -> None:
             and qkv_info.get("functional") is None
         )
         rc_doc, out_doc = run_cli("doctor", "--data-root", str(data_root), "--json")
-        checks["doctor_ok"] = (rc_doc == 0 and out_doc.get("ok") is True and str(out_doc.get("version", "")).startswith("0.3."))
+        checks["doctor_ok"] = (rc_doc == 0 and out_doc.get("ok") is True and bool(out_doc.get("version")) and str(out_doc.get("version", "")).startswith(("0.3.", "0.4.")))
 
         # 10. Standalone setup_check.py runs cleanly
         proc_sc = subprocess.run(

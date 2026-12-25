@@ -1,0 +1,2 @@
+- During rainy indoor weeks, reduce watering frequency and keep the saucer empty.
+- Verify soil moisture at 3 cm depth before adding water.

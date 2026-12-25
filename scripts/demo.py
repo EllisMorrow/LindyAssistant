@@ -1,11 +1,13 @@
-"""One-command zero-config demo for Lindy Assistant (Python stdlib only).
+"""One-command zero-config demo for Lindy Assistant (Python stdlib only, EN / zh-CN).
 
-Runs the complete end-to-end workflow through the real CLI using the fictional
-examples/demo_garden/ graph inside an isolated unique temporary directory.
+Runs the complete end-to-end workflow through the real CLI using fictional gardening
+examples inside an isolated unique temporary directory.
 Never touches formal, --trial, custom user databases, or private notes.
 
 Usage (from ANY working directory):
     python scripts/demo.py
+    python scripts/demo.py --lang en
+    python scripts/demo.py --lang zh-CN
     python scripts/demo.py --json
 """
 from __future__ import annotations
@@ -20,11 +22,91 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+
+from lindy_assistant.i18n import detect_lang  # noqa: E402
+
 LAUNCHER = REPO_ROOT / "LindyAssistant" / "run_lindy.py"
-DEMO_DIR = REPO_ROOT / "examples" / "demo_garden"
-DEMO_GRAPH = DEMO_DIR / "graph"
-DEMO_RULES = DEMO_DIR / "rules.json"
 EXCLUDED_TOKEN = "DEMO_EXCLUDED_PLACEHOLDER_TOKEN"
+
+_DEMO_PROFILES: dict[str, dict[str, object]] = {
+    "en": {
+        "dir": REPO_ROOT / "examples" / "demo_garden_en",
+        "graph_name": "Garden Demo",
+        "allowed_page": "Potting Watering Guide",
+        "excluded_page": "Private Family Memo",
+        "pending_page": "Seasonal Care Notes",
+        "topic": "Gardening-Judgments",
+        "title": "Check drainage before fertilizing",
+        "content": "Yellowing leaves do not imply nutrient deficiency; inspect pot drainage and root aeration first.",
+        "conditions": "Indoor potted plants",
+        "exceptions": "Moisture-loving ferns and hydroponic plants require separate humidity tracking",
+        "task_id": "demo-garden-onboarding",
+        "goal": "Try cross-agent handoff with the fictional garden demo",
+        "next_step": "Review summer and winter care exceptions",
+        "temp_data_name": "demo data sample",
+        "banner": "Lindy Assistant · One-Command Synthetic Demo (fictional gardening example)",
+        "ok_lbl": "[OK]",
+        "fail_lbl": "[FAIL]",
+        "done_fmt": "Demo complete: {passed}/{total} steps passed.",
+        "recall_fmt": "Compact recall returned {n} candidate(s) ({chars} chars); excluded page blocked & zero leak.",
+        "clean_fmt": "Temporary directory cleaned: {cleaned}",
+        "note": "No formal DB, trial DB, or personal notes were touched. Next: docs/USER-GUIDE.md.",
+        "fail_fmt": "Demo incomplete: {err}",
+        "err_lbl": "Error: ",
+        "hint_lbl": "Hint: ",
+        "next_lbl": "Next: ",
+        "steps": {
+            "doctor": ("Environment check", "v{v} / schema v{s}, zero external dependencies required"),
+            "graph_add": ("Register demo graph", "Registered fictional garden graph as temporary default"),
+            "rules_set": ("Apply scope rules", "2 allowed pages + 1 excluded page (Private Family Memo)"),
+            "scan": ("Scan demo notes", "Discovered {d} pages, read {b} authorized bodies (excluded skipped)"),
+            "read_allowed": ("Read allowed page", "Read 'Potting Watering Guide' and obtained primary fingerprint"),
+            "read_excluded_blocked": ("Block excluded page", "'Private Family Memo' denied; zero content leaked"),
+            "ingest": ("Save candidate", "Saved 1 judgment candidate (ID prefix: {id})"),
+            "recall": ("Fresh-process recall", "Compact recall returned {n} candidate ({chars} chars)"),
+            "task_checkpoint": ("Checkpoint handoff", "Saved task checkpoint and restored in a new process (rev 1)"),
+        },
+    },
+    "zh-CN": {
+        "dir": REPO_ROOT / "examples" / "demo_garden",
+        "graph_name": "园艺示例",
+        "allowed_page": "盆栽浇水指南",
+        "excluded_page": "私密家庭备忘",
+        "pending_page": "季节养护备忘",
+        "topic": "园艺-独立判断",
+        "title": "黄叶先查排水",
+        "content": "出现黄叶不代表缺肥，须先排查盆底排水与根系透气。",
+        "conditions": "室内盆栽养护",
+        "exceptions": "喜湿蕨类与水培植物需单独维持湿度",
+        "task_id": "demo-garden-onboarding",
+        "goal": "体验园艺示例的跨 Agent 接力",
+        "next_step": "继续整理夏季与冬季养护例外",
+        "temp_data_name": "数据目录 示例",
+        "banner": "林迪助手 · 一条命令合成体验（完全虚构园艺示例）",
+        "ok_lbl": "[成功]",
+        "fail_lbl": "[失败]",
+        "done_fmt": "体验完成！共 {passed}/{total} 步通过。",
+        "recall_fmt": "精简召回返回 {n} 条候选知识（载荷 {chars} 字符），排除页未读取、未泄露。",
+        "clean_fmt": "本次临时目录已清理：{cleaned}",
+        "note": "说明：未触碰任何正式库、试用库或私人笔记；下一步可参阅 docs/USER-GUIDE.zh-CN.md。",
+        "fail_fmt": "体验未完成：{err}",
+        "err_lbl": "错误信息：",
+        "hint_lbl": "建议处理：",
+        "next_lbl": "下一步：",
+        "steps": {
+            "doctor": ("环境检查", "v{v} / schema v{s}，零外部工具依赖正常"),
+            "graph_add": ("注册示例图谱", "已注册虚构园艺示例并设为临时库默认"),
+            "rules_set": ("配置示例权限规则", "2 篇授权页 + 1 篇排除页（私密家庭备忘）"),
+            "scan": ("扫描示例笔记", "共发现 {d} 篇页面，读取 {b} 篇授权正文（排除页跳过正文）"),
+            "read_allowed": ("读取授权页面", "已读取《盆栽浇水指南》并获取主文指纹"),
+            "read_excluded_blocked": ("排除页读取拦截", "《私密家庭备忘》已被拒绝读取，正文零泄露"),
+            "ingest": ("写入候选知识", "已保存 1 条独立判断候选（ID 前缀：{id}）"),
+            "recall": ("独立进程知识召回", "精简召回 {n} 条候选（载荷 {chars} 字符）"),
+            "task_checkpoint": ("检查点保存与恢复", "已完成任务保存并在新进程恢复（rev 1）"),
+        },
+    },
+}
 
 
 def _configure_stdio_utf8() -> None:
@@ -37,10 +119,11 @@ def _configure_stdio_utf8() -> None:
                 pass
 
 
-def _run_cli(args: list[str], cwd: Path) -> tuple[int, dict[str, object], str, str]:
+def _run_cli(args: list[str], cwd: Path, lang: str) -> tuple[int, dict[str, object], str, str]:
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    env["LINDY_LANG"] = lang
     proc = subprocess.run(
         [sys.executable, str(LAUNCHER), *args],
         capture_output=True,
@@ -70,12 +153,7 @@ def _step_record(
     error: str | None = None,
     hint: str | None = None,
 ) -> dict[str, object]:
-    item: dict[str, object] = {
-        "id": step_id,
-        "label": label,
-        "ok": ok,
-        "detail": detail,
-    }
+    item: dict[str, object] = {"id": step_id, "label": label, "ok": ok, "detail": detail}
     if error:
         item["error"] = error
     if hint:
@@ -83,38 +161,33 @@ def _step_record(
     return item
 
 
-def _print_report(report: dict[str, object], as_json: bool) -> None:
+def _print_report(report: dict[str, object], as_json: bool, prof: dict[str, object]) -> None:
     if as_json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return
 
-    print("林迪助手 · 一条命令合成体验（完全虚构园艺示例）")
+    print(str(prof["banner"]))
     print("=" * 48)
     for idx, step in enumerate(report.get("steps") or [], 1):  # type: ignore[union-attr]
-        mark = "[成功]" if step.get("ok") else "[失败]"
+        mark = str(prof["ok_lbl"]) if step.get("ok") else str(prof["fail_lbl"])
         print(f"{idx}. {mark} {step.get('label')} — {step.get('detail')}")
         if not step.get("ok"):
             if step.get("error"):
-                print(f"   错误信息：{step['error']}")
+                print(f"   {prof['err_lbl']}{step['error']}")
             if step.get("hint"):
-                print(f"   建议处理：{step['hint']}")
+                print(f"   {prof['hint_lbl']}{step['hint']}")
 
     print("-" * 48)
     if report.get("ok"):
-        print(
-            f"体验完成！共 {report.get('passed_steps')}/{report.get('total_steps')} 步通过。"
-        )
-        print(
-            f"精简召回返回 {report.get('recalled_candidates')} 条候选知识"
-            f"（载荷 {report.get('compact_chars')} 字符），排除页未读取、未泄露。"
-        )
-        print(f"本次临时目录已清理：{report.get('temp_dir_cleaned')}")
-        print("说明：未触碰任何正式库、试用库或私人笔记；下一步可参阅 docs/USER-GUIDE.md。")
+        print(str(prof["done_fmt"]).format(passed=report.get("passed_steps"), total=report.get("total_steps")))
+        print(str(prof["recall_fmt"]).format(n=report.get("recalled_candidates"), chars=report.get("compact_chars")))
+        print(str(prof["clean_fmt"]).format(cleaned=report.get("temp_dir_cleaned")))
+        print(str(prof["note"]))
     else:
-        print(f"体验未完成：{report.get('error', '未知错误')}")
+        print(str(prof["fail_fmt"]).format(err=report.get("error", "unknown_error")))
         if report.get("next_step"):
-            print(f"下一步：{report['next_step']}")
-        print(f"本次临时目录已清理：{report.get('temp_dir_cleaned')}")
+            print(f"{prof['next_lbl']}{report['next_step']}")
+        print(str(prof["clean_fmt"]).format(cleaned=report.get("temp_dir_cleaned")))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -122,8 +195,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run Lindy Assistant end-to-end synthetic demo in an isolated temporary directory."
     )
-    parser.add_argument("--json", action="store_true", help="Output structured JSON for AI Agents.")
+    parser.add_argument("--json", action="store_true", help="Output structured JSON for AI agents.")
+    parser.add_argument("--lang", default=None, help="Output language: en (default) or zh-CN.")
     args = parser.parse_args(argv)
+
+    lang = detect_lang(args.lang)
+    prof = _DEMO_PROFILES.get(lang, _DEMO_PROFILES["en"])
+    step_msgs: dict[str, tuple[str, str]] = prof["steps"]  # type: ignore[assignment]
+    demo_dir = Path(str(prof["dir"]))
+    demo_graph = demo_dir / "graph"
+    demo_rules = demo_dir / "rules.json"
 
     steps: list[dict[str, object]] = []
     temp_dir: Path | None = None
@@ -139,234 +220,129 @@ def main(argv: list[str] | None = None) -> int:
         err_summary = error
         next_step = hint
 
-    # Pre-flight checks before creating temp directory
     if sys.version_info < (3, 10):
         report = {
             "ok": False,
+            "lang": lang,
             "error": f"python_version_unsupported:{sys.version_info.major}.{sys.version_info.minor}",
-            "next_step": "请使用 Python 3.10 或更高版本重新运行 python scripts/demo.py。",
+            "next_step": "Install Python 3.10+ and re-run python scripts/demo.py.",
             "temp_dir_cleaned": True,
             "steps": [],
         }
-        _print_report(report, args.json)
+        _print_report(report, args.json, prof)
         return 1
 
-    missing = [str(p) for p in (LAUNCHER, DEMO_GRAPH, DEMO_RULES) if not p.exists()]
+    missing = [str(p) for p in (LAUNCHER, demo_graph, demo_rules) if not p.exists()]
     if missing:
         report = {
             "ok": False,
+            "lang": lang,
             "error": f"demo_files_missing:{', '.join(missing)}",
-            "next_step": "请确认在完整的林迪助手项目目录内运行（不可仅复制单个 SKILL.md）。",
+            "next_step": "Run from a complete Lindy Assistant repository (do not copy SKILL.md alone).",
             "temp_dir_cleaned": True,
             "steps": [],
         }
-        _print_report(report, args.json)
+        _print_report(report, args.json, prof)
         return 1
 
     try:
         temp_dir = Path(tempfile.mkdtemp(prefix="lindy_demo_"))
-        data_root = temp_dir / "数据目录 示例"
+        data_root = temp_dir / str(prof["temp_data_name"])
 
-        # 1. Environment check (no external tools required)
-        rc, out, raw_out, raw_err = _run_cli(["doctor", "--data-root", str(data_root), "--json"], temp_dir)
+        rc, out, raw_out, raw_err = _run_cli(["doctor", "--data-root", str(data_root), "--json"], temp_dir, lang)
+        lbl, det = step_msgs["doctor"]
         if rc != 0 or not out.get("ok"):
-            _fail(
-                "doctor",
-                "环境检查",
-                "doctor 未通过",
-                str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"),
-                "请确认 Python 3.10+、sqlite3 可用且项目文件完整；必要时运行 python scripts/setup_check.py。",
-            )
+            _fail("doctor", lbl, "doctor failed", str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"), "Run python scripts/setup_check.py.")
             raise RuntimeError(err_summary)
-        version = str(out.get("version", "unknown"))
-        schema = out.get("schema_version")
-        steps.append(_step_record("doctor", "环境检查", True, f"v{version} / schema v{schema}，零外部工具依赖正常"))
+        steps.append(_step_record("doctor", lbl, True, det.format(v=out.get("version", "unknown"), s=out.get("schema_version"))))
 
-        # 2. Register demo graph
-        rc, out, raw_out, raw_err = _run_cli(
-            ["graph-add", "--path", str(DEMO_GRAPH), "--name", "园艺示例", "--default", "--data-root", str(data_root), "--json"],
-            temp_dir,
-        )
+        rc, out, raw_out, raw_err = _run_cli(["graph-add", "--path", str(demo_graph), "--name", str(prof["graph_name"]), "--default", "--data-root", str(data_root), "--json"], temp_dir, lang)
+        lbl, det = step_msgs["graph_add"]
         if rc != 0 or not out.get("ok"):
-            _fail(
-                "graph_add",
-                "注册示例图谱",
-                "未能注册示例笔记库",
-                str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"),
-                "请检查 examples/demo_garden/graph 是否完整可读。",
-            )
+            _fail("graph_add", lbl, "graph-add failed", str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"), "Check example graph directory.")
             raise RuntimeError(err_summary)
-        steps.append(_step_record("graph_add", "注册示例图谱", True, "已注册虚构园艺示例并设为临时库默认"))
+        steps.append(_step_record("graph_add", lbl, True, det))
 
-        # 3. Apply demo permission rules
-        rc, out, raw_out, raw_err = _run_cli(
-            ["rules-set", "--rules", str(DEMO_RULES), "--data-root", str(data_root), "--json"],
-            temp_dir,
-        )
+        rc, out, raw_out, raw_err = _run_cli(["rules-set", "--rules", str(demo_rules), "--data-root", str(data_root), "--json"], temp_dir, lang)
+        lbl, det = step_msgs["rules_set"]
         if rc != 0 or not out.get("ok"):
-            _fail(
-                "rules_set",
-                "配置示例权限规则",
-                "未能保存示例规则",
-                str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"),
-                "请检查 examples/demo_garden/rules.json 格式是否正确。",
-            )
+            _fail("rules_set", lbl, "rules-set failed", str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"), "Check example rules.json.")
             raise RuntimeError(err_summary)
-        steps.append(_step_record("rules_set", "配置示例权限规则", True, "2 篇授权页 + 1 篇排除页（私密家庭备忘）"))
+        steps.append(_step_record("rules_set", lbl, True, det))
 
-        # 4. Scan graph
-        rc, out, raw_out, raw_err = _run_cli(["scan", "--data-root", str(data_root), "--json"], temp_dir)
+        rc, out, raw_out, raw_err = _run_cli(["scan", "--data-root", str(data_root), "--json"], temp_dir, lang)
+        lbl, det = step_msgs["scan"]
         if rc != 0 or not out.get("ok"):
-            _fail(
-                "scan",
-                "扫描示例笔记",
-                "扫描失败",
-                str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"),
-                "请检查临时目录可写权限及示例图谱路径。",
-            )
+            _fail("scan", lbl, "scan failed", str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"), "Check temp directory permissions.")
             raise RuntimeError(err_summary)
-        body_loaded = int(out.get("body_loaded_count", 0) or 0)
-        discovered = int(out.get("discovered_count", 0) or 0)
-        steps.append(_step_record("scan", "扫描示例笔记", True, f"共发现 {discovered} 篇页面，读取 {body_loaded} 篇授权正文（排除页跳过正文）"))
+        steps.append(_step_record("scan", lbl, True, det.format(d=int(out.get("discovered_count", 0) or 0), b=int(out.get("body_loaded_count", 0) or 0))))
 
-        # 5. Read authorized page
-        rc, out, raw_out, raw_err = _run_cli(
-            ["read", "--page", "盆栽浇水指南", "--no-expand", "--data-root", str(data_root), "--json"],
-            temp_dir,
-        )
+        rc, out, raw_out, raw_err = _run_cli(["read", "--page", str(prof["allowed_page"]), "--no-expand", "--data-root", str(data_root), "--json"], temp_dir, lang)
         fp = str(out.get("primary_fingerprint") or "")
+        lbl, det = step_msgs["read_allowed"]
         if rc != 0 or not out.get("ok") or not fp:
-            _fail(
-                "read_allowed",
-                "读取授权页面",
-                "未能读取《盆栽浇水指南》或缺少主文指纹",
-                str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"),
-                "请确认示例页面编码为 UTF-8 且未被修改。",
-            )
+            _fail("read_allowed", lbl, "read failed", str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"), "Verify UTF-8 encoding.")
             raise RuntimeError(err_summary)
-        steps.append(_step_record("read_allowed", "读取授权页面", True, "已读取《盆栽浇水指南》并获取主文指纹"))
+        steps.append(_step_record("read_allowed", lbl, True, det))
 
-        # 6. Verify excluded page read is blocked
-        rc, out, raw_out, raw_err = _run_cli(
-            ["read", "--page", "私密家庭备忘", "--no-expand", "--data-root", str(data_root), "--json"],
-            temp_dir,
-        )
+        rc, out, raw_out, raw_err = _run_cli(["read", "--page", str(prof["excluded_page"]), "--no-expand", "--data-root", str(data_root), "--json"], temp_dir, lang)
+        lbl, det = step_msgs["read_excluded_blocked"]
         blocked_ok = (rc != 0) and (EXCLUDED_TOKEN not in raw_out) and (EXCLUDED_TOKEN not in raw_err)
         if not blocked_ok:
-            _fail(
-                "read_excluded_blocked",
-                "排除页读取拦截",
-                "排除页未按预期被拦截或出现内容泄露",
-                f"rc={rc}, status={out.get('status')}",
-                "权限拦截异常，请立即排查 scope.py 与 rules-set 行为。",
-            )
+            _fail("read_excluded_blocked", lbl, "excluded page not blocked", f"rc={rc}, status={out.get('status')}", "Inspect scope.py and rules-set.")
             raise RuntimeError(err_summary)
-        steps.append(_step_record("read_excluded_blocked", "排除页读取拦截", True, "《私密家庭备忘》已被拒绝读取，正文零泄露"))
+        steps.append(_step_record("read_excluded_blocked", lbl, True, det))
 
-        # 7. Ingest candidate knowledge
-        rc, out, raw_out, raw_err = _run_cli(
-            [
-                "ingest",
-                "--topic", "园艺-独立判断",
-                "--title", "黄叶先查排水",
-                "--content", "出现黄叶不代表缺肥，须先排查盆底排水与根系透气。",
-                "--conditions", "室内盆栽养护",
-                "--exceptions", "喜湿蕨类与水培植物需单独维持湿度",
-                "--kind", "candidate",
-                "--source-page", "盆栽浇水指南",
-                "--source-block-id", "11111111-1111-4111-8111-111111111111",
-                "--source-fp", fp,
-                "--primary-only",
-                "--independent-primary-evidence",
-                "--unverified-notes", "layer:judgment",
-                "--agent", "demo_script",
-                "--data-root", str(data_root),
-                "--json",
-            ],
-            temp_dir,
-        )
+        rc, out, raw_out, raw_err = _run_cli([
+            "ingest", "--topic", str(prof["topic"]), "--title", str(prof["title"]), "--content", str(prof["content"]),
+            "--conditions", str(prof["conditions"]), "--exceptions", str(prof["exceptions"]),
+            "--kind", "candidate", "--source-page", str(prof["allowed_page"]),
+            "--source-block-id", "11111111-1111-4111-8111-111111111111", "--source-fp", fp,
+            "--primary-only", "--independent-primary-evidence", "--unverified-notes", "layer:judgment",
+            "--agent", "demo_script", "--data-root", str(data_root), "--json",
+        ], temp_dir, lang)
+        lbl, det = step_msgs["ingest"]
         if rc != 0 or not out.get("ok"):
-            _fail(
-                "ingest",
-                "写入候选知识",
-                "候选知识写入失败",
-                str(out.get("result") or out.get("error") or raw_err.strip() or f"rc={rc}"),
-                "请检查来源指纹与块 UUID 是否与当前示例文件一致。",
-            )
+            _fail("ingest", lbl, "ingest failed", str(out.get("result") or out.get("error") or raw_err.strip() or f"rc={rc}"), "Check source fingerprint and block UUID.")
             raise RuntimeError(err_summary)
         kid = str(out.get("result") or "")
-        steps.append(_step_record("ingest", "写入候选知识", True, f"已保存 1 条独立判断候选（ID 前缀：{kid[:8]}）"))
+        steps.append(_step_record("ingest", lbl, True, det.format(id=kid[:8])))
 
-        # 8. Recall in an independent CLI process
-        rc, out, raw_out, raw_err = _run_cli(
-            ["recall", "--candidates-only", "--compact", "--data-root", str(data_root), "--json"],
-            temp_dir,
-        )
+        rc, out, raw_out, raw_err = _run_cli(["recall", "--candidates-only", "--compact", "--data-root", str(data_root), "--json"], temp_dir, lang)
         cands = out.get("candidates") or []
         budget = out.get("budget") or {}
         compact_chars = int(budget.get("returned_chars", 0) or 0) if isinstance(budget, dict) else 0
         recalled_count = len(cands) if isinstance(cands, list) else 0
+        lbl, det = step_msgs["recall"]
         if rc != 0 or not out.get("ok") or recalled_count != 1 or EXCLUDED_TOKEN in raw_out:
-            _fail(
-                "recall",
-                "独立进程知识召回",
-                "召回结果不符合预期",
-                str(out.get("error") or f"count={recalled_count}, rc={rc}"),
-                "请排查 recall --candidates-only --compact 输出与候选隔离逻辑。",
-            )
+            _fail("recall", lbl, "recall failed", str(out.get("error") or f"count={recalled_count}, rc={rc}"), "Inspect recall output.")
             raise RuntimeError(err_summary)
-        steps.append(_step_record("recall", "独立进程知识召回", True, f"精简召回 {recalled_count} 条候选（载荷 {compact_chars} 字符）"))
+        steps.append(_step_record("recall", lbl, True, det.format(n=recalled_count, chars=compact_chars)))
 
-        # 9. Save and restore cross-Agent task checkpoint
-        rc, out, raw_out, raw_err = _run_cli(
-            [
-                "task-save",
-                "--task-id", "demo-garden-onboarding",
-                "--goal", "体验园艺示例的跨 Agent 接力",
-                "--topic", "园艺-独立判断",
-                "--completed", "盆栽浇水指南",
-                "--pending", "季节养护备忘",
-                "--knowledge-ids", kid,
-                "--next-step", "继续整理夏季与冬季养护例外",
-                "--agent", "demo_script",
-                "--data-root", str(data_root),
-                "--json",
-            ],
-            temp_dir,
-        )
+        rc, out, raw_out, raw_err = _run_cli([
+            "task-save", "--task-id", str(prof["task_id"]), "--goal", str(prof["goal"]),
+            "--topic", str(prof["topic"]), "--completed", str(prof["allowed_page"]),
+            "--pending", str(prof["pending_page"]), "--knowledge-ids", kid,
+            "--next-step", str(prof["next_step"]), "--agent", "demo_script",
+            "--data-root", str(data_root), "--json",
+        ], temp_dir, lang)
+        lbl, det = step_msgs["task_checkpoint"]
         if rc != 0 or not out.get("ok"):
-            _fail(
-                "task_save",
-                "检查点保存与恢复",
-                "保存任务检查点失败",
-                str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"),
-                "请检查临时目录写入权限。",
-            )
+            _fail("task_save", lbl, "task-save failed", str(out.get("error") or raw_err.strip() or raw_out.strip() or f"rc={rc}"), "Check temp directory permissions.")
             raise RuntimeError(err_summary)
-
-        rc_show, out_show, raw_out_s, raw_err_s = _run_cli(
-            ["task-show", "--task-id", "demo-garden-onboarding", "--data-root", str(data_root), "--json"],
-            temp_dir,
-        )
+        rc_show, out_show, raw_out_s, raw_err_s = _run_cli(["task-show", "--task-id", str(prof["task_id"]), "--data-root", str(data_root), "--json"], temp_dir, lang)
         cp = out_show.get("checkpoint") or {}
-        if rc_show != 0 or not out_show.get("ok") or (isinstance(cp, dict) and cp.get("task_id") != "demo-garden-onboarding"):
-            _fail(
-                "task_restore",
-                "检查点保存与恢复",
-                "恢复任务检查点失败",
-                str(out_show.get("error") or raw_err_s.strip() or raw_out_s.strip() or f"rc={rc_show}"),
-                "请检查 task-show 输出。",
-            )
+        if rc_show != 0 or not out_show.get("ok") or (isinstance(cp, dict) and cp.get("task_id") != prof["task_id"]):
+            _fail("task_restore", lbl, "task-show failed", str(out_show.get("error") or raw_err_s.strip() or raw_out_s.strip() or f"rc={rc_show}"), "Inspect task-show output.")
             raise RuntimeError(err_summary)
-        steps.append(_step_record("task_checkpoint", "检查点保存与恢复", True, "已完成任务保存并在新进程恢复（rev 1）"))
-
+        steps.append(_step_record("task_checkpoint", lbl, True, det))
         ok_all = True
     except RuntimeError:
         ok_all = False
     except Exception as exc:
         ok_all = False
         err_summary = f"{type(exc).__name__}: {exc}"
-        next_step = "请确认 Python 环境与临时目录可写，并重试 python scripts/demo.py。"
+        next_step = "Verify Python 3.10+ and writable temp directory."
     finally:
         if temp_dir is not None and temp_dir.exists():
             try:
@@ -379,7 +355,8 @@ def main(argv: list[str] | None = None) -> int:
 
     report = {
         "ok": ok_all,
-        "demo_graph": str(DEMO_GRAPH),
+        "lang": lang,
+        "demo_graph": str(demo_graph),
         "total_steps": len(steps),
         "passed_steps": sum(1 for s in steps if s.get("ok")),
         "recalled_candidates": recalled_count,
@@ -391,7 +368,7 @@ def main(argv: list[str] | None = None) -> int:
         report["error"] = err_summary
         report["next_step"] = next_step
 
-    _print_report(report, args.json)
+    _print_report(report, args.json, prof)
     return 0 if ok_all else 1
 
 

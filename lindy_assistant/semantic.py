@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Callable
 
 from .fsutil import atomic_write_json, file_lock
+from .i18n import t as _t
 from .paths import REPO_ROOT, StoragePaths, is_inside_repo, read_instance_id
 
 CHUNK_SCHEME = "struct_v1"
@@ -364,11 +365,7 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
 
     runtime_source = "isolated_venv" if runtime_py_ok else ("host_python" if deps_ok else "missing")
     runtime_ready = bool(deps_ok or runtime_py_ok)
-    runtime_note = (
-        "Host Python has no ML deps (expected); using isolated runtime_python."
-        if (runtime_py_ok and not deps_ok)
-        else ""
-    )
+    runtime_note = _t("runtime_note_isolated") if (runtime_py_ok and not deps_ok) else ""
     return {
         "semantic_status": status,
         "enabled": enabled,
@@ -520,10 +517,13 @@ def compute_install_prompt_info(
                     should, reason = False, "cooldown"
             except ValueError:
                 pass
-    msg = (
-        f"林迪助手已正常启用。当前使用基础检索模式，可以选择安装约 {model_dec_mb} MB（{model_mb} MiB）"
-        f"的本地离线语义模型（{spec.model_id} INT8 ONNX，另需约 {RUNTIME_DEPS_APPROX_MB} MiB 隔离运行依赖，"
-        f"合计约 {total_mb} MiB），增强模糊表达、口语及跨语言检索。是否现在下载？也可以直接继续使用。"
+    msg = _t(
+        "semantic_install_prompt",
+        model_id=spec.model_id,
+        model_dec_mb=model_dec_mb,
+        model_mb=model_mb,
+        deps_mb=RUNTIME_DEPS_APPROX_MB,
+        total_mb=total_mb,
     )
     return {
         "should_prompt": should,
@@ -667,7 +667,7 @@ def install_model(
     import time as _time
 
     if not approve_download:
-        return False, {"error": "explicit_download_approval_required", "hint": "Pass --approve-download only after user confirms model name, size, and source."}
+        return False, {"error": "explicit_download_approval_required", "hint": _t("download_approval_hint")}
     if model_id not in MODEL_SPECS:
         return False, {"error": f"unknown_model_id:{model_id}"}
     spec = MODEL_SPECS[model_id]
