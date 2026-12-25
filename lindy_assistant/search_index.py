@@ -35,6 +35,23 @@ _ASCII_TOKEN_RE = re.compile(
 _ALNUM_SUB_RE = re.compile(r"[A-Za-z0-9]+")
 _HAS_SYM_RE = re.compile(r"[^A-Za-z0-9]")
 
+# Small domain-neutral set of pure grammatical/filler CJK bigrams ignored ONLY in Stage-C
+# loose natural-sentence fallback (n >= 7) so long queries do not collide with conversational cues.
+_STAGE_C_STOP_BIGRAMS = frozenset({
+    "什么", "怎么", "如何", "为何", "哪几", "哪种", "几种", "哪个", "哪些", "哪里", "多少",
+    "还是", "或者", "如果", "但是", "不过", "因为", "所以", "虽然", "而且",
+    "容易", "可能", "应该", "需要", "想要", "觉得", "感觉", "知道", "明白",
+    "到底", "究竟", "大概", "一般", "通常", "其实", "真的", "非常", "特别",
+    "比较", "有点", "一些", "一个", "这个", "那个", "这样", "那样", "这么",
+    "那么", "自己", "我们", "他们", "你们", "别人", "大家", "时候", "现在",
+    "以前", "以后", "最近", "今天", "明天", "昨天", "可以", "不能", "不要",
+    "不是", "没有", "不会", "是不", "能不", "要不", "会不", "有没",
+    "太多", "太少", "一样", "不同", "同时", "一起", "已经", "一直", "只是",
+    "就是", "也是", "都是", "还有", "以及", "关于", "对于", "通过",
+    "进行", "开始", "之后", "之前", "里面", "外面", "上面", "下面",
+})
+_STAGE_C_STOP_RE = re.compile("|".join(sorted(_STAGE_C_STOP_BIGRAMS, key=len, reverse=True)))
+
 _FTS5_AVAILABLE_CACHE: dict[str, bool] = {}
 
 
@@ -198,14 +215,19 @@ def build_fts_match_expressions(
                         seen_loose.add(expr)
                         loose_and_exprs.append(expr)
             elif n >= 7:
-                for i in range(n - 1):
-                    bg_q = _fts_quote(low_p[i : i + 2])
-                    if bg_q not in seen_loose:
-                        seen_loose.add(bg_q)
-                        loose_and_exprs.append(bg_q)
+                # Split on grammatical filler terms first so cross-boundary phantom bigrams cannot form.
+                for seg in _STAGE_C_STOP_RE.split(low_p):
+                    if len(seg) < 2:
+                        continue
+                    for i in range(len(seg) - 1):
+                        bg_q = _fts_quote(seg[i : i + 2])
+                        if bg_q not in seen_loose:
+                            seen_loose.add(bg_q)
+                            loose_and_exprs.append(bg_q)
         elif len(low_p) >= 7:
             # Long mixed CJK+ASCII natural sentence (no spaces): extract ASCII words + CJK bigrams for Stage C.
-            for tk in tokenize_for_fts(low_p):
+            cleaned_p = _STAGE_C_STOP_RE.sub(" ", low_p)
+            for tk in tokenize_for_fts(cleaned_p):
                 if len(tk) >= 2 and not tk.startswith("x_"):
                     tk_q = _fts_quote(tk)
                     if tk_q not in seen_loose:

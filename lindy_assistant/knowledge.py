@@ -3534,6 +3534,7 @@ def _build_cards_payload(
         card: dict[str, object] = {
             "id": short_ids.get(kid, kid[:8]),
             "k": _COMPACT_KIND.get(kind, kind),
+            "r": int(e.get("revision") or 1),
             "tp": str(e["topic"]),
             "t": str(e["title"]),
         }
