@@ -2,6 +2,18 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.3.35 — 第二阶段：低成本认知继承与检索/检查点规范强化（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 变更摘要
+
+- **`recall --cards` 暴露版本号 `r`**：L1 索引卡新增 `r` 字段（约 6 字节/卡），跨 Agent 仅凭 L1 即可低成本识别同数量原地修订与例外补充。
+- **Stage-C 长句回退过滤无实义虚词二元组**：在 `search_index.py` 新增小型领域无关的 `_STAGE_C_STOP_BIGRAMS`（仅作用于 `n >= 7` 长句宽松回退，不影响精确检索与短词），消除无关长问句与口语型 `phenomenon_cue` 间的虚词二元组误碰撞。
+- **Skill 与学习指南固化**：
+  - `LindyAssistant/SKILL.md`：明确日常正式模式默认不传 `--data-root`/`--trial`、`--topic` 为精确匹配、事件触发式长上下文恢复、检查点字段契约、以及实质修订后按需刷新 `stale` 线索。
+  - `LindyAssistant/LEARNING_GUIDE.md`：新增第 10 节（触发式认知导航 `map` 写法与撤权连坐权衡、`phenomenon_cue` 短语纪律与 `stale` 刷新、专家判断深化清单、检查点字段契约与 `primary_fingerprint` 提醒）。
+  - `docs/CLI-REFERENCE.md`：对齐 `--cards` 的 `r` 字段、`--topic` 精确匹配说明与 `task-save` 字段契约。
+- **新增回归测试**：`tests/test_phase2_cognitive_inheritance.py`（共 `47` 套回归测试，schema 不变无需数据库迁移）。
+
 ## v0.3.34 — 第一代正式基线（schema `v11` / `FTS_INDEX_VERSION="4"`）
 
 ### 核心能力与兼容要点

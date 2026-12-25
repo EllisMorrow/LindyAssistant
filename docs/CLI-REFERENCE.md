@@ -140,7 +140,8 @@
 - **参数**：`[--graph G] [--rules JSON] [--topic T] [--query Q] [--queries Q1 Q2 ...] [--limit 20] [--max-chars N] [--include-candidates | --candidates-only | --formal-only] [--catalog | --cards | --compact] [--explain] [--layer|--layers map judgment case] [--prefer-layer {map,judgment,case}] [--exclude-ids ID...] [--id|--ids ID_OR_PREFIX...] [--alias-file JSON] [--data-root DIR] [--trial] [--json]`
 - **分层渐进召回（P1-C，零新增子命令）**：
   - `--catalog`（L0 极简知识目录，默认 `max_chars=1200`）：纯本地 SQL 聚合确定性生成（零 LLM、零正文加载、零持久缓存、零 N+1，兼容只读连接），默认含候选以提供意识，显式传 **`--formal-only`** 严格限正式、`--candidates-only` 严格限候选、`--topic <T>` 严格限主题（范围参数互斥）；不兼容参数（`--query`/`--queries`/`--id`/`--exclude-ids`/`--layer`/`--prefer-layer`/`--alias-file`/`--explain`/`--compact`/`--cards`）显式拒返 `rc=2`。`budget.returned_chars` 为所有字段（含 `rules_changed_rescan_recommended`）填充后的**精确最终 CLI JSON 长度**，并另报 `budget.payload_chars`（有效目录载荷长度，**不**宣称为精确 Token）；极小预算无法容纳最小响应时显式返回 `budget_exceeded: true`、`omission_reason: "budget_too_small"` 与 **`min_budget_for_empty`**（准确表达**正常空目录**所需的最低字符预算，不含超限诊断本身）。
-  - `--cards`（L1 低成本索引卡，默认 `max_chars=2000`）：复用与 `--compact` 相同的排序、正式优先、软性案例预留、实时鉴权与精确预算控制，返回唯一短 `id`、身份（`k`/`st`）、`tp`、`t`、`ly` 与最小标志 `f`（`cond`/`exc`/`img`/`src`/`sup`，其中 `sup` 为已鉴权单跳替代提示），**不含截断正文**以免裁掉否定词/条件；显式标记 `role: "index_cards_expand_before_deciding"`。
+  - `--cards`（L1 低成本索引卡，默认 `max_chars=2000`）：复用与 `--compact` 相同的排序、正式优先、软性案例预留、实时鉴权与精确预算控制，返回唯一短 `id`、身份（`k`/`st`）、版本号 `r`（便于低成本识别同数量原地修订）、`tp`、`t`、`ly` 与最小标志 `f`（`cond`/`exc`/`img`/`src`/`sup`，其中 `sup` 为已鉴权单跳替代提示），**不含截断正文**以免裁掉否定词/条件；显式标记 `role: "index_cards_expand_before_deciding"`。
+  - `--topic <T>` 为**精确匹配**（部分主题名检索请用 `--query`）；日常正式模式默认**不传** `--data-root`/`--trial`（由 `bootstrap.json` 决定）。
   - L2 批量展开：`recall --compact --include-candidates --id <ID1> <ID2> ...`（**保持与 L1 相同的范围**：日常研究用 `--include-candidates`，仅正式时用 `--formal-only`，仅候选时用 `--candidates-only`；简单问题可直接一次召回，无需强走四层）。
   - L3 核验：复用 `read`、`read-batch`、`image-hash`、`cue-list`。
 - **关键口径**：
@@ -166,7 +167,7 @@
 
 ## 8. 任务检查点
 
-- `task-save --task-id <ID> [--graph G] [--goal] [--topic] [--status] [--agent] [--completed ...] [--pending ...] [--knowledge-ids ...] [--open-questions ...] [--constraints ...] [--next-step] [--expected-rev N] [--data-root DIR] [--trial] [--json]`：更新既有检查点**必传** `--expected-rev`。
+- `task-save --task-id <ID> [--graph G] [--goal] [--topic] [--status] [--agent] [--completed ...] [--pending ...] [--knowledge-ids ...] [--open-questions ...] [--constraints ...] [--next-step] [--expected-rev N] [--data-root DIR] [--trial] [--json]`：更新既有检查点**必传** `--expected-rev`。`--completed`/`--pending` 仅用于真实图谱页面名；非页面说明、待核问题与拟申请授权清单应放入 `--open-questions` 或 `--next-step`（避免任意非白名单字符串触发 `restricted_free_text`）。
 - `task-list [--graph G] [--data-root DIR] [--trial] [--json]`：列出已有检查点摘要。
 - `task-show --task-id <ID> [--graph G] [--data-root DIR] [--trial] [--json]`：查看详情与 `stale_sources`（自动隐藏已 `exclude` 的页面名）。
 

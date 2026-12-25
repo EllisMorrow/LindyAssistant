@@ -18,7 +18,7 @@ description: 林迪助手（Lindy Assistant）— 本地优先、跨 AI Agent �
 | “学习 / 继续学习 / 深入理解 / 发现遗漏矛盾” | 渐进学习（见 [LEARNING_GUIDE.md](LEARNING_GUIDE.md)）：`status` → `task-show` → `recall --compact --include-candidates` → 缺口处 `scan`/`discover` → 授权 `read`/`read-batch`（大页先 `--outline`） |
 | “看看最近改了什么” | `scan [--trial] --json`（隐蔽替换用 `--force-recheck` / `--recheck-images`） |
 | “检查遗漏 / 找类似经验” | 日常默认加 `--include-candidates`（仅要求正式知识时全程加 `--formal-only`）：精确问直调 `recall --compact --include-candidates --query <Q>`；宽泛/不确定走 `recall --catalog`（L0 目录提示）→ `recall --cards --include-candidates --queries ...`（L1 无正文卡）→ **`recall --compact --include-candidates --id <ID...>`**（L2 展开，**与 L1 同范围**）→ 必要时 `read`/看图（L3）；不机械强走四层 |
-| “继续上次 / 接续其他 Agent” | `status` → `task-list` / `task-show --task-id <ID>` → `recall --compact --include-candidates`；收尾 `task-save --expected-rev <N> --agent <CLIENT>` |
+| “继续上次 / 接续其他 Agent” | `status` → `task-list` / `task-show --task-id <ID>` → `recall --compact --include-candidates`（按需先查导航 `map`）；收尾 `task-save --expected-rev <N> --agent <CLIENT>`（`--completed`/`--pending` 仅填真实页名，待核说明放 `--open-questions`） |
 | “记住纠正 / 撤回或遗忘记忆” | 纠正：`correct`（笔记 `--source-page`，对话 `--dialogue-source`）；撤回：先 `recall --include-candidates --id <ID>` 取完整 UUID 与 `revision`，再 `retract --id <FULL_ID> --expected-rev <N> --reason ...` |
 | “权限 / 备份 / 恢复 / 工具重定位 / 体检” | `rules-set`/`rules-show` · `backup-export`/`backup-verify`/`backup-restore`（仅空目录，恢复后 `graph-relocate`） · `tool-locate`/`tool-set` · `doctor [--deep]` |
 | 简单闲聊或无需个人库 | 直接回答，不强行读写数据库 |
@@ -30,7 +30,8 @@ description: 林迪助手（Lindy Assistant）— 本地优先、跨 AI Agent �
    - 无实质变化保持静默；发现变化简明提示受影响来源与过期知识；遇 `graph_path_unavailable` / `graph_binding_unverified` / `mass_missing_detected` / `read_failed` / 图片异常 / 同名冲突 / 权限变化 / `rules_unreadable` / `rules_missing_unexpectedly` 时**必须主动报告**，新页面默认 `catalog_only`，禁借扫描扩权。
 2. **主动联想与克制边界**：
    - 涉及个人经验/方法/术语、分析/决策/复盘/诊断、可能存在历史案例/纠正、口语/英文/缩写或观点冲突时，按需用互补查询检索；遇 `f.cond`/`f.exc`/`f.img`/`f.sup`、`omitted_corrections` 或 `omitted_with_exceptions` 先展开再下结论。
-   - 闲聊/通用问题不反复检索；不凭泛词硬联想；不重复读本会话未变条目；用户要求“独立分析 / 不受历史干扰 / 暂停记忆 / 只读”时立即遵从；不因召回自动升格候选或 AI 推断。
+   - 闲聊/通用问题不反复检索；不凭泛词硬联想；不重复读本会话未变条目；`--topic` 为精确匹配（部分匹配改用 `--query`）；小规模全体系研究可按需一次读精简全集。用户要求“独立分析 / 不受历史干扰 / 暂停记忆 / 只读”时立即遵从；不因召回自动升格候选或 AI 推断。
+   - **事件触发恢复**：上下文压缩/会话恢复、长话题切回、提及“上次/按我的方法”、术语不确定或与旧知冲突时，优先按需恢复检查点 + 相关导航 `map` + 本轮依赖条目与例外（留意 L1 卡 `r` 版本号变化以防同数量修订漏看），不遍历全库。
 3. **决定性差异核对（同类概念 ≠ 相同结论）**：
    - 在复用历史经验、案例、纠正或给出判断前，主动核对六项差异：**① 前提与边界条件是否一致 ② 哪些关键变量发生了变化 ③ 是否存在反例或适用例外 ④ 是否有更新的人工纠正/替代记录 ⑤ 来源是否过期或失联（`stale`/图片变更）⑥ 是否缺少关键证据**。遇到“核心词相同但关键条件相反”的情况，宁可明确指出差异与缺失，绝不套用旧结论。
 4. **按目标选已有工具并严守限域**：
@@ -46,8 +47,8 @@ description: 林迪助手（Lindy Assistant）— 本地优先、跨 AI Agent �
 2. **间接边界与证据约束**：含展开受限依赖（`reference`/`catalog_only`/`exclude`）禁止持久化；含未展开引用/图片但主文完整时仅允许 `--kind candidate --primary-only --independent-primary-evidence` 存候选。`external_reference` 仍须有效图谱来源页（禁伪绑定）；候选转 `user_principle` 须满足来源完整性与修订校验，不得仅靠 `--user-approved` 绕过。
 3. **重大缺失警告**：`mass_missing_detected`（`rc=3`/`partial`）须提醒样本不完整，禁下全局统计结论或删旧知识。
 4. **来源、图片与诚实分级**：无证据直说无证据；严格区分**人工纠正 / 正式原则 / 个人经验 / 历史观点 / 外部参考 / AI 推断**；核对 `--source-block-id` 禁借无关 UUID；区分截断与缺失；无视觉能力禁装看图；图片 SHA-256 仅证文件一致，**不代表已完成或理解正确**。
-5. **隔离与防误建**：试用加 `--trial`，指定实例加 `--data-root <DIR>`；`status`/`doctor`/`graph-list`/`rules-show`/`task-list`/`task-show`/`recall` 只读不建库；`ambiguous` 在 `auto`/`tine` 下均拒读；`--offset`/`--limit-chars` 仅配 `--no-expand`。
-6. **修订与并发**：修订已有知识及人工纠正必须先 `recall --include-candidates --id <ID>` 取完整 36 位 UUID 与最新 `revision`，强制 `--revise-id <FULL_ID> --expected-rev <N>`；未传证据/图片/条件/例外默认保留，传 `"[]"` 才清空。候选/AI 推断不得冒充多重独立证据；多图谱并发显式传 `--graph <NAME_OR_ID>`。
+5. **隔离与防误建**：日常正式模式**不传** `--data-root`/`--trial`（走 `bootstrap.json`）；试用加 `--trial`，指定实例才加 `--data-root <DIR>`。`status`/`doctor`/`graph-list`/`rules-show`/`task-list`/`task-show`/`recall` 只读不建库；`ambiguous` 在 `auto`/`tine` 下均拒读；`--offset`/`--limit-chars` 仅配 `--no-expand`。
+6. **修订与并发**：修订已有知识及人工纠正必须先 `recall --include-candidates --id <ID>` 取完整 36 位 UUID 与最新 `revision`，强制 `--revise-id <FULL_ID> --expected-rev <N>`；未传证据/图片/条件/例外默认保留，传 `"[]"` 才清空。实质修订后旧检索线索自动标 `stale`，须按需 `cue-set` 刷新。候选/AI 推断不得冒充多重独立证据；多图谱并发显式传 `--graph <NAME_OR_ID>`。
 
 ## 四、按需延伸阅读
 
