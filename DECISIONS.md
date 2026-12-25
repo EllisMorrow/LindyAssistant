@@ -70,3 +70,11 @@
   2. 在 `store.py` 增加 3 个幂等二级索引（`idx_ki_graph_status_topic`、`idx_ks_graph_page`、`idx_ie_graph_page`），不升级 schema；将 `_collect_allowed_knowledge` 改为批量预取（~3N+1 SQL → 4–5 SQL）并延迟非匹配行的 JSON 解析。
   3. `--id` 完整 UUID/前缀查询采用纯 PK 范围扫描（避开 SQLite 在无 `ANALYZE` 统计时误选 `(graph_id, status)` 索引），`100k` 规模 `--id` 查询实测亚毫秒级。
   4. 无显式 `--layer` 时对已匹配 `case`（及无查询浏览时的 `map`）做软性预留并柔和降低未指定时的 `judgment` 加分（`1.5→0.5`），新增 `omitted_by_layer`、`omitted_critical` 与 `suggest_expand` 诊断；不强行填充无关内容，保留正式优先与人工纠正优先。
+
+## D-025：第二代检索原则、可替换语义增强与 `GPL-3.0-only` 开源发布（`v0.3.37`）
+- **状态**：已采纳
+- **决策**：
+  1. **检索优先级**：**关键条件与纠正不遗漏 > 相关知识召回 > 精确率与排序 > Token 成本 > 响应速度**。保持全局 `bge-m3` 阈值 `0.50` 不抬高，不机械缩减 `Top-K`；修复 RRF `target_ids` 截断排序缺陷（先按真实 RRF 排序再执行 `limit`/`max_chars`），并仅在存在高置信锚点（`top_sc >= 0.65`）时温和裁剪远低于锚点的纯语义尾部噪声（`max_drop=0.12`，绝不裁剪关键词命中项）。
+  2. **语义相似 ≠ 逻辑一致**：本地嵌入模型会对反义否定句给出高相似度，仅用于跨表述召回候选，不可替代否定词、条件、例外与人工纠正核验。
+  3. **可更换、可重建增强组件**：核心保持纯 Python 标准库零依赖；模型权重与派生向量库严格存放于仓库外，检索前自动增量同步，默认闲置 30 分钟释放；任何模型/运行库损坏或缺失均优雅降级至 FTS5。
+  4. **开源许可与隐私**：项目正式采用 **`GPL-3.0-only`**（`SPDX-License-Identifier: GPL-3.0-only`，见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`）；第三方模型/运行库/外部工具保持各自原许可证；用户个人知识与资产始终本地归用户所有。

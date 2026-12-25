@@ -165,7 +165,7 @@
 - **用途**：纯只读（`mode=ro`、零扫盘、零模型加载）生成当前实时授权可见的知识概览、`state_token`（16 位哈希，可识别同数量原地修订与撤回替换）与主题/原则/纠正/检查点摘要。默认 `daily` 为 `1800` 字符，`deep` 为 `5000` 字符。
 
 ### 可选离线语义增强命令（`v0.3.36`）
-- `semantic-status [--graph G] [--data-root DIR] [--trial] [--json]`：纯只读查看启用状态、模型目录、Worker 运行状态、已索引分块数、已验证下载源清单 `download_sources`、以及只读提醒判定 `install_prompt`（**不拉起 Worker、不重置闲置计时、不联网**）。
+- `semantic-status [--graph G] [--data-root DIR] [--trial] [--json]`：纯只读查看启用状态、模型目录、Worker 运行状态、已索引分块数、宿主/隔离运行库区分（`runtime_source`、`runtime_ready`、`runtime_note`）、已验证下载源清单 `download_sources`、以及只读提醒判定 `install_prompt`（**不拉起 Worker、不重置闲置计时、不联网**）。
 - `semantic-decline [--snooze-days N | --reset] [--data-root DIR] [--trial] [--json]`：记录永久不再提醒、按 N 天冷却暂缓提醒（`--snooze-days`），或 `--reset` 恢复提醒。
 - `semantic-install --model {bge-m3,multilingual-e5-base} [--source {huggingface,modelscope,hf-mirror}] --approve-download [--data-root DIR] [--trial] [--json]`：仅在用户明确同意后从已验证源下载（支持重试、HTTP 206 `.part` 断点续传与固定 SHA-256 原子校验；已完整校验安装时跳过重下）。
 - `semantic-import --model <ID> --from-dir <DIR>` / `semantic-verify --model <ID>`：离线导入本地模型目录及重新校验完整性。

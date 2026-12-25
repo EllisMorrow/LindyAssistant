@@ -1,4 +1,4 @@
-# 架构设计、模块职责与工具调度（`v0.3.36` / schema `v11`）
+# 架构设计、模块职责与工具调度（`v0.3.37` / schema `v11`）
 
 > **系统分工**：`LindyAssistant/SKILL.md` 提供 AI 操作规范入口，宿主 AI Agent 负责理解、推理与（按需）视觉分析，配套 `lindy_assistant/` Python 标准库程序负责存储、权限、检索、追溯与接力；SQLite 与 Markdown 保存用户长期资产；外部可选 CLI/MCP（如 Tine、Caelune、QuickKV 及保留兼容位 `lindy_engine` 的自有研究 CLI）按需编排。
 

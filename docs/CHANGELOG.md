@@ -11,6 +11,11 @@
 - **下载源实测核验与安全下载加固**：`MODEL_DOWNLOAD_SOURCES` 仅收录实测文件精确一致源（官方：`huggingface`；国内镜像：`modelscope` 5/5 完整 64 位 SHA-256 一致、`hf-mirror` 5/5 字节一致；明确排除不匹配的 `onnx-community/bge-m3-ONNX` 及不可用候选）。`install_model` 新增 `--source`、失败重试、HTTP 206 `.part` 断点续传、固定 SHA-256 原子替换及已安装校验短路。
 - **授权与礼貌提醒冷却机制**：`status`/`resume`/`semantic-status` 只读返回 `install_prompt`（默认 7 天冷却，绝不联网、绝不阻塞任务）；`semantic-decline` 新增 `--snooze-days <N>`。
 - **新增回归测试**：`tests/test_semantic_productization.py`（全量共 **`49`** 套脱敏合成测试）。
+- **开源发布收口（召回优先 + `resume` 修复 + `GPL-3.0-only`）**：
+  - 修复 `recall --cards` 混合 RRF 截断顺序缺陷（先按真实 RRF 排名再应用 `limit`/`max_chars`），新增温和相对尾部裁剪（`anchor_score=0.65`, `max_drop=0.12`，绝不抬高全局 `0.50` 阈值，绝不裁剪关键词命中项），`--explain` 下将低分纯语义项标为 `semantic_weak`。
+  - 修复 `resume --mode daily` 受限历史检查点挤爆 1,800 字符预算问题（紧凑受限标志 + 两阶段公平保底裁剪，优先保留体系地图与近期修订）。
+  - 澄清 `semantic-status` 输出：`host_deps`/`host_deps_ok`/`runtime_source`/`runtime_ready`/`runtime_note` 消除宿主无 ML 依赖但隔离 venv 已就绪时的误导提示。
+  - 新增官方 `LICENSE`（`GPL-3.0-only`）、`THIRD_PARTY_NOTICES.md`，更新 `README.md`、`DECISIONS.md`（`D-025`）与 `docs/OPEN-SOURCE-READINESS.md`。
 
 ## v0.3.36 — 第二代检索增强与可选离线语义混合召回（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
 

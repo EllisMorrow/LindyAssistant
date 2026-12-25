@@ -24,4 +24,4 @@ Get-ChildItem tests\test_*.py | ForEach-Object { python $_.FullName }
 
 ## 4. 许可证状态
 
-本项目**尚未选定开源许可证**；正式公开前由项目所有者明确选定并添加 `LICENSE` 文件。
+本项目采用 **`GNU General Public License v3.0 only`（`SPDX-License-Identifier: GPL-3.0-only`）**，见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。提交贡献即表示同意按同一许可证分发。
