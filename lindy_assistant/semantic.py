@@ -240,6 +240,7 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
     idle_minutes = float(cfg.get("semantic_idle_minutes", DEFAULT_IDLE_MINUTES))
     prompt_dismissed = bool(cfg.get("semantic_prompt_dismissed", False))
     runtime_py = str(cfg.get("semantic_runtime_python") or "") or None
+    runtime_py_ok = bool(runtime_py and Path(runtime_py).is_file())
     deps = check_runtime_deps()
     deps_ok = all(deps.values())
     try:
@@ -262,7 +263,7 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
         status = "disabled"
     elif active_model not in installed_models:
         status = "not_installed"
-    elif not deps_ok and not runtime_py:
+    elif not deps_ok and not runtime_py_ok:
         status = "deps_missing"
     else:
         status = "ready"
@@ -307,6 +308,7 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
         "deps": deps,
         "deps_ok": deps_ok,
         "runtime_python": runtime_py,
+        "runtime_python_exists": runtime_py_ok,
         "prompt_dismissed": prompt_dismissed,
         "vector_chunk_count": vec_count,
         "indexed_model": vec_model,
@@ -713,6 +715,35 @@ def _open_vector_db(vdb_path: Path) -> sqlite3.Connection:
     return conn
 
 
+def compute_item_fact_hash(title: str | None, content: str | None, cond_j: str | None, exc_j: str | None) -> str:
+    """Stable hash of all semantic-chunk inputs; used to skip stale derived vectors."""
+    return hashlib.sha256(
+        f"{title or ''}\n{content or ''}\n{cond_j or '[]'}\n{exc_j or '[]'}".encode("utf-8")
+    ).hexdigest()[:16]
+
+
+def compute_semantic_fact_hashes(state_conn: sqlite3.Connection, graph_id: str, item_ids: set[str]) -> dict[str, str]:
+    """Fetch current fact_hash values for live items so stale vectors never pose as fresh."""
+    if not item_ids:
+        return {}
+    out: dict[str, str] = {}
+    id_list = sorted(item_ids)
+    for i in range(0, len(id_list), 400):
+        batch = id_list[i : i + 400]
+        ph = ",".join("?" for _ in batch)
+        rows = state_conn.execute(
+            f"""
+            SELECT knowledge_id, title, content, conditions_json, exceptions_json
+            FROM knowledge_items
+            WHERE graph_id = ? AND knowledge_id IN ({ph})
+            """,
+            [graph_id, *batch],
+        ).fetchall()
+        for kid, title, content, cond_j, exc_j in rows:
+            out[str(kid)] = compute_item_fact_hash(str(title or ""), str(content or ""), str(cond_j or "[]"), str(exc_j or "[]"))
+    return out
+
+
 def sync_semantic_index(
     state_conn: sqlite3.Connection,
     paths: StoragePaths,
@@ -777,9 +808,7 @@ def sync_semantic_index(
             for kid, title, content, cond_j, exc_j in rows:
                 kid_s = str(kid)
                 live_ids.add(kid_s)
-                fhash = hashlib.sha256(
-                    f"{title or ''}\n{content or ''}\n{cond_j or '[]'}\n{exc_j or '[]'}".encode("utf-8")
-                ).hexdigest()[:16]
+                fhash = compute_item_fact_hash(str(title or ""), str(content or ""), str(cond_j or "[]"), str(exc_j or "[]"))
                 if existing_hashes.get(kid_s) == fhash:
                     continue
                 conds = json.loads(cond_j or "[]") if isinstance(cond_j, str) else []
@@ -836,6 +865,7 @@ def search_semantic_vectors(
     expected_model_id: str,
     min_score: float = DEFAULT_SEMANTIC_MIN_SCORE,
     top_k: int = 30,
+    expected_fact_hashes: dict[str, str] | None = None,
 ) -> tuple[bool, list[tuple[str, float]], str]:
     """Exact cosine search strictly scoped to `allowed_ids` BEFORE ranking/top-K.
 
@@ -867,13 +897,17 @@ def search_semantic_vectors(
                 batch = allowed_list[i : i + 400]
                 ph = ",".join("?" for _ in batch)
                 rows = conn.execute(
-                    f"SELECT knowledge_id, vec_blob FROM semantic_vectors WHERE knowledge_id IN ({ph})",
+                    f"SELECT knowledge_id, fact_hash, vec_blob FROM semantic_vectors WHERE knowledge_id IN ({ph})",
                     batch,
                 ).fetchall()
-                for kid, blob in rows:
+                for kid, fhash, blob in rows:
+                    ks = str(kid)
+                    if expected_fact_hashes is not None:
+                        exp_h = expected_fact_hashes.get(ks)
+                        if exp_h is not None and str(fhash) != exp_h:
+                            continue
                     vec = _unpack_f32(blob)
                     score = _dot(query_vec, vec)
-                    ks = str(kid)
                     prev = best_by_kid.get(ks)
                     if prev is None or score > prev:
                         best_by_kid[ks] = score

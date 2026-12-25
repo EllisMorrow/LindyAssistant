@@ -298,6 +298,30 @@ def test_wp2_wp3_semantic_chunking_sync_auth_and_rrf() -> None:
             sync3 = sync_semantic_index(conn, paths, gid, model_id="multilingual-e5-base", embed_passages_fn=fake_embed, dim=3)
             assert sync3["removed_items"] == 1 and sync3["total_chunks"] == 1
 
+            # Stale derived vector (mismatched fact_hash) is skipped automatically
+            ok_st, hits_st, _ = search_semantic_vectors(
+                vdb, _unit_vec([1.0, 0.0, 0.0]), {"11111111-1111-1111-1111-111111111111"},
+                expected_instance_id="", expected_graph_id=gid, expected_model_id="multilingual-e5-base",
+                min_score=0.5, top_k=5,
+                expected_fact_hashes={"11111111-1111-1111-1111-111111111111": "deadbeef00000000"},
+            )
+            assert ok_st and hits_st == [], f"Stale derived vector should be skipped: {hits_st}"
+
+            # Missing/broken runtime_python degrades status to deps_missing when deps absent
+            m_fake = root / "models" / "bge-m3"
+            (m_fake / "onnx").mkdir(parents=True)
+            (m_fake / "onnx" / "model_int8.onnx").write_bytes(b"fake")
+            (m_fake / "tokenizer.json").write_text("{}", encoding="utf-8")
+            (data / "config.json").write_text(json.dumps({
+                "semantic_enabled": True,
+                "semantic_model": "bge-m3",
+                "model_root": str(root / "models"),
+                "semantic_runtime_python": str(root / "nonexistent_venv" / "python.exe"),
+            }), encoding="utf-8")
+            st_bad = get_semantic_status(paths)
+            assert st_bad["semantic_status"] == "deps_missing" or st_bad["deps_ok"] is True
+            assert st_bad["runtime_python_exists"] is False
+
             # Corrupt index degrades cleanly
             vdb.write_bytes(b"corrupt-bytes")
             ok_c, hits_c, reason_c = search_semantic_vectors(

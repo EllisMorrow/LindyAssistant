@@ -71,6 +71,7 @@ from .search_index import count_fts_rows_readonly, is_fts5_available, rebuild_ft
 from .semantic import (
     MODEL_SPECS,
     compute_semantic_allowed_ids,
+    compute_semantic_fact_hashes,
     decline_semantic_prompt,
     encode_passages_smart,
     encode_queries_smart,
@@ -2871,6 +2872,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                             layers=args.layers,
                             exclude_ids=args.exclude_ids,
                         )
+                        expected_hashes = compute_semantic_fact_hashes(conn, gid, allowed_sem)
                         sem_best: dict[str, float] = {}
                         for qv in q_vecs:
                             ok_sv, hits_sv, sv_reason = search_semantic_vectors(
@@ -2880,6 +2882,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                                 expected_model_id=active_mid,
                                 min_score=spec.recommended_min_score,
                                 top_k=max(30, args.limit * 4),
+                                expected_fact_hashes=expected_hashes,
                             )
                             if not ok_sv:
                                 sem_status_used = sv_reason

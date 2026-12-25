@@ -18,6 +18,7 @@
   - 默认推荐 `Xenova/bge-m3` INT8 ONNX（另支持 `Xenova/multilingual-e5-base` INT8 ONNX），固定完整 64 位 SHA-256 校验，兼容 `tokenizers 1.0+` 与 `0.x`，结构感知分块保留尾部条件/例外，派生向量库独立存放于 `<cache_root>/semantic_vectors_<graph_id>.sqlite`，`recall --cards --semantic auto` 执行实时权限预过滤后的 FTS5 + 向量 RRF（`k=60`）融合。
   - 按需无状态驻留 Worker：纯标准库 `AF_PIPE`（Windows 命名管道）/ `AF_UNIX` + 随机 `authkey`，无网络端口、无系统服务、无自启、不缓存正文/规则；默认闲置 30 分钟自动释放（仅有效推理完成重置），支持 `idle_minutes=0` 即用即放及手动 `semantic-unload`。
   - 修复隔离 `.venv` 下 `semantic-rebuild` 及 `idle_minutes=0` 跨进程编码路径（统一走 `encode_passages_smart`/`encode_queries_smart`）。
+  - 安全与可靠性加固：`semantic_worker` 移除 CLI `--authkey` 参数改走 `stdin` 管道交接（POSIX 状态文件 `0o600`）；`get_semantic_status` 校验 `runtime_python` 存在性；`search_semantic_vectors` 校验逐条 `fact_hash` 以跳过陈旧派生向量。
   - 新增 10 个语义管理子命令（CLI 共 `43` 个子命令）：`semantic-status`/`semantic-decline`/`semantic-install`/`semantic-import`/`semantic-verify`/`semantic-switch`/`semantic-rebuild`/`semantic-remove`/`semantic-idle`/`semantic-unload`。
 - **新增回归测试**：`tests/test_gen2_wp1_wp4_semantic.py`（全量共 `48` 套脱敏合成测试，schema 保持 `v11` 无需迁移）。
 

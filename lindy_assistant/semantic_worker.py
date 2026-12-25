@@ -143,6 +143,15 @@ def unload_worker(model_root: Path, model_id: str, *, wait_s: float = 5.0) -> di
     return {"ok": False, "unloaded": False, "pid": pid, "error": "worker_exit_timeout"}
 
 
+def _write_state_file(sf: Path, payload: dict[str, object]) -> None:
+    atomic_write_json(sf, payload)
+    if os.name != "nt":
+        try:
+            os.chmod(sf, 0o600)
+        except OSError:
+            pass
+
+
 def _start_worker_subprocess(
     model_root: Path,
     model_id: str,
@@ -165,7 +174,7 @@ def _start_worker_subprocess(
         "--idle-seconds", str(idle_seconds),
         "--address", addr,
         "--family", family,
-        "--authkey", auth_hex,
+        "--authkey-stdin",
     ]
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
@@ -184,7 +193,7 @@ def _start_worker_subprocess(
         startupinfo.wShowWindow = 0
     proc = subprocess.Popen(
         cmd,
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         cwd=repo_root,
@@ -194,7 +203,19 @@ def _start_worker_subprocess(
         close_fds=True,
         start_new_session=(os.name != "nt"),
     )
-    atomic_write_json(_state_file(model_root, key), {
+    # Deliver authkey exclusively via stdin pipe and close immediately (never exposed in argv).
+    try:
+        if proc.stdin is not None:
+            proc.stdin.write((auth_hex + "\n").encode("ascii"))
+            proc.stdin.flush()
+            proc.stdin.close()
+    except OSError:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+        raise RuntimeError("semantic_worker_authkey_handoff_failed")
+    _write_state_file(_state_file(model_root, key), {
         "pid": proc.pid,
         "model_id": model_id,
         "address": addr,
@@ -400,9 +421,18 @@ def _main() -> int:
     p.add_argument("--idle-seconds", type=float, default=DEFAULT_IDLE_MINUTES * 60)
     p.add_argument("--address", required=True)
     p.add_argument("--family", required=True)
-    p.add_argument("--authkey", required=True)
+    p.add_argument("--authkey-stdin", action="store_true", help="Read hex authkey from first line of stdin.")
+    p.add_argument("--authkey", default=None, help=argparse.SUPPRESS)
     args = p.parse_args()
-    return _run_server(Path(args.model_root), args.model_id, args.address, args.family, args.authkey, args.idle_seconds)
+    if args.authkey_stdin:
+        auth_hex = sys.stdin.readline().strip()
+        if not auth_hex or len(auth_hex) < 16:
+            return 2
+    elif args.authkey:
+        auth_hex = str(args.authkey).strip()
+    else:
+        return 2
+    return _run_server(Path(args.model_root), args.model_id, args.address, args.family, auth_hex, args.idle_seconds)
 
 
 if __name__ == "__main__":
