@@ -391,13 +391,34 @@ def build_dynamic_resume(
             open_issues.append(fl_entry)
 
     max_topics = 24 if eff_mode == "deep" else 10
-    max_tasks = 8 if eff_mode == "deep" else 4
+    max_tasks = 6 if eff_mode == "deep" else 2
     max_maps = 10 if eff_mode == "deep" else 5
     max_pc = 12 if eff_mode == "deep" else 5
     max_oi = 16 if eff_mode == "deep" else 6
 
     topics_list = sorted(topic_map.values(), key=lambda x: (-int(x["total"]), str(x["tp"])))[:max_topics]
     omitted_topics = max(0, len(topic_map) - len(topics_list))
+
+    # Compact checkpoints so restricted placeholder text never crowds out maps/revisions.
+    compact_tasks: list[dict[str, object]] = []
+    for c in ckpts[:max_tasks]:
+        ct: dict[str, object] = {
+            "task_id": str(c.get("task_id") or ""),
+            "status": str(c.get("status") or ""),
+            "r": int(c.get("revision") or 1),
+            "updated_at": str(c.get("updated_at") or "")[:10],
+            "done": int(c.get("completed_count") or len(c.get("completed_pages") or [])),
+            "pend": int(c.get("pending_count") or len(c.get("pending_pages") or [])),
+        }
+        if c.get("restricted_free_text"):
+            ct["restricted"] = True
+        elif eff_mode == "deep":
+            if c.get("goal"):
+                ct["goal"] = str(c.get("goal"))[:80]
+            if c.get("next_step"):
+                ct["next"] = str(c.get("next_step"))[:80]
+        compact_tasks.append(ct)
+    omitted_tasks = max(0, len(ckpts) - len(compact_tasks))
 
     payload: dict[str, object] = {
         "ok": True,
@@ -417,30 +438,55 @@ def build_dynamic_resume(
             "topics": len(topic_map),
         },
         "topics": topics_list,
-        "active_tasks": ckpts[:max_tasks],
+        "active_tasks": compact_tasks,
         "maps": maps[:max_maps],
         "principles_and_corrections": principles_and_corrections[:max_pc],
         "recent_revisions_and_open_issues": open_issues[:max_oi],
     }
 
-    # Trim progressively to respect `max_chars` without dropping core state/counts/epistemic fields.
+    # Two-phase trimming: first trim surplus down to fair floors (protecting at least 1 map & 1 correction/principle
+    # whenever present), then trim to 0 only if budget is still exceeded.
     omitted_sections: dict[str, int] = {}
     if omitted_topics:
         omitted_sections["topics"] = omitted_topics
-    trim_order = ("recent_revisions_and_open_issues", "principles_and_corrections", "maps", "active_tasks", "topics")
+    if omitted_tasks:
+        omitted_sections["active_tasks"] = omitted_tasks
+    if len(maps) > max_maps:
+        omitted_sections["maps"] = len(maps) - max_maps
+    if len(principles_and_corrections) > max_pc:
+        omitted_sections["principles_and_corrections"] = len(principles_and_corrections) - max_pc
+    if len(open_issues) > max_oi:
+        omitted_sections["recent_revisions_and_open_issues"] = len(open_issues) - max_oi
+
+    phase1_floors = [
+        ("recent_revisions_and_open_issues", 1),
+        ("active_tasks", 1),
+        ("topics", 3),
+        ("principles_and_corrections", 1),
+        ("maps", 1),
+    ]
+    phase2_order = ("recent_revisions_and_open_issues", "active_tasks", "principles_and_corrections", "maps", "topics")
 
     def _size(obj: dict[str, object]) -> int:
         return len(json.dumps(obj, ensure_ascii=False))
 
     while _size(payload) > budget:
         trimmed_any = False
-        for key in trim_order:
+        for key, floor in phase1_floors:
             seq = payload.get(key)
-            if isinstance(seq, list) and seq:
+            if isinstance(seq, list) and len(seq) > floor:
                 seq.pop()
                 omitted_sections[key] = omitted_sections.get(key, 0) + 1
                 trimmed_any = True
                 break
+        if not trimmed_any:
+            for key in phase2_order:
+                seq = payload.get(key)
+                if isinstance(seq, list) and seq:
+                    seq.pop()
+                    omitted_sections[key] = omitted_sections.get(key, 0) + 1
+                    trimmed_any = True
+                    break
         if not trimmed_any:
             break
 

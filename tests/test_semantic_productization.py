@@ -347,9 +347,57 @@ def test_privacy_check_blocks_model_and_venv_artifacts() -> None:
         assert len(findings) == 4, findings
 
 
+def test_recall_first_tail_pruning_and_compact_resume() -> None:
+    from lindy_assistant.resume import build_dynamic_resume
+    from lindy_assistant.semantic import prune_semantic_tail
+
+    # 1. No anchor (<0.65): keep ALL hits >= 0.50 (protects weak/English/colloquial recall!)
+    low_hits = [("a", 0.54), ("b", 0.51), ("c", 0.501)]
+    assert prune_semantic_tail(low_hits, set(), min_score=0.50, anchor_score=0.65, max_drop=0.12) == low_hits
+
+    # 2. Strong anchor (>=0.65): prune ONLY weak semantic-only tail, NEVER keyword hits!
+    hi_hits = [("top", 0.72), ("mid", 0.62), ("weak_kw", 0.51), ("weak_sem", 0.52)]
+    pruned = [k for k, _ in prune_semantic_tail(hi_hits, {"weak_kw"}, min_score=0.50, anchor_score=0.65, max_drop=0.12)]
+    assert pruned == ["top", "mid", "weak_kw"], pruned
+
+    # 3. Restricted historical checkpoints must NOT crowd out maps or recent revisions in daily resume!
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        notes = root / "notes"
+        (notes / "pages").mkdir(parents=True)
+        (notes / "journals").mkdir(parents=True)
+        (notes / "pages" / "Core.md").write_text("- Core note.\n", encoding="utf-8")
+        (notes / "pages" / "Secret.md").write_text("- Hidden note.\n", encoding="utf-8")
+        data = root / "data"
+        data.mkdir()
+        rules_p = root / "rules.json"
+        rules_p.write_text(json.dumps({"core_pages": ["Core"], "progressive_pages": [], "exclude_pages": ["Secret"], "exclude_prefixes": [], "catalog_only_pages": [], "reference_pages": []}), encoding="utf-8")
+        assert _cli(data, "graph-add", "--name", "G", "--path", str(notes), "--default")[0] == 0
+        assert _cli(data, "rules-set", "--rules", str(rules_p))[0] == 0
+        assert _cli(data, "scan")[0] == 0
+        conn = open_store(data / "state.db")
+        try:
+            fp = conn.execute("SELECT fingerprint FROM catalog_state WHERE page='Core'").fetchone()[0]
+            gid = conn.execute("SELECT graph_id FROM catalog_state WHERE page='Core'").fetchone()[0]
+            assert _cli(data, "ingest", "--source-page", "Core", "--source-fp", fp, "--topic", "MapTopic", "--title", "体系地图一", "--content", "总纲", "--kind", "candidate", "--unverified-notes", "layer:map")[0] == 0
+            assert _cli(data, "ingest", "--source-page", "Core", "--source-fp", fp, "--topic", "CaseTopic", "--title", "关键案例", "--content", "案例", "--kind", "candidate", "--exceptions", "例外A", "--unverified-notes", "layer:case")[0] == 0
+            # Create 4 restricted checkpoints referencing excluded Secret page
+            for idx in range(4):
+                assert _cli(data, "task-save", "--task-id", f"old-task-{idx}", "--goal", "hidden goal text " * 6, "--pending", "Secret", "--next-step", "hidden next")[0] == 0
+            res = build_dynamic_resume(conn, resolve_paths(data_root_override=data), gid, ScopeRules(core_pages=["Core"], exclude_pages=["Secret"]), mode="daily", max_chars=1800)
+            assert res["budget"]["budget_exceeded"] is False
+            assert len(res["maps"]) >= 1, res
+            assert len(res["active_tasks"]) <= 2
+            assert all(t.get("restricted") is True and "goal" not in t for t in res["active_tasks"])
+            assert "hidden goal text" not in json.dumps(res, ensure_ascii=False)
+        finally:
+            conn.close()
+
+
 if __name__ == "__main__":
     test_no_model_prompt_cooldown_decline_and_sources()
     test_mock_mirror_resume_retry_tamper_and_skip_redownload()
     test_auto_incremental_sync_revise_retract_revoke_multiagent_and_partial()
     test_privacy_check_blocks_model_and_venv_artifacts()
-    print("PASS: test_semantic_productization (4/4)")
+    test_recall_first_tail_pruning_and_compact_resume()
+    print("PASS: test_semantic_productization (5/5)")

@@ -79,6 +79,7 @@ from .semantic import (
     get_semantic_status,
     import_local_model,
     install_model,
+    prune_semantic_tail,
     remove_installed_model,
     resolve_model_root,
     rrf_fuse,
@@ -2941,12 +2942,24 @@ def _main_impl(argv: list[str] | None = None) -> int:
                                     if aid.lower().startswith(sk.lower()):
                                         short_to_full[sk] = aid
                             kw_full_ids = [short_to_full[sk] for sk in kw_ids_short if sk in short_to_full]
+                            kw_set = set(kw_full_ids)
+                            sem_hits_raw = sorted(sem_best.items(), key=lambda x: (-x[1], x[0]))
+                            sem_hits_pruned = prune_semantic_tail(
+                                sem_hits_raw, kw_set,
+                                min_score=spec.recommended_min_score,
+                                anchor_score=0.65,
+                                max_drop=0.12,
+                            )
+                            sem_ranked_full = [k for k, _ in sem_hits_pruned]
                             fused = rrf_fuse(kw_full_ids, sem_ranked_full)
                             fused_ids = [fid for fid, _, _ in fused[: max(30, args.limit * 4)]]
                             fused_src = {fid: src for fid, _, src in fused}
+                            # Fetch full fused pool first, sort in TRUE RRF order, THEN enforce args.limit & eff_max_chars
+                            # so strong RRF top hits are never discarded by SQL browse ordering.
                             cards_payload, budget_info = recall_knowledge_cards_with_budget(
                                 conn, gid, topic=args.topic,
-                                limit=args.limit, max_chars=eff_max_chars, effective_rules=eff_r,
+                                limit=max(len(fused_ids), args.limit), max_chars=max(20000, eff_max_chars * 4),
+                                effective_rules=eff_r,
                                 include_candidates=args.include_candidates,
                                 candidates_only=args.candidates_only,
                                 layers=args.layers,
@@ -2963,8 +2976,40 @@ def _main_impl(argv: list[str] | None = None) -> int:
                                     for cobj in plist:
                                         full_match = next((fid for fid in fused_pos if fid.lower().startswith(str(cobj.get("id", "")).lower())), None)
                                         if full_match and args.explain:
-                                            cobj["why"] = fused_src.get(full_match, "keyword")
+                                            src_lbl = fused_src.get(full_match, "keyword")
+                                            if src_lbl == "semantic" and sem_best.get(full_match, 0.0) < 0.55:
+                                                src_lbl = "semantic_weak"
+                                            cobj["why"] = src_lbl
                                     plist.sort(key=lambda cobj: next((fused_pos[fid] for fid in fused_pos if fid.lower().startswith(str(cobj.get("id", "")).lower())), 10**9))
+                            # Enforce formal-first limit & budget strictly AFTER RRF ordering.
+                            kept_items = list(cards_payload.get("items") or [])
+                            kept_cands = list(cards_payload.get("candidates") or [])
+                            total_matched = len(kept_items) + len(kept_cands)
+                            if len(kept_items) > args.limit:
+                                kept_items = kept_items[: args.limit]
+                                kept_cands = []
+                            else:
+                                kept_cands = kept_cands[: max(0, args.limit - len(kept_items))]
+                            cards_payload["items"] = kept_items
+                            cards_payload["candidates"] = kept_cands
+                            om_lim = max(0, total_matched - (len(kept_items) + len(kept_cands)))
+                            om_bud = 0
+                            while (kept_items or kept_cands) and len(json.dumps(cards_payload, ensure_ascii=False, separators=(",", ":"))) > eff_max_chars:
+                                if kept_cands:
+                                    kept_cands.pop()
+                                elif kept_items:
+                                    kept_items.pop()
+                                om_bud += 1
+                            budget_info["matched_count"] = total_matched
+                            budget_info["returned_count"] = len(kept_items) + len(kept_cands)
+                            budget_info["omitted_due_to_limit"] = om_lim
+                            budget_info["omitted_due_to_budget"] = om_bud
+                            budget_info["omitted_count"] = om_lim + om_bud
+                            budget_info["budget_exceeded"] = om_bud > 0
+                            budget_info["omission_reason"] = (
+                                "budget_and_limit" if (om_lim and om_bud)
+                                else ("budget" if om_bud else ("limit" if om_lim else ("no_match" if total_matched == 0 else "none")))
+                            )
                             sem_status_used = "hybrid_rrf"
                         else:
                             sem_status_used = "hybrid_rrf_no_semantic_hits"

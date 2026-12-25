@@ -362,6 +362,13 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
         elif status == "ready":
             status = "index_missing"
 
+    runtime_source = "isolated_venv" if runtime_py_ok else ("host_python" if deps_ok else "missing")
+    runtime_ready = bool(deps_ok or runtime_py_ok)
+    runtime_note = (
+        "Host Python has no ML deps (expected); using isolated runtime_python."
+        if (runtime_py_ok and not deps_ok)
+        else ""
+    )
     return {
         "semantic_status": status,
         "enabled": enabled,
@@ -372,6 +379,11 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
         "installed_models": installed_models,
         "deps": deps,
         "deps_ok": deps_ok,
+        "host_deps": deps,
+        "host_deps_ok": deps_ok,
+        "runtime_source": runtime_source,
+        "runtime_ready": runtime_ready,
+        "runtime_note": runtime_note,
         "runtime_python": runtime_py,
         "runtime_python_exists": runtime_py_ok,
         "prompt_dismissed": prompt_dismissed,
@@ -1192,6 +1204,29 @@ def search_semantic_vectors(
     ranked = [(kid, sc) for kid, sc in best_by_kid.items() if sc >= min_score]
     ranked.sort(key=lambda x: (-x[1], x[0]))
     return True, ranked[:top_k], "ok"
+
+
+def prune_semantic_tail(
+    hits: list[tuple[str, float]],
+    keyword_ids: set[str],
+    *,
+    min_score: float = 0.50,
+    anchor_score: float = 0.65,
+    max_drop: float = 0.12,
+) -> list[tuple[str, float]]:
+    """Recall-first gentle relative tail pruning (never raises the global min_score floor).
+
+    - When no strong semantic anchor exists (`top_score < anchor_score`), keeps ALL hits >= min_score.
+    - When a strong anchor exists, prunes ONLY weak semantic-only tail hits well below it,
+      and NEVER prunes any hit that also matched keyword search (`keyword_ids`).
+    """
+    if not hits:
+        return []
+    top_sc = max(sc for _, sc in hits)
+    if top_sc < anchor_score:
+        return hits
+    floor = max(min_score, top_sc - max_drop)
+    return [(kid, sc) for kid, sc in hits if sc >= floor or kid in keyword_ids]
 
 
 def rrf_fuse(
