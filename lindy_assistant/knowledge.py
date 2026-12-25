@@ -53,6 +53,7 @@ from .scope import (
     merge_rules,
 )
 from .search_index import (
+    _STAGE_C_MODIFIER_BIGRAMS,
     build_fts_match_expressions,
     ensure_fts_synced,
     iter_fts_search_chunks,
@@ -3240,9 +3241,16 @@ def _collect_allowed_knowledge(
                 if not stopped and or_expr and or_expr != and_expr:
                     stopped = _drain_fts(or_expr, desired_pool)
                 # Stage C: loose fallback ONLY when exact/phrase/OR returned 0 hits.
+                # Logical modifier bigrams (negation/order/comparison/quantity) cannot alone
+                # trigger a Stage-C hit without at least one topical/content token matching.
                 if not stopped and loose_tokens and len(scored) == 0:
-                    loose_expr = " OR ".join(loose_tokens)
-                    _drain_fts(loose_expr, desired_pool)
+                    gate_tokens = [
+                        t for t in loose_tokens
+                        if t.startswith("(") or t.strip('"') not in _STAGE_C_MODIFIER_BIGRAMS
+                    ]
+                    if gate_tokens:
+                        loose_expr = " OR ".join(gate_tokens)
+                        _drain_fts(loose_expr, desired_pool)
             except (sqlite3.OperationalError, sqlite3.DatabaseError):
                 # Safe degradation if FTS5 shadow tables are corrupt/missing or query trips FTS5 syntax
                 used_fts = False

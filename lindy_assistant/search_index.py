@@ -37,6 +37,8 @@ _HAS_SYM_RE = re.compile(r"[^A-Za-z0-9]")
 
 # Small domain-neutral set of pure grammatical/filler CJK bigrams ignored ONLY in Stage-C
 # loose natural-sentence fallback (n >= 7) so long queries do not collide with conversational cues.
+# Negation, order, comparison, and quantity terms (e.g. 不能/不要/不是/没有/不会/之前/之后/不同/一样/太多/太少)
+# are deliberately PRESERVED so Stage-C never silently flips logical semantics.
 _STAGE_C_STOP_BIGRAMS = frozenset({
     "什么", "怎么", "如何", "为何", "哪几", "哪种", "几种", "哪个", "哪些", "哪里", "多少",
     "还是", "或者", "如果", "但是", "不过", "因为", "所以", "虽然", "而且",
@@ -44,13 +46,18 @@ _STAGE_C_STOP_BIGRAMS = frozenset({
     "到底", "究竟", "大概", "一般", "通常", "其实", "真的", "非常", "特别",
     "比较", "有点", "一些", "一个", "这个", "那个", "这样", "那样", "这么",
     "那么", "自己", "我们", "他们", "你们", "别人", "大家", "时候", "现在",
-    "以前", "以后", "最近", "今天", "明天", "昨天", "可以", "不能", "不要",
-    "不是", "没有", "不会", "是不", "能不", "要不", "会不", "有没",
-    "太多", "太少", "一样", "不同", "同时", "一起", "已经", "一直", "只是",
-    "就是", "也是", "都是", "还有", "以及", "关于", "对于", "通过",
-    "进行", "开始", "之后", "之前", "里面", "外面", "上面", "下面",
+    "可以", "就是", "也是", "都是", "还有", "以及", "关于", "对于", "通过",
+    "进行", "开始", "里面", "外面", "上面", "下面",
 })
 _STAGE_C_STOP_RE = re.compile("|".join(sorted(_STAGE_C_STOP_BIGRAMS, key=len, reverse=True)))
+
+# Logical negation/order/comparison/quantity bigrams are deliberately KEPT in Stage-C
+# output (and in exact/phrase/Stage-A/B ranking), but may NOT by themselves trigger a
+# Stage-C loose fallback hit when zero topical/content tokens overlap.
+_STAGE_C_MODIFIER_BIGRAMS = frozenset({
+    "不能", "不要", "不是", "没有", "不会", "之前", "之后", "不同", "一样",
+    "太多", "太少", "是不", "能不", "要不", "会不", "有没",
+})
 
 _FTS5_AVAILABLE_CACHE: dict[str, bool] = {}
 

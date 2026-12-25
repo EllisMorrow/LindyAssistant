@@ -12,7 +12,13 @@ from .adapters import quickkv as quickkv_adapter
 from .adapters import tine as tine_adapter
 from .backup import _scan_text_for_secrets, export_backup, restore_backup, verify_backup
 from .checkpoints import list_checkpoints, save_checkpoint, show_checkpoint
-from .cues import get_current_cue_rev_safe, list_knowledge_cues_checked, set_knowledge_cues
+from .cues import (
+    get_current_cue_rev_safe,
+    list_knowledge_cues_checked,
+    set_knowledge_cues,
+    snapshot_active_cue_count,
+    summarize_stale_cues,
+)
 from .fingerprint import compute_page_fingerprint
 from .fsutil import LockBusyError
 from .images import (
@@ -60,7 +66,28 @@ from .parser import (
     validate_graph_dir,
 )
 from .paths import REPO_ROOT, ensure_dirs, ensure_instance_id, inspect_env_state, resolve_paths
+from .resume import build_1hop_relations, build_dynamic_resume
 from .search_index import count_fts_rows_readonly, is_fts5_available, rebuild_fts_index
+from .semantic import (
+    MODEL_SPECS,
+    compute_semantic_allowed_ids,
+    decline_semantic_prompt,
+    encode_passages_smart,
+    encode_queries_smart,
+    get_semantic_status,
+    import_local_model,
+    install_model,
+    remove_installed_model,
+    resolve_model_root,
+    rrf_fuse,
+    search_semantic_vectors,
+    set_idle_minutes,
+    switch_active_model,
+    sync_semantic_index,
+    vector_db_path,
+    verify_installed_model,
+)
+from .semantic_worker import unload_worker
 from .scope import (
     RulesUnavailableError,
     ScopeRules,
@@ -668,8 +695,71 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--id", "--ids", dest="target_ids", nargs="*", default=[])
     p_rec.add_argument("--alias-file", default=None)
     p_rec.add_argument("--explain", action="store_true", help="Include match_tier and confusable hints (extra tokens).")
+    p_rec.add_argument("--semantic", default="auto", choices=["auto", "on", "off"], help="Optional offline semantic hybrid fusion (never downloads implicitly).")
     _add_data_args(p_rec)
     p_rec.add_argument("--json", action="store_true")
+
+    p_res = sub.add_parser("resume")
+    p_res.add_argument("--mode", default="daily", choices=["daily", "deep"])
+    p_res.add_argument("--max-chars", type=int, default=None)
+    p_res.add_argument("--graph", default=None)
+    p_res.add_argument("--rules", default=None)
+    _add_data_args(p_res)
+    p_res.add_argument("--json", action="store_true")
+
+    p_sst = sub.add_parser("semantic-status")
+    p_sst.add_argument("--graph", default=None)
+    _add_data_args(p_sst)
+    p_sst.add_argument("--json", action="store_true")
+
+    p_sdec = sub.add_parser("semantic-decline")
+    p_sdec.add_argument("--reset", action="store_true")
+    _add_data_args(p_sdec)
+    p_sdec.add_argument("--json", action="store_true")
+
+    p_sins = sub.add_parser("semantic-install")
+    p_sins.add_argument("--model", required=True, choices=sorted(MODEL_SPECS))
+    p_sins.add_argument("--approve-download", action="store_true")
+    _add_data_args(p_sins)
+    p_sins.add_argument("--json", action="store_true")
+
+    p_simp = sub.add_parser("semantic-import")
+    p_simp.add_argument("--model", required=True, choices=sorted(MODEL_SPECS))
+    p_simp.add_argument("--from-dir", required=True)
+    _add_data_args(p_simp)
+    p_simp.add_argument("--json", action="store_true")
+
+    p_sver = sub.add_parser("semantic-verify")
+    p_sver.add_argument("--model", required=True, choices=sorted(MODEL_SPECS))
+    _add_data_args(p_sver)
+    p_sver.add_argument("--json", action="store_true")
+
+    p_ssw = sub.add_parser("semantic-switch")
+    p_ssw.add_argument("--model", required=True, choices=sorted(MODEL_SPECS))
+    p_ssw.add_argument("--disable", action="store_true")
+    _add_data_args(p_ssw)
+    p_ssw.add_argument("--json", action="store_true")
+
+    p_srb = sub.add_parser("semantic-rebuild")
+    p_srb.add_argument("--graph", default=None)
+    p_srb.add_argument("--full", action="store_true")
+    _add_data_args(p_srb)
+    p_srb.add_argument("--json", action="store_true")
+
+    p_srm = sub.add_parser("semantic-remove")
+    p_srm.add_argument("--model", required=True, choices=sorted(MODEL_SPECS))
+    _add_data_args(p_srm)
+    p_srm.add_argument("--json", action="store_true")
+
+    p_sidl = sub.add_parser("semantic-idle")
+    p_sidl.add_argument("--minutes", type=float, required=True, help="Idle auto-release timeout in minutes (default 30; 0 disables residency).")
+    _add_data_args(p_sidl)
+    p_sidl.add_argument("--json", action="store_true")
+
+    p_sunl = sub.add_parser("semantic-unload")
+    p_sunl.add_argument("--model", default=None)
+    _add_data_args(p_sunl)
+    p_sunl.add_argument("--json", action="store_true")
 
     p_cset = sub.add_parser("cue-set")
     p_cset.add_argument("--id", required=True)
@@ -790,6 +880,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             "state_db": str(paths.state_db),
             "default_graph": default_graph,
             "registered_graph_count": len(glist),
+            "semantic_status": get_semantic_status(paths, str(default_graph["graph_id"]) if (default_graph and default_graph.get("graph_id")) else None)["semantic_status"],
             "tools": tools_out,
         }
         if env.get("hint"):
@@ -852,6 +943,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             "fts5_available": fts5_ok,
             "fts_indexed_count": fts_count,
             "cue_meta_healthy": cue_meta_healthy,
+            "semantic": get_semantic_status(paths, str(default_graph["graph_id"]) if (default_graph and default_graph.get("graph_id")) else None),
             "cue_meta_status": cue_meta_status,
             "default_graph": default_graph,
             "graphs": glist,
@@ -2152,6 +2244,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 conn.close()
                 print(json.dumps({"ok": False, "result": f"evidence_invalid:{ev_page}:{ev_fresh_reason}"}, ensure_ascii=False))
                 return 2
+        prev_active_cues = snapshot_active_cue_count(conn, gid, args.revise_id)
         ok, res = ingest_l2_item(
             conn,
             paths.knowledge_dir,
@@ -2194,10 +2287,13 @@ def _main_impl(argv: list[str] | None = None) -> int:
             )
             cue_info = {"ok": ok_c, **cue_res}
             cue_partial_fail = not ok_c
+        stale_info = summarize_stale_cues(conn, gid, str(res), prev_active_cues) if (ok and args.revise_id and cue_info is None) else None
         conn.close()
         out_ing: dict[str, object] = {"ok": ok and not cue_partial_fail, "result": res}
         if cue_info is not None:
             out_ing["cues"] = cue_info
+        if stale_info is not None:
+            out_ing["stale_cues"] = stale_info
         if cue_partial_fail:
             out_ing["partial"] = True
             out_ing["fact_saved"] = True
@@ -2253,6 +2349,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if persisted_r is None and cli_r is None and has_unexpected_missing_rules(conn, gid):
             conn.close()
             return _print_rules_missing_error(gid)
+        prev_active_cues_c = snapshot_active_cue_count(conn, gid, args.revise_id)
         try:
             kid = record_manual_correction(
                 conn,
@@ -2292,10 +2389,13 @@ def _main_impl(argv: list[str] | None = None) -> int:
             )
             cue_info_c = {"ok": ok_c, **cue_res}
             cue_partial_fail_c = not ok_c
+        stale_info_c = summarize_stale_cues(conn, gid, str(kid), prev_active_cues_c) if (args.revise_id and cue_info_c is None) else None
         conn.close()
         out_corr: dict[str, object] = {"ok": not cue_partial_fail_c, "knowledge_id": kid}
         if cue_info_c is not None:
             out_corr["cues"] = cue_info_c
+        if stale_info_c is not None:
+            out_corr["stale_cues"] = stale_info_c
         if cue_partial_fail_c:
             out_corr["partial"] = True
             out_corr["fact_saved"] = True
@@ -2436,6 +2536,149 @@ def _main_impl(argv: list[str] | None = None) -> int:
             out_cl["warning"] = cm_err
         print(json.dumps(out_cl, ensure_ascii=False, indent=2))
         return 0
+
+    if args.cmd == "resume":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        env = inspect_env_state(paths)
+        if env["env_state"] == "db_corrupt":
+            print(json.dumps({"ok": False, "status": "db_corrupt", "error": "state_db_corrupt"}, ensure_ascii=False))
+            return 2
+        graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
+        if gerr or graph_dir is None or gid is None:
+            return _print_graph_error(gerr or "invalid_graph", paths)
+        sem_st = str(get_semantic_status(paths, gid)["semantic_status"])
+        if not paths.state_db.exists():
+            print(json.dumps({
+                "ok": True, "initialized": False, "env_state": env["env_state"], "mode": args.mode,
+                "role": "dynamic_overview_hint_only_query_before_concluding",
+                "graph_id": gid, "instance_id": env["instance_id"], "state_token": "",
+                "semantic_status": sem_st,
+                "counts": {"total": 0, "formal": 0, "candidate": 0, "correction": 0, "legacy_unapproved_ai": 0, "topics": 0},
+                "topics": [], "active_tasks": [], "maps": [], "principles_and_corrections": [],
+                "recent_revisions_and_open_issues": [],
+            }, ensure_ascii=False))
+            return 0
+        rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
+        eff_r = rules if (persisted_r is not None or cli_r is not None) else None
+        import sqlite3 as _sq_res
+        ro_conn = _sq_res.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            if persisted_r is None and cli_r is None and has_unexpected_missing_rules(ro_conn, gid):
+                return _print_rules_missing_error(gid)
+            row_h = ro_conn.execute("SELECT value FROM meta WHERE key = ?", (f"rules_hash:{gid}",)).fetchone()
+            last_scan_hash = str(row_h[0]) if row_h else ""
+            cur_hash = compute_rules_hash(eff_r) if eff_r is not None else ""
+            rules_changed = bool(eff_r is not None and last_scan_hash and cur_hash != last_scan_hash)
+            res_doc = build_dynamic_resume(
+                ro_conn, paths, gid, eff_r,
+                mode=args.mode, max_chars=args.max_chars,
+                semantic_status=sem_st, rules_changed=rules_changed,
+            )
+        finally:
+            ro_conn.close()
+        print(json.dumps(res_doc, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "semantic-status":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        gid_s: str | None = None
+        if args.graph:
+            _, gid_s, _ = resolve_graph_arg(paths, args.graph)
+        else:
+            _, gid_s, _ = resolve_graph_arg(paths, None)
+        print(json.dumps({"ok": True, **get_semantic_status(paths, gid_s)}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "semantic-decline":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        ensure_dirs(paths)
+        print(json.dumps(decline_semantic_prompt(paths, dismissed=not args.reset), ensure_ascii=False))
+        return 0
+
+    if args.cmd == "semantic-install":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        ok_si, res_si = install_model(paths, args.model, approve_download=args.approve_download)
+        if ok_si:
+            ok_v, v_msg, _ = verify_installed_model(resolve_model_root(paths), args.model)
+            res_si["verified"] = ok_v
+            res_si["verify_status"] = v_msg
+            ok_si = ok_v
+        print(json.dumps({"ok": ok_si, **res_si}, ensure_ascii=False, indent=2))
+        return 0 if ok_si else 2
+
+    if args.cmd == "semantic-import":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        ok_imp, res_imp = import_local_model(paths, args.model, Path(args.from_dir))
+        print(json.dumps({"ok": ok_imp, **res_imp}, ensure_ascii=False, indent=2))
+        return 0 if ok_imp else 2
+
+    if args.cmd == "semantic-verify":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        ok_sv, sv_msg, sv_info = verify_installed_model(resolve_model_root(paths), args.model)
+        print(json.dumps({"ok": ok_sv, "status": sv_msg, **sv_info}, ensure_ascii=False, indent=2))
+        return 0 if ok_sv else 2
+
+    if args.cmd == "semantic-switch":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        ensure_dirs(paths)
+        ok_sw, res_sw = switch_active_model(paths, args.model, enabled=not args.disable)
+        print(json.dumps({"ok": ok_sw, **res_sw}, ensure_ascii=False, indent=2))
+        return 0 if ok_sw else 2
+
+    if args.cmd == "semantic-rebuild":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        env = inspect_env_state(paths)
+        if env["env_state"] == "db_corrupt":
+            print(json.dumps({"ok": False, "error": "state_db_corrupt"}, ensure_ascii=False))
+            return 2
+        graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
+        if gerr or graph_dir is None or gid is None:
+            return _print_graph_error(gerr or "invalid_graph", paths)
+        st_info = get_semantic_status(paths, gid)
+        active_mid = str(st_info["active_model"])
+        if st_info["semantic_status"] in ("not_installed", "deps_missing", "disabled", "invalid_model_root"):
+            print(json.dumps({"ok": False, "error": st_info["semantic_status"], "semantic": st_info}, ensure_ascii=False, indent=2))
+            return 2
+        spec = MODEL_SPECS[active_mid]
+        mroot = resolve_model_root(paths)
+        ok_v, v_msg, _ = verify_installed_model(mroot, active_mid)
+        if not ok_v:
+            print(json.dumps({"ok": False, "error": f"model_verify_failed:{v_msg}"}, ensure_ascii=False))
+            return 2
+        conn = open_store(paths.state_db)
+        try:
+            sync_res = sync_semantic_index(
+                conn, paths, gid,
+                model_id=active_mid,
+                embed_passages_fn=lambda batch: encode_passages_smart(paths, active_mid, batch),
+                dim=spec.dim,
+                full_rebuild=args.full,
+            )
+        finally:
+            conn.close()
+        print(json.dumps(sync_res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "semantic-remove":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        ok_rm, res_rm = remove_installed_model(paths, args.model)
+        print(json.dumps({"ok": ok_rm, **res_rm}, ensure_ascii=False, indent=2))
+        return 0 if ok_rm else 2
+
+    if args.cmd == "semantic-idle":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        ensure_dirs(paths)
+        ok_id, res_id = set_idle_minutes(paths, args.minutes)
+        print(json.dumps(res_id, ensure_ascii=False))
+        return 0 if ok_id else 2
+
+    if args.cmd == "semantic-unload":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        st_u = get_semantic_status(paths)
+        target_m = args.model or str(st_u.get("active_model") or "bge-m3")
+        res_u = unload_worker(resolve_model_root(paths), target_m)
+        print(json.dumps(res_u, ensure_ascii=False))
+        return 0 if res_u.get("ok") else 2
 
     if args.cmd == "recall":
         paths = resolve_paths(args.data_root, trial=args.trial)
@@ -2609,18 +2852,152 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 aliases=aliases or None,
                 explain=args.explain,
             )
+            sem_status_used = "skipped_exact_id" if args.target_ids else ("disabled" if args.semantic == "off" else "not_installed")
+            if not args.target_ids and args.semantic != "off" and (args.query or args.queries):
+                s_info = get_semantic_status(paths, gid)
+                sem_status_used = str(s_info["semantic_status"])
+                if sem_status_used == "ready":
+                    try:
+                        active_mid = str(s_info["active_model"])
+                        spec = MODEL_SPECS[active_mid]
+                        q_list = list(args.queries or []) + ([args.query] if args.query else [])
+                        q_vecs = encode_queries_smart(paths, active_mid, q_list)
+                        allowed_sem = compute_semantic_allowed_ids(
+                            conn, gid, eff_r,
+                            knowledge_dir=paths.knowledge_dir,
+                            topic=args.topic,
+                            include_candidates=args.include_candidates,
+                            candidates_only=args.candidates_only,
+                            layers=args.layers,
+                            exclude_ids=args.exclude_ids,
+                        )
+                        sem_best: dict[str, float] = {}
+                        for qv in q_vecs:
+                            ok_sv, hits_sv, sv_reason = search_semantic_vectors(
+                                vector_db_path(paths, gid), qv, allowed_sem,
+                                expected_instance_id=str(env["instance_id"] or ""),
+                                expected_graph_id=gid,
+                                expected_model_id=active_mid,
+                                min_score=spec.recommended_min_score,
+                                top_k=max(30, args.limit * 4),
+                            )
+                            if not ok_sv:
+                                sem_status_used = sv_reason
+                                sem_best = {}
+                                break
+                            for hkid, hsc in hits_sv:
+                                prev_sc = sem_best.get(hkid)
+                                if prev_sc is None or hsc > prev_sc:
+                                    sem_best[hkid] = hsc
+                        if sem_best:
+                            # Fetch an independent, wider keyword candidate pool before RRF fusion.
+                            kw_pool_payload, _ = recall_knowledge_cards_with_budget(
+                                conn, gid, topic=args.topic, query=args.query, queries=args.queries,
+                                limit=max(30, args.limit * 4), max_chars=20000, effective_rules=eff_r,
+                                include_candidates=args.include_candidates,
+                                candidates_only=args.candidates_only,
+                                layers=args.layers,
+                                prefer_layer=args.prefer_layer,
+                                exclude_ids=args.exclude_ids,
+                                aliases=aliases or None,
+                                explain=args.explain,
+                            )
+                            kw_cards_all = list(kw_pool_payload.get("items") or []) + list(kw_pool_payload.get("candidates") or [])
+                            kw_ids_short = [str(c["id"]) for c in kw_cards_all]
+                            sem_ranked_full = [k for k, _ in sorted(sem_best.items(), key=lambda x: (-x[1], x[0]))]
+                            short_to_full: dict[str, str] = {}
+                            for aid in allowed_sem:
+                                for sk in kw_ids_short:
+                                    if aid.lower().startswith(sk.lower()):
+                                        short_to_full[sk] = aid
+                            kw_full_ids = [short_to_full[sk] for sk in kw_ids_short if sk in short_to_full]
+                            fused = rrf_fuse(kw_full_ids, sem_ranked_full)
+                            fused_ids = [fid for fid, _, _ in fused[: max(30, args.limit * 4)]]
+                            fused_src = {fid: src for fid, _, src in fused}
+                            cards_payload, budget_info = recall_knowledge_cards_with_budget(
+                                conn, gid, topic=args.topic,
+                                limit=args.limit, max_chars=eff_max_chars, effective_rules=eff_r,
+                                include_candidates=args.include_candidates,
+                                candidates_only=args.candidates_only,
+                                layers=args.layers,
+                                prefer_layer=args.prefer_layer,
+                                exclude_ids=args.exclude_ids,
+                                target_ids=fused_ids,
+                                aliases=aliases or None,
+                                explain=args.explain,
+                            )
+                            fused_pos = {fid: i for i, fid in enumerate(fused_ids)}
+                            for part_key in ("items", "candidates"):
+                                plist = cards_payload.get(part_key)
+                                if isinstance(plist, list):
+                                    for cobj in plist:
+                                        full_match = next((fid for fid in fused_pos if fid.lower().startswith(str(cobj.get("id", "")).lower())), None)
+                                        if full_match and args.explain:
+                                            cobj["why"] = fused_src.get(full_match, "keyword")
+                                    plist.sort(key=lambda cobj: next((fused_pos[fid] for fid in fused_pos if fid.lower().startswith(str(cobj.get("id", "")).lower())), 10**9))
+                            sem_status_used = "hybrid_rrf"
+                        else:
+                            sem_status_used = "hybrid_rrf_no_semantic_hits"
+                    except Exception:
+                        sem_status_used = "runtime_error_fallback_keyword"
+            if not budget_info.get("error"):
+                # Attach minimal permission-checked 1-hop relation hint flags on L1 cards (never leaks unauthorized links).
+                card_short_map: dict[str, list[dict[str, object]]] = {}
+                for pk in ("items", "candidates"):
+                    for cobj in (cards_payload.get(pk) or []):
+                        if isinstance(cobj, dict) and cobj.get("id"):
+                            card_short_map.setdefault(str(cobj["id"]).lower(), []).append(cobj)
+                if card_short_map:
+                    c_full_ids: list[str] = []
+                    pfx_to_full: dict[str, str] = {}
+                    for pfx in card_short_map:
+                        rows_m = conn.execute(
+                            "SELECT knowledge_id FROM knowledge_items WHERE graph_id = ? AND lower(knowledge_id) LIKE ?",
+                            (gid, f"{pfx}%"),
+                        ).fetchall()
+                        if len(rows_m) == 1:
+                            fid_m = str(rows_m[0][0])
+                            c_full_ids.append(fid_m)
+                            pfx_to_full[pfx] = fid_m
+                    rel_cards = build_1hop_relations(conn, gid, list(dict.fromkeys(c_full_ids)), eff_r, knowledge_dir=paths.knowledge_dir)
+                    if rel_cards:
+                        for pfx, c_list in card_short_map.items():
+                            fid_m = pfx_to_full.get(pfx)
+                            if not fid_m or fid_m not in rel_cards:
+                                continue
+                            links_c = rel_cards[fid_m].get("links") or []
+                            cnt_corr = sum(1 for x in links_c if isinstance(x, dict) and x.get("rel") == "manual_correction")
+                            cnt_sb = sum(1 for x in links_c if isinstance(x, dict) and x.get("rel") == "superseded_by")
+                            cnt_ss = sum(1 for x in links_c if isinstance(x, dict) and x.get("rel") == "same_source_non_independent")
+                            for cobj in c_list:
+                                fl = dict(cobj.get("f") or {}) if isinstance(cobj.get("f"), dict) else {}
+                                if cnt_corr:
+                                    fl["corr"] = cnt_corr
+                                if cnt_sb:
+                                    fl["sup_by"] = cnt_sb
+                                if cnt_ss:
+                                    fl["ss"] = cnt_ss
+                                if fl:
+                                    cobj["f"] = fl
             conn.close()
             if budget_info.get("error"):
                 print(json.dumps({"ok": False, "error": budget_info["error"], "budget": budget_info}, ensure_ascii=False))
                 return 2
             budget_info["rules_changed_rescan_recommended"] = rules_changed
+            budget_info["semantic_status"] = sem_status_used
             out_cards: dict[str, object] = {
                 "ok": True,
                 "mode": "cards",
                 "role": "index_cards_expand_before_deciding",
+                "semantic_status": sem_status_used,
                 "budget": budget_info,
                 **cards_payload,
             }
+            for _ in range(4):
+                cur_len = len(json.dumps(out_cards, ensure_ascii=False, separators=(",", ":")))
+                if budget_info.get("returned_chars") == cur_len:
+                    break
+                budget_info["returned_chars"] = cur_len
             print(json.dumps(out_cards, ensure_ascii=False, separators=(",", ":")))
             return 0
 
@@ -2637,6 +3014,27 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 aliases=aliases or None,
                 explain=args.explain,
             )
+            if args.target_ids and not budget_info.get("error"):
+                # Attach deterministic 1-hop links on explicit --id expansion without crowding search lists
+                ret_full_ids: list[str] = []
+                for pk in ("items", "candidates"):
+                    for obj in (compact_payload.get(pk) or []):
+                        if isinstance(obj, dict) and obj.get("id"):
+                            prefix = str(obj["id"]).lower()
+                            for tid_row in conn.execute(
+                                "SELECT knowledge_id FROM knowledge_items WHERE graph_id = ? AND lower(knowledge_id) LIKE ?",
+                                (gid, f"{prefix}%"),
+                            ).fetchall():
+                                ret_full_ids.append(str(tid_row[0]))
+                rel_map = build_1hop_relations(conn, gid, list(dict.fromkeys(ret_full_ids)), eff_r, knowledge_dir=paths.knowledge_dir)
+                if rel_map:
+                    for pk in ("items", "candidates"):
+                        for obj in (compact_payload.get(pk) or []):
+                            if isinstance(obj, dict) and obj.get("id"):
+                                pfx = str(obj["id"]).lower()
+                                match_k = next((rk for rk in rel_map if rk.lower().startswith(pfx)), None)
+                                if match_k:
+                                    obj["rel"] = rel_map[match_k]
             conn.close()
             if budget_info.get("error"):
                 print(json.dumps({"ok": False, "error": budget_info["error"], "budget": budget_info}, ensure_ascii=False))

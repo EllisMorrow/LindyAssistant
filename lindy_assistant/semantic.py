@@ -1,0 +1,1001 @@
+"""Optional offline local dense embedding engine, model manager, and RRF hybrid fusion.
+
+Hard guarantees:
+- Pure Python stdlib at import time: `onnxruntime`, `tokenizers`, and `numpy` are NEVER imported
+  unless semantic encoding/querying is explicitly invoked AND installed.
+- ZERO implicit downloads: `status`, `doctor`, `resume`, `recall` NEVER hit the network.
+  Downloads require explicit `approve_download=True` via `semantic-install --approve-download`.
+- ZERO remote code execution; pinned repo revisions & SHA-256 verification.
+- Models and derived vector SQLite indexes live STRICTLY outside the Git repository
+  (refused via `is_inside_repo()`).
+- Zero core `state.db` schema bump: derived vectors live in `<cache_root>/semantic_vectors_<gid>.sqlite`
+  and are 100% rebuildable/disposable.
+- Graceful degradation: when model/deps are missing, corrupt, incompatible, or disabled,
+  all calls degrade cleanly to existing FTS5 keyword retrieval.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import struct
+import urllib.request
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable
+
+from .fsutil import atomic_write_json, file_lock
+from .paths import REPO_ROOT, StoragePaths, is_inside_repo, read_instance_id
+
+CHUNK_SCHEME = "struct_v1"
+DEFAULT_RRF_K = 60
+DEFAULT_SEMANTIC_MIN_SCORE = 0.42
+REQUIRED_RUNTIME_PACKAGES = ("onnxruntime", "tokenizers", "numpy")
+
+
+@dataclass(frozen=True)
+class ModelFileSpec:
+    rel_path: str
+    url_path: str
+    expected_bytes: int
+    sha256_prefix: str = ""  # Verified LFS SHA-256 prefix (or full 64-char SHA-256 once pinned)
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    model_id: str
+    hf_repo: str
+    hf_revision: str
+    license_note: str
+    dim: int
+    max_seq_len: int
+    pooling: str  # "cls" | "mean"
+    query_prefix: str
+    passage_prefix: str
+    recommended_min_score: float
+    files: tuple[ModelFileSpec, ...]
+
+    @property
+    def total_bytes(self) -> int:
+        return sum(f.expected_bytes for f in self.files)
+
+
+MODEL_SPECS: dict[str, ModelSpec] = {
+    "multilingual-e5-base": ModelSpec(
+        model_id="multilingual-e5-base",
+        hf_repo="Xenova/multilingual-e5-base",
+        hf_revision="1ec9243030a27d1a115d5c340572074c125b58b2",
+        license_note="Upstream intfloat/multilingual-e5-base is MIT (Xenova cardData.license unset)",
+        dim=768,
+        max_seq_len=512,
+        pooling="mean",
+        query_prefix="query: ",
+        passage_prefix="passage: ",
+        recommended_min_score=0.86,
+        files=(
+            ModelFileSpec(
+                "onnx/model_int8.onnx",
+                "onnx/model_int8.onnx",
+                278184162,
+                "9ddfd8b45086dabc59a7e1bb00463225dace8954962418b240840f2153bc87da",
+            ),
+            ModelFileSpec(
+                "tokenizer.json",
+                "tokenizer.json",
+                17082660,
+                "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626",
+            ),
+            ModelFileSpec("config.json", "config.json", 686, "4c27930e59106027abab56f7531c1fa6b14bbf31e8229ec36d68affa4e869bcd"),
+            ModelFileSpec("tokenizer_config.json", "tokenizer_config.json", 418, "efb5c0d09722e5fe59a462cd2a9976ee216d55b037597d997cd3fe833216da15"),
+            ModelFileSpec("special_tokens_map.json", "special_tokens_map.json", 280, "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f"),
+        ),
+    ),
+    "bge-m3": ModelSpec(
+        model_id="bge-m3",
+        hf_repo="Xenova/bge-m3",
+        hf_revision="4de13258303883538bd53b696b452bf8099f0858",
+        license_note="MIT",
+        dim=1024,
+        max_seq_len=1024,  # Model supports 8192; 1024 keeps CPU latency & RAM predictable with chunking.
+        pooling="cls",
+        query_prefix="",
+        passage_prefix="",
+        recommended_min_score=0.50,
+        files=(
+            ModelFileSpec(
+                "onnx/model_int8.onnx",
+                "onnx/model_int8.onnx",
+                568456694,
+                "a206e10e995aa2a833924bcd725ba5dd6c3425cd34bac3cf2b5677cd2a1c51d6",
+            ),
+            ModelFileSpec(
+                "tokenizer.json",
+                "tokenizer.json",
+                17082821,
+                "6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790",
+            ),
+            ModelFileSpec("config.json", "config.json", 770, "734a79bf12d388c1467a4e3ab625f45de7f6906cffcfb93a1eca1787504bed95"),
+            ModelFileSpec("tokenizer_config.json", "tokenizer_config.json", 1173, "7e4c1cc848840aeccdd763458c18dd525eb0f795c992e00ebe9c28554e7db2d4"),
+            ModelFileSpec("special_tokens_map.json", "special_tokens_map.json", 964, "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835"),
+        ),
+    ),
+}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _load_config(paths: StoragePaths) -> dict[str, object]:
+    if not paths.config_file.is_file():
+        return {}
+    try:
+        data = json.loads(paths.config_file.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_config_keys(paths: StoragePaths, updates: dict[str, object]) -> None:
+    cfg = _load_config(paths)
+    cfg.update(updates)
+    atomic_write_json(paths.config_file, cfg)
+
+
+def resolve_model_root(paths: StoragePaths, repo_root: Path = REPO_ROOT) -> Path:
+    """Resolve shared out-of-repo model directory (shared across Codex & Gemini)."""
+    env_override = os.environ.get("LINDY_MODEL_ROOT")
+    if env_override:
+        cand = Path(os.path.expandvars(env_override)).resolve()
+    else:
+        cfg = _load_config(paths)
+        cfg_mr = cfg.get("model_root")
+        if cfg_mr and not str(cfg_mr).startswith("<"):
+            cand = Path(os.path.expandvars(str(cfg_mr))).resolve()
+        else:
+            local_appdata = os.environ.get("LOCALAPPDATA")
+            if local_appdata:
+                cand = (Path(local_appdata) / "LindyAssistant" / "models").resolve()
+            else:
+                cand = (paths.data_root.parent / "models").resolve()
+    if is_inside_repo(cand, repo_root):
+        raise ValueError(f"Refusing to place semantic models inside repository: {cand}")
+    return cand
+
+
+def vector_db_path(paths: StoragePaths, graph_id: str) -> Path:
+    return paths.cache_root / f"semantic_vectors_{graph_id}.sqlite"
+
+
+def check_runtime_deps() -> dict[str, bool]:
+    out: dict[str, bool] = {}
+    for pkg in REQUIRED_RUNTIME_PACKAGES:
+        try:
+            __import__(pkg)
+            out[pkg] = True
+        except ImportError:
+            out[pkg] = False
+    return out
+
+
+def model_dir_for(model_root: Path, model_id: str) -> Path:
+    if model_id not in MODEL_SPECS:
+        raise ValueError(f"unknown_model_id:{model_id}")
+    return model_root / model_id
+
+
+def verify_installed_model(model_root: Path, model_id: str) -> tuple[bool, str, dict[str, object]]:
+    """Verify pinned files exist, match byte size, and match pinned SHA-256 prefix/digest."""
+    if model_id not in MODEL_SPECS:
+        return False, "unknown_model_id", {}
+    spec = MODEL_SPECS[model_id]
+    mdir = model_root / model_id
+    if not mdir.is_dir():
+        return False, "not_installed", {}
+    verified_files: list[dict[str, object]] = []
+    manifest_file = mdir / "manifest.json"
+    recorded: dict[str, str] = {}
+    if manifest_file.is_file():
+        try:
+            mdata = json.loads(manifest_file.read_text(encoding="utf-8"))
+            if isinstance(mdata, dict) and isinstance(mdata.get("files"), dict):
+                recorded = {str(k): str(v) for k, v in mdata["files"].items()}
+        except (OSError, json.JSONDecodeError):
+            return False, "corrupt_manifest", {}
+
+    for fs in spec.files:
+        fp = mdir / fs.rel_path
+        if not fp.is_file():
+            return False, f"missing_file:{fs.rel_path}", {}
+        actual_bytes = fp.stat().st_size
+        if fs.expected_bytes and actual_bytes != fs.expected_bytes:
+            return False, f"size_mismatch:{fs.rel_path}", {"expected": fs.expected_bytes, "actual": actual_bytes}
+        actual_sha = _sha256_file(fp)
+        if fs.sha256_prefix and not actual_sha.startswith(fs.sha256_prefix):
+            return False, f"sha256_mismatch:{fs.rel_path}", {}
+        if fs.rel_path in recorded and recorded[fs.rel_path] != actual_sha:
+            return False, f"manifest_sha256_mismatch:{fs.rel_path}", {}
+        verified_files.append({"path": fs.rel_path, "bytes": actual_bytes, "sha256": actual_sha})
+    return True, "ok", {"model_id": model_id, "revision": spec.hf_revision, "files": verified_files, "dir": str(mdir)}
+
+
+def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dict[str, object]:
+    """Strictly read-only semantic enhancement status (ZERO network calls, ZERO model loading, NEVER resets idle)."""
+    from .semantic_worker import DEFAULT_IDLE_MINUTES, get_worker_status
+
+    cfg = _load_config(paths)
+    enabled = bool(cfg.get("semantic_enabled", True))
+    active_model = str(cfg.get("semantic_model") or "bge-m3")
+    idle_minutes = float(cfg.get("semantic_idle_minutes", DEFAULT_IDLE_MINUTES))
+    prompt_dismissed = bool(cfg.get("semantic_prompt_dismissed", False))
+    runtime_py = str(cfg.get("semantic_runtime_python") or "") or None
+    deps = check_runtime_deps()
+    deps_ok = all(deps.values())
+    try:
+        mroot = resolve_model_root(paths)
+    except ValueError as exc:
+        return {
+            "semantic_status": "invalid_model_root",
+            "enabled": enabled,
+            "error": str(exc),
+            "deps": deps,
+        }
+
+    installed_models: list[str] = []
+    for mid in MODEL_SPECS:
+        d = mroot / mid
+        if (d / "onnx" / "model_int8.onnx").is_file() and (d / "tokenizer.json").is_file():
+            installed_models.append(mid)
+
+    if not enabled:
+        status = "disabled"
+    elif active_model not in installed_models:
+        status = "not_installed"
+    elif not deps_ok and not runtime_py:
+        status = "deps_missing"
+    else:
+        status = "ready"
+
+    worker_info = get_worker_status(mroot, active_model) if active_model in installed_models else {"running": False, "pid": None}
+
+    vec_count: int | None = None
+    vec_model: str | None = None
+    if graph_id:
+        vdb = vector_db_path(paths, graph_id)
+        if vdb.is_file():
+            try:
+                conn = sqlite3.connect(f"file:{vdb.resolve().as_posix()}?mode=ro", uri=True)
+                try:
+                    meta = {
+                        str(r[0]): str(r[1])
+                        for r in conn.execute("SELECT key, value FROM semantic_meta").fetchall()
+                    }
+                    vec_model = meta.get("model_id")
+                    vec_count = int(conn.execute("SELECT COUNT(*) FROM semantic_vectors").fetchone()[0])
+                    if status == "ready" and (
+                        vec_model != active_model
+                        or meta.get("chunk_scheme") != CHUNK_SCHEME
+                        or meta.get("instance_id") != (read_instance_id(paths) or "")
+                    ):
+                        status = "index_stale"
+                finally:
+                    conn.close()
+            except sqlite3.DatabaseError:
+                status = "index_corrupt"
+        elif status == "ready":
+            status = "index_missing"
+
+    return {
+        "semantic_status": status,
+        "enabled": enabled,
+        "active_model": active_model,
+        "idle_minutes": idle_minutes,
+        "worker": worker_info,
+        "model_root": str(mroot),
+        "installed_models": installed_models,
+        "deps": deps,
+        "deps_ok": deps_ok,
+        "runtime_python": runtime_py,
+        "prompt_dismissed": prompt_dismissed,
+        "vector_chunk_count": vec_count,
+        "indexed_model": vec_model,
+        "available_models": {
+            mid: {
+                "hf_repo": sp.hf_repo,
+                "hf_revision": sp.hf_revision,
+                "license": sp.license_note,
+                "dim": sp.dim,
+                "download_bytes": sp.total_bytes,
+                "download_mb": round(sp.total_bytes / (1024 * 1024), 1),
+            }
+            for mid, sp in MODEL_SPECS.items()
+        },
+    }
+
+
+def set_idle_minutes(paths: StoragePaths, minutes: float) -> tuple[bool, dict[str, object]]:
+    if minutes < 0:
+        return False, {"error": "idle_minutes_must_be_non_negative"}
+    _save_config_keys(paths, {"semantic_idle_minutes": float(minutes)})
+    if minutes == 0:
+        from .semantic_worker import unload_worker
+        cfg = _load_config(paths)
+        active = str(cfg.get("semantic_model") or "bge-m3")
+        try:
+            unload_worker(resolve_model_root(paths), active)
+        except Exception:
+            pass
+    return True, {"ok": True, "idle_minutes": float(minutes)}
+
+
+def _encode_texts_smart(
+    paths: StoragePaths,
+    model_id: str,
+    op: str,
+    texts: list[str],
+    *,
+    timeout_s: float = 30.0,
+) -> list[list[float]]:
+    """Encode queries or passages via resident worker (idle > 0) or immediate release (idle == 0)."""
+    from .semantic_worker import DEFAULT_IDLE_MINUTES, encode_via_worker, unload_worker
+
+    cfg = _load_config(paths)
+    idle_min = float(cfg.get("semantic_idle_minutes", DEFAULT_IDLE_MINUTES))
+    runtime_py = str(cfg.get("semantic_runtime_python") or "") or None
+    mroot = resolve_model_root(paths)
+    if idle_min <= 0:
+        if all(check_runtime_deps().values()):
+            emb = OnnxCpuEmbedder(mroot / model_id, MODEL_SPECS[model_id])
+            return emb.encode_queries(texts) if op == "encode_queries" else emb.encode_passages(texts)
+        if runtime_py:
+            try:
+                return encode_via_worker(
+                    mroot, model_id, op, texts,
+                    idle_seconds=5.0, runtime_python=runtime_py, timeout_s=timeout_s,
+                )
+            finally:
+                try:
+                    unload_worker(mroot, model_id)
+                except Exception:
+                    pass
+    return encode_via_worker(
+        mroot, model_id, op, texts,
+        idle_seconds=idle_min * 60.0, runtime_python=runtime_py, timeout_s=timeout_s,
+    )
+
+
+def encode_queries_smart(paths: StoragePaths, model_id: str, queries: list[str]) -> list[list[float]]:
+    """Encode queries using on-demand resident worker when idle_minutes > 0, else immediate release."""
+    return _encode_texts_smart(paths, model_id, "encode_queries", queries, timeout_s=30.0)
+
+
+def encode_passages_smart(paths: StoragePaths, model_id: str, passages: list[str]) -> list[list[float]]:
+    """Encode passages using on-demand resident worker (supports isolated .venv runtime_python)."""
+    return _encode_texts_smart(paths, model_id, "encode_passages", passages, timeout_s=180.0)
+
+
+def decline_semantic_prompt(paths: StoragePaths, *, dismissed: bool = True) -> dict[str, object]:
+    _save_config_keys(paths, {"semantic_prompt_dismissed": dismissed})
+    return {"ok": True, "semantic_prompt_dismissed": dismissed}
+
+
+def switch_active_model(paths: StoragePaths, model_id: str, *, enabled: bool = True) -> tuple[bool, dict[str, object]]:
+    if model_id not in MODEL_SPECS:
+        return False, {"error": f"unknown_model_id:{model_id}"}
+    from .semantic_worker import unload_worker
+    cfg = _load_config(paths)
+    prev = str(cfg.get("semantic_model") or "bge-m3")
+    if prev != model_id or not enabled:
+        try:
+            unload_worker(resolve_model_root(paths), prev)
+        except Exception:
+            pass
+    _save_config_keys(paths, {"semantic_model": model_id, "semantic_enabled": enabled})
+    return True, {"ok": True, "active_model": model_id, "enabled": enabled}
+
+
+def remove_installed_model(paths: StoragePaths, model_id: str) -> tuple[bool, dict[str, object]]:
+    if model_id not in MODEL_SPECS:
+        return False, {"error": f"unknown_model_id:{model_id}"}
+    from .semantic_worker import unload_worker
+    mroot = resolve_model_root(paths)
+    try:
+        unload_worker(mroot, model_id)
+    except Exception:
+        pass
+    mdir = mroot / model_id
+    if not mdir.exists():
+        return True, {"ok": True, "removed": False, "reason": "not_installed"}
+    shutil.rmtree(mdir)
+    cfg = _load_config(paths)
+    if cfg.get("semantic_model") == model_id:
+        _save_config_keys(paths, {"semantic_enabled": False})
+    return True, {"ok": True, "removed": True, "path": str(mdir)}
+
+
+def import_local_model(paths: StoragePaths, model_id: str, source_dir: Path) -> tuple[bool, dict[str, object]]:
+    """Offline import from a local directory into shared out-of-repo model root with verification."""
+    if model_id not in MODEL_SPECS:
+        return False, {"error": f"unknown_model_id:{model_id}"}
+    src = source_dir.resolve()
+    if not src.is_dir():
+        return False, {"error": f"source_dir_not_found:{src}"}
+    spec = MODEL_SPECS[model_id]
+    mroot = resolve_model_root(paths)
+    dst = mroot / model_id
+    stage = mroot / f".staging-{model_id}"
+    if stage.exists():
+        shutil.rmtree(stage)
+    try:
+        file_shas: dict[str, str] = {}
+        for fs in spec.files:
+            sf = src / fs.rel_path
+            if not sf.is_file():
+                return False, {"error": f"missing_source_file:{fs.rel_path}"}
+            df = stage / fs.rel_path
+            df.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(sf, df)
+            actual_bytes = df.stat().st_size
+            if fs.expected_bytes and actual_bytes != fs.expected_bytes:
+                return False, {"error": f"size_mismatch:{fs.rel_path}", "expected": fs.expected_bytes, "actual": actual_bytes}
+            sha = _sha256_file(df)
+            if fs.sha256_prefix and not sha.startswith(fs.sha256_prefix):
+                return False, {"error": f"sha256_mismatch:{fs.rel_path}"}
+            file_shas[fs.rel_path] = sha
+        atomic_write_json(stage / "manifest.json", {
+            "model_id": model_id,
+            "hf_repo": spec.hf_repo,
+            "hf_revision": spec.hf_revision,
+            "imported_at": _now_iso(),
+            "files": file_shas,
+        })
+        if dst.exists():
+            shutil.rmtree(dst)
+        stage.rename(dst)
+        return True, {"ok": True, "model_id": model_id, "path": str(dst), "files": file_shas}
+    except Exception:
+        if stage.exists():
+            shutil.rmtree(stage, ignore_errors=True)
+        raise
+
+
+def install_model(
+    paths: StoragePaths,
+    model_id: str,
+    *,
+    approve_download: bool = False,
+) -> tuple[bool, dict[str, object]]:
+    """Explicitly approved download from pinned official Hugging Face revision ONLY.
+
+    Never executes remote scripts, never switches to unverified mirrors, resumes/verifies `.part`
+    files, and skips already-verified files.
+    """
+    if not approve_download:
+        return False, {"error": "explicit_download_approval_required", "hint": "Pass --approve-download only after user confirms model name and size."}
+    if model_id not in MODEL_SPECS:
+        return False, {"error": f"unknown_model_id:{model_id}"}
+    spec = MODEL_SPECS[model_id]
+    mroot = resolve_model_root(paths)
+    mdir = mroot / model_id
+    mdir.mkdir(parents=True, exist_ok=True)
+    file_shas: dict[str, str] = {}
+    base_url = f"https://huggingface.co/{spec.hf_repo}/resolve/{spec.hf_revision}"
+
+    for fs in spec.files:
+        dst = mdir / fs.rel_path
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.is_file() and (not fs.expected_bytes or dst.stat().st_size == fs.expected_bytes):
+            sha = _sha256_file(dst)
+            if not fs.sha256_prefix or sha.startswith(fs.sha256_prefix):
+                file_shas[fs.rel_path] = sha
+                continue
+        part = dst.with_suffix(dst.suffix + ".part")
+        url = f"{base_url}/{fs.url_path}"
+        start_pos = part.stat().st_size if part.is_file() else 0
+        headers = {"User-Agent": "LindyAssistant-OptionalSemantic/1.0"}
+        if start_pos > 0:
+            headers["Range"] = f"bytes={start_pos}-"
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                code = getattr(resp, "status", 200)
+                mode = "ab" if (start_pos > 0 and code == 206) else "wb"
+                with part.open(mode) as out_f:
+                    for chunk in iter(lambda: resp.read(1024 * 1024), b""):
+                        out_f.write(chunk)
+        except Exception as exc:
+            return False, {"error": f"download_failed:{fs.rel_path}:{type(exc).__name__}", "partial_retained": part.is_file()}
+        actual_bytes = part.stat().st_size
+        if fs.expected_bytes and actual_bytes != fs.expected_bytes:
+            part.unlink(missing_ok=True)
+            return False, {"error": f"download_size_mismatch:{fs.rel_path}", "expected": fs.expected_bytes, "actual": actual_bytes}
+        sha = _sha256_file(part)
+        if fs.sha256_prefix and not sha.startswith(fs.sha256_prefix):
+            part.unlink(missing_ok=True)
+            return False, {"error": f"download_sha256_mismatch:{fs.rel_path}"}
+        part.replace(dst)
+        file_shas[fs.rel_path] = sha
+
+    atomic_write_json(mdir / "manifest.json", {
+        "model_id": model_id,
+        "hf_repo": spec.hf_repo,
+        "hf_revision": spec.hf_revision,
+        "installed_at": _now_iso(),
+        "files": file_shas,
+    })
+    return True, {"ok": True, "model_id": model_id, "path": str(mdir), "files": file_shas}
+
+
+# ---------------------------------------------------------------------------
+# Structure-aware chunking (never silently drops trailing conditions/exceptions)
+# ---------------------------------------------------------------------------
+
+def build_chunks_for_item(
+    title: str,
+    content: str,
+    conditions: list[str],
+    exceptions: list[str],
+    *,
+    short_threshold: int = 280,
+    max_body_chunk: int = 320,
+) -> list[tuple[int, str, str]]:
+    """Return list of `(chunk_idx, chunk_role, text)` preserving conditions & exceptions."""
+    t = (title or "").strip()
+    c = (content or "").strip()
+    cond_txt = "；".join(str(x).strip() for x in conditions if str(x).strip())
+    exc_txt = "；".join(str(x).strip() for x in exceptions if str(x).strip())
+    ce_parts: list[str] = []
+    if cond_txt:
+        ce_parts.append(f"适用条件：{cond_txt}")
+    if exc_txt:
+        ce_parts.append(f"例外与失效：{exc_txt}")
+    ce_block = "\n".join(ce_parts)
+
+    combined = f"{t}\n{c}" + (f"\n{ce_block}" if ce_block else "")
+    if len(combined) <= short_threshold:
+        return [(0, "full", combined)]
+
+    chunks: list[tuple[int, str, str]] = []
+    idx = 0
+    if len(c) <= max_body_chunk:
+        chunks.append((idx, "core", f"{t}\n{c}"))
+        idx += 1
+    else:
+        step = max(120, max_body_chunk - 48)
+        pos = 0
+        part_no = 1
+        while pos < len(c):
+            seg = c[pos : pos + max_body_chunk]
+            chunks.append((idx, f"body_{part_no}", f"{t}\n{seg}"))
+            idx += 1
+            part_no += 1
+            if pos + max_body_chunk >= len(c):
+                break
+            pos += step
+    if ce_block:
+        chunks.append((idx, "cond_exc", f"{t}\n{ce_block}"))
+    return chunks
+
+
+def _pack_f32(vec: list[float]) -> bytes:
+    return struct.pack(f"<{len(vec)}f", *vec)
+
+
+def _unpack_f32(blob: bytes) -> list[float]:
+    n = len(blob) // 4
+    return list(struct.unpack(f"<{n}f", blob))
+
+
+def _dot(a: list[float], b: list[float]) -> float:
+    return sum(x * y for x, y in zip(a, b))
+
+
+# ---------------------------------------------------------------------------
+# Lazy ONNX Runtime CPU Embedder (zero heavy deps: no PyTorch / transformers)
+# ---------------------------------------------------------------------------
+
+class OnnxCpuEmbedder:
+    """Minimal ONNX Runtime CPU encoder supporting CLS (`bge-m3`) and masked mean (`e5`)."""
+
+    def __init__(self, model_dir: Path, spec: ModelSpec, *, intra_op_threads: int = 0) -> None:
+        import numpy as np  # type: ignore[import-not-found]
+        import onnxruntime as ort  # type: ignore[import-not-found]
+        import tokenizers  # type: ignore[import-not-found]
+
+        self._np = np
+        self.spec = spec
+        raw_tok = tokenizers.Tokenizer.from_file(str(model_dir / "tokenizer.json"))
+        if hasattr(raw_tok, "compile"):
+            # tokenizers >= 1.0 API: detect real <pad>/[PAD] token ID so XLM-R never pads with <s>=0.
+            probe = raw_tok.compile()
+            pad_token = "<pad>" if probe.token_to_id("<pad>") is not None else "[PAD]"
+            pad_id = probe.token_to_id(pad_token)
+            if pad_id is None:
+                pad_token, pad_id = "<pad>", 1
+            raw_tok.truncation = tokenizers.Truncation(max_length=spec.max_seq_len)
+            raw_tok.padding = tokenizers.Padding(pad_id=int(pad_id), pad_token=pad_token)
+            self.tokenizer = raw_tok.compile()
+        else:
+            # tokenizers 0.x legacy API
+            pad_token = "<pad>" if raw_tok.token_to_id("<pad>") is not None else "[PAD]"
+            pad_id = raw_tok.token_to_id(pad_token)
+            if pad_id is None:
+                pad_token, pad_id = "<pad>", 1
+            raw_tok.enable_truncation(max_length=spec.max_seq_len)
+            raw_tok.enable_padding(pad_id=int(pad_id), pad_token=pad_token)
+            self.tokenizer = raw_tok
+
+        so = ort.SessionOptions()
+        so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        if intra_op_threads > 0:
+            so.intra_op_num_threads = intra_op_threads
+        self.session = ort.InferenceSession(
+            str(model_dir / "onnx" / "model_int8.onnx"),
+            sess_options=so,
+            providers=["CPUExecutionProvider"],
+        )
+        self._input_names = {inp.name for inp in self.session.get_inputs()}
+
+    def _encode_texts(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        np = self._np
+        encs = self.tokenizer.encode_batch(texts)
+        input_ids = np.array([e.ids for e in encs], dtype=np.int64)
+        attention_mask = np.array([e.attention_mask for e in encs], dtype=np.int64)
+        ort_inputs: dict[str, object] = {
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+        }
+        if "token_type_ids" in self._input_names:
+            ort_inputs["token_type_ids"] = np.array([e.type_ids for e in encs], dtype=np.int64)
+        outputs = self.session.run(None, ort_inputs)
+        last_hidden = outputs[0]  # (batch, seq_len, hidden)
+        if last_hidden.ndim == 2:
+            pooled = last_hidden.astype(np.float32)
+        elif self.spec.pooling == "cls":
+            pooled = last_hidden[:, 0, :].astype(np.float32)
+        else:
+            mask = attention_mask[:, :, None].astype(np.float32)
+            summed = (last_hidden * mask).sum(axis=1)
+            denom = np.clip(mask.sum(axis=1), a_min=1e-9, a_max=None)
+            pooled = (summed / denom).astype(np.float32)
+        norms = np.linalg.norm(pooled, axis=1, keepdims=True)
+        norms = np.clip(norms, a_min=1e-12, a_max=None)
+        normalized = pooled / norms
+        return normalized.tolist()
+
+    def encode_queries(self, queries: list[str]) -> list[list[float]]:
+        prefixed = [self.spec.query_prefix + q for q in queries]
+        return self._encode_texts(prefixed)
+
+    def encode_passages(self, passages: list[str], *, batch_size: int = 16) -> list[list[float]]:
+        out: list[list[float]] = []
+        for i in range(0, len(passages), batch_size):
+            batch = [self.spec.passage_prefix + p for p in passages[i : i + batch_size]]
+            out.extend(self._encode_texts(batch))
+        return out
+
+
+# ---------------------------------------------------------------------------
+# Derived Vector Store (separate SQLite in cache_root; zero state.db bump)
+# ---------------------------------------------------------------------------
+
+def _open_vector_db(vdb_path: Path) -> sqlite3.Connection:
+    vdb_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(vdb_path))
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE IF NOT EXISTS semantic_meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS semantic_vectors (
+            knowledge_id TEXT NOT NULL,
+            chunk_idx INTEGER NOT NULL,
+            chunk_role TEXT NOT NULL,
+            fact_hash TEXT NOT NULL,
+            vec_blob BLOB NOT NULL,
+            PRIMARY KEY (knowledge_id, chunk_idx)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sv_kid ON semantic_vectors(knowledge_id)")
+    return conn
+
+
+def sync_semantic_index(
+    state_conn: sqlite3.Connection,
+    paths: StoragePaths,
+    graph_id: str,
+    *,
+    model_id: str,
+    embed_passages_fn: Callable[[list[str]], list[list[float]]],
+    dim: int,
+    full_rebuild: bool = False,
+) -> dict[str, object]:
+    """Incrementally sync derived vectors for active/candidate items; purge withdrawn/isolated."""
+    spec = MODEL_SPECS.get(model_id)
+    model_rev = spec.hf_revision if spec else "custom"
+    inst_id = read_instance_id(paths) or ""
+    vdb_p = vector_db_path(paths, graph_id)
+    lock_p = paths.cache_root / f"semantic_vectors_{graph_id}.lock"
+
+    with file_lock(lock_p):
+        vconn = _open_vector_db(vdb_p)
+        try:
+            meta = {str(r[0]): str(r[1]) for r in vconn.execute("SELECT key, value FROM semantic_meta").fetchall()}
+            if (
+                full_rebuild
+                or meta.get("instance_id") != inst_id
+                or meta.get("graph_id") != graph_id
+                or meta.get("model_id") != model_id
+                or meta.get("model_revision") != model_rev
+                or meta.get("chunk_scheme") != CHUNK_SCHEME
+                or meta.get("dim") != str(dim)
+            ):
+                vconn.execute("DELETE FROM semantic_vectors")
+                vconn.executemany(
+                    "INSERT OR REPLACE INTO semantic_meta (key, value) VALUES (?, ?)",
+                    [
+                        ("instance_id", inst_id),
+                        ("graph_id", graph_id),
+                        ("model_id", model_id),
+                        ("model_revision", model_rev),
+                        ("chunk_scheme", CHUNK_SCHEME),
+                        ("dim", str(dim)),
+                        ("updated_at", _now_iso()),
+                    ],
+                )
+                existing_hashes: dict[str, str] = {}
+            else:
+                existing_hashes = {
+                    str(r[0]): str(r[1])
+                    for r in vconn.execute("SELECT DISTINCT knowledge_id, fact_hash FROM semantic_vectors").fetchall()
+                }
+
+            rows = state_conn.execute(
+                """
+                SELECT knowledge_id, title, content, conditions_json, exceptions_json
+                FROM knowledge_items
+                WHERE graph_id = ? AND status IN ('active', 'candidate')
+                """,
+                (graph_id,),
+            ).fetchall()
+
+            live_ids: set[str] = set()
+            to_encode: list[tuple[str, str, list[tuple[int, str, str]]]] = []
+            for kid, title, content, cond_j, exc_j in rows:
+                kid_s = str(kid)
+                live_ids.add(kid_s)
+                fhash = hashlib.sha256(
+                    f"{title or ''}\n{content or ''}\n{cond_j or '[]'}\n{exc_j or '[]'}".encode("utf-8")
+                ).hexdigest()[:16]
+                if existing_hashes.get(kid_s) == fhash:
+                    continue
+                conds = json.loads(cond_j or "[]") if isinstance(cond_j, str) else []
+                excs = json.loads(exc_j or "[]") if isinstance(exc_j, str) else []
+                chunks = build_chunks_for_item(str(title or ""), str(content or ""), conds, excs)
+                to_encode.append((kid_s, fhash, chunks))
+
+            # Purge removed / withdrawn / isolated items immediately
+            removed_ids = set(existing_hashes) - live_ids
+            for rid in removed_ids:
+                vconn.execute("DELETE FROM semantic_vectors WHERE knowledge_id = ?", (rid,))
+
+            flat_texts: list[str] = []
+            flat_meta: list[tuple[str, str, int, str]] = []
+            for kid_s, fhash, chunks in to_encode:
+                for cidx, crole, ctext in chunks:
+                    flat_texts.append(ctext)
+                    flat_meta.append((kid_s, fhash, cidx, crole))
+
+            if flat_texts:
+                vecs = embed_passages_fn(flat_texts)
+                changed_kids = {kid_s for kid_s, _, _ in to_encode}
+                for ck in changed_kids:
+                    vconn.execute("DELETE FROM semantic_vectors WHERE knowledge_id = ?", (ck,))
+                for (kid_s, fhash, cidx, crole), vec in zip(flat_meta, vecs):
+                    vconn.execute(
+                        "INSERT INTO semantic_vectors (knowledge_id, chunk_idx, chunk_role, fact_hash, vec_blob) VALUES (?, ?, ?, ?, ?)",
+                        (kid_s, cidx, crole, fhash, _pack_f32(vec)),
+                    )
+
+            vconn.execute("INSERT OR REPLACE INTO semantic_meta (key, value) VALUES ('updated_at', ?)", (_now_iso(),))
+            vconn.commit()
+            total_chunks = int(vconn.execute("SELECT COUNT(*) FROM semantic_vectors").fetchone()[0])
+            return {
+                "ok": True,
+                "model_id": model_id,
+                "encoded_items": len(to_encode),
+                "encoded_chunks": len(flat_texts),
+                "removed_items": len(removed_ids),
+                "total_chunks": total_chunks,
+                "vector_db": str(vdb_p),
+            }
+        finally:
+            vconn.close()
+
+
+def search_semantic_vectors(
+    vdb_path: Path,
+    query_vec: list[float],
+    allowed_ids: set[str],
+    *,
+    expected_instance_id: str,
+    expected_graph_id: str,
+    expected_model_id: str,
+    min_score: float = DEFAULT_SEMANTIC_MIN_SCORE,
+    top_k: int = 30,
+) -> tuple[bool, list[tuple[str, float]], str]:
+    """Exact cosine search strictly scoped to `allowed_ids` BEFORE ranking/top-K.
+
+    Returns `(ok, [(knowledge_id, max_chunk_score), ...], status_reason)`.
+    Allows EMPTY results when nothing crosses `min_score`.
+    """
+    if not allowed_ids:
+        return True, [], "ok_empty_scope"
+    if not vdb_path.is_file():
+        return False, [], "index_missing"
+    try:
+        conn = sqlite3.connect(f"file:{vdb_path.resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            meta = {str(r[0]): str(r[1]) for r in conn.execute("SELECT key, value FROM semantic_meta").fetchall()}
+            if (
+                meta.get("instance_id") != expected_instance_id
+                or meta.get("graph_id") != expected_graph_id
+                or meta.get("model_id") != expected_model_id
+                or meta.get("chunk_scheme") != CHUNK_SCHEME
+            ):
+                return False, [], "index_stale"
+            expected_dim = int(meta.get("dim") or 0)
+            if expected_dim and len(query_vec) != expected_dim:
+                return False, [], "dim_mismatch"
+
+            best_by_kid: dict[str, float] = {}
+            allowed_list = sorted(allowed_ids)
+            for i in range(0, len(allowed_list), 400):
+                batch = allowed_list[i : i + 400]
+                ph = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"SELECT knowledge_id, vec_blob FROM semantic_vectors WHERE knowledge_id IN ({ph})",
+                    batch,
+                ).fetchall()
+                for kid, blob in rows:
+                    vec = _unpack_f32(blob)
+                    score = _dot(query_vec, vec)
+                    ks = str(kid)
+                    prev = best_by_kid.get(ks)
+                    if prev is None or score > prev:
+                        best_by_kid[ks] = score
+        finally:
+            conn.close()
+    except (sqlite3.DatabaseError, struct.error, ValueError):
+        return False, [], "index_corrupt"
+
+    ranked = [(kid, sc) for kid, sc in best_by_kid.items() if sc >= min_score]
+    ranked.sort(key=lambda x: (-x[1], x[0]))
+    return True, ranked[:top_k], "ok"
+
+
+def rrf_fuse(
+    keyword_ids: list[str],
+    semantic_ids: list[str],
+    *,
+    k: int = DEFAULT_RRF_K,
+    w_kw: float = 1.0,
+    w_sem: float = 1.0,
+) -> list[tuple[str, float, str]]:
+    """Reciprocal Rank Fusion over two independent ranked lists.
+
+    Returns `[(knowledge_id, rrf_score, hit_source), ...]` where `hit_source` is
+    `'both'`, `'keyword'`, or `'semantic'`.
+    """
+    scores: dict[str, float] = {}
+    kw_seen: set[str] = set()
+    sem_seen: set[str] = set()
+    for rank, kid in enumerate(keyword_ids, start=1):
+        if kid in kw_seen:
+            continue
+        kw_seen.add(kid)
+        scores[kid] = scores.get(kid, 0.0) + w_kw / (k + rank)
+    for rank, kid in enumerate(semantic_ids, start=1):
+        if kid in sem_seen:
+            continue
+        sem_seen.add(kid)
+        scores[kid] = scores.get(kid, 0.0) + w_sem / (k + rank)
+
+    # Tie-break stably by keyword presence then ID
+    kw_rank = {kid: idx for idx, kid in enumerate(keyword_ids)}
+    out: list[tuple[str, float, str]] = []
+    for kid, sc in scores.items():
+        in_kw = kid in kw_seen
+        in_sem = kid in sem_seen
+        src = "both" if (in_kw and in_sem) else ("keyword" if in_kw else "semantic")
+        out.append((kid, sc, src))
+    out.sort(key=lambda x: (-x[1], kw_rank.get(x[0], 10**9), x[0]))
+    return out
+
+
+def compute_semantic_allowed_ids(
+    state_conn: sqlite3.Connection,
+    graph_id: str,
+    effective_rules,
+    *,
+    knowledge_dir: Path | None = None,
+    topic: str | None = None,
+    include_candidates: bool = False,
+    candidates_only: bool = False,
+    layers: list[str] | None = None,
+    exclude_ids: list[str] | None = None,
+) -> set[str]:
+    """Return live-authorized knowledge_ids eligible for semantic vector search BEFORE ranking."""
+    from .knowledge import check_knowledge_visibility, infer_knowledge_layer
+
+    excl = {str(x).strip().lower() for x in (exclude_ids or []) if str(x).strip()}
+    norm_layers = {str(x).strip().lower() for x in (layers or []) if str(x).strip()}
+    rows = state_conn.execute(
+        """
+        SELECT knowledge_id, topic, kind, status, unverified_notes_json
+        FROM knowledge_items
+        WHERE graph_id = ? AND status IN ('active', 'candidate')
+        """,
+        (graph_id,),
+    ).fetchall()
+    allowed: set[str] = set()
+    for kid, tp, kind, status, unv_j in rows:
+        kid_s = str(kid)
+        if excl and any(kid_s.lower().startswith(ex) for ex in excl):
+            continue
+        if topic and str(tp) != topic:
+            continue
+        ok_vis, _r, meta = check_knowledge_visibility(
+            state_conn,
+            graph_id,
+            kid_s,
+            knowledge_dir=knowledge_dir,
+            effective_rules=effective_rules,
+            require_fresh_sources=False,
+            allow_superseded=False,
+            allow_stale_status=True,
+        )
+        if not ok_vis:
+            continue
+        is_legacy_ai = (isinstance(meta, dict) and bool(meta.get("legacy_unapproved_ai"))) or (
+            str(kind) == "ai_inference" and str(status) == "active"
+        )
+        is_cand = str(status) == "candidate" or is_legacy_ai
+        if candidates_only and not is_cand:
+            continue
+        if not include_candidates and not candidates_only and is_cand:
+            continue
+        if norm_layers:
+            unv = json.loads(unv_j or "[]") if isinstance(unv_j, str) else []
+            if infer_knowledge_layer(str(tp), unv, str(kind)) not in norm_layers:
+                continue
+        allowed.add(kid_s)
+    return allowed
+
+
+def get_cached_embedder(model_dir: Path, spec: ModelSpec) -> OnnxCpuEmbedder:
+    """Lazy per-process embedder cache so batch queries reuse one loaded ONNX session."""
+    key = (str(model_dir.resolve()), spec.model_id)
+    cached = _EMBEDDER_CACHE.get(key)
+    if cached is not None:
+        return cached
+    emb = OnnxCpuEmbedder(model_dir, spec)
+    _EMBEDDER_CACHE[key] = emb
+    return emb
+
+
+_EMBEDDER_CACHE: dict[tuple[str, str], OnnxCpuEmbedder] = {}
+

@@ -286,6 +286,41 @@ def mark_cues_stale_if_fact_changed(
     return int(cur.rowcount or 0)
 
 
+def snapshot_active_cue_count(conn: sqlite3.Connection, graph_id: str, knowledge_id: str | None) -> int:
+    """Return active cue count for a target ID prior to revision (read-only helper)."""
+    if not knowledge_id or len(knowledge_id) != 36:
+        return 0
+    if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_cues'"
+    ).fetchone() is None:
+        return 0
+    row = conn.execute(
+        "SELECT COUNT(*) FROM knowledge_cues WHERE graph_id = ? AND knowledge_id = ? AND status = 'active'",
+        (graph_id, knowledge_id),
+    ).fetchone()
+    return int(row[0] or 0) if row else 0
+
+
+def summarize_stale_cues(conn: sqlite3.Connection, graph_id: str, knowledge_id: str, prev_active_count: int) -> dict[str, object] | None:
+    """Report newly invalidated cues after a substantive revision without reviving stale entries."""
+    if prev_active_count <= 0 or not knowledge_id or len(knowledge_id) != 36:
+        return None
+    if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_cues'"
+    ).fetchone() is None:
+        return None
+    cur_active = snapshot_active_cue_count(conn, graph_id, knowledge_id)
+    newly_stale = max(0, prev_active_count - cur_active)
+    if newly_stale <= 0:
+        return None
+    return {
+        "stale_count": newly_stale,
+        "knowledge_id": knowledge_id,
+        "cue_refresh_recommended": True,
+        "note": "Substantive revision invalidated existing active cues; review with cue-list --include-stale and refresh via cue-set if needed.",
+    }
+
+
 def list_knowledge_cues_checked(
     conn: sqlite3.Connection,
     graph_id: str,
