@@ -1,0 +1,83 @@
+# 安装、部署、升级与卸载指南
+
+> **产品定位**：林迪助手以 **AI Skill** 为核心使用入口，配套同仓库的轻量级本地 **Python 程序**（仅复制 `SKILL.md` 无法独立运行；不内置大语言模型）。  
+> **AI 自适应从零部署入口**：[AGENT-SETUP.md](AGENT-SETUP.md) · **外部工具与官方下载**：[EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md) · **第三方 MCP/CLI 扩展**：[EXTENDING-TOOLS.md](EXTENDING-TOOLS.md)  
+> 面向全新电脑上的用户与 AI Agent，所有路径均使用占位符。零第三方 Python 依赖，仅使用标准库。  
+> **获取说明**：当前仓库为私有开发仓库，未公开发行；安装前需由用户提供有访问权限的仓库地址或项目压缩包。
+
+## 1. 环境要求
+
+- **已充分实测平台**：Windows 10/11 + Python 3.10+（推荐 3.11–3.13，确认 `python --version` 可用；如未安装，请引导用户从 Python 官方渠道安装或说明限制，勿未经授权修改系统级设置）
+- **Git（可选）**：仅在使用仓库克隆/更新方式时需要；若用户提供项目压缩包，解压即可直接运行
+- **其他平台（Linux/macOS）**：核心逻辑使用标准库；**本机实测验证范围仅限 Windows**（缺少 `APPDATA` 环境变量时，未指定 `--data-root` 或使用 `--trial` 会直接报错退出，**必须**显式传入 `--data-root <DIR>`，缓存自动落于 `<DIR>/cache`）。桌面端 Skill 联接与外部 Windows 工具在 Linux/macOS 尚未实测。
+- **笔记目录结构边界**：仅递归扫描 `<GRAPH_DIR>/pages/` 与 `<GRAPH_DIR>/journals/` 内的 `.md` 文件（不扫描散装根目录或其他目录名）；Tine 非必需，详见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md)。
+- **可选外部工具**：`Tine Beta`、`Caelune-MCP`、`QuickKV` 等（缺失时自动降级，官方入口与作者私人扩展说明统一见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md)）
+
+## 2. 全新电脑首次部署
+
+```powershell
+# 1. 进入仓库根目录（支持中文与空格路径，调用时请加引号）
+cd "<PROJECT_ROOT>"
+
+# 2. 运行独立环境与联接检查脚本（物理只读，不修改系统或联接）
+python scripts/setup_check.py
+
+# 3. 一条命令体验完整合成流程（零配置、独立临时目录、零外部依赖）
+python scripts/demo.py
+
+# 4. 运行核心脱敏自测（可选，确认环境完整）
+python tests/test_p0_loop.py
+python tests/test_p3_3_4.py
+```
+
+## 3. 配置多客户端共享 Skill（单一物理真源）
+
+禁止复制多份 `LindyAssistant` 目录。对于支持 Skill 的客户端，统一使用目录联接（Junction）指向 `<PROJECT_ROOT>\LindyAssistant`：
+
+```powershell
+# Codex 桌面端
+cmd /c mklink /J "%USERPROFILE%\.codex\skills\LindyAssistant" "<PROJECT_ROOT>\LindyAssistant"
+
+# Antigravity 桌面端（已实测有效的主路径；setup_check.py 亦兼容检测 .gemini\antigravity\skills）
+cmd /c mklink /J "%USERPROFILE%\.gemini\config\skills\LindyAssistant" "<PROJECT_ROOT>\LindyAssistant"
+```
+
+- **加入第二个、第三个客户端**：若新客户端支持 Skill，新增一个指向**同一物理真源**的联接；若不支持 Skill，直接按 [AGENT-ONBOARDING.md](AGENT-ONBOARDING.md) 通过 `python "<PROJECT_ROOT>\LindyAssistant\run_lindy.py" ...` 调用。
+- 创建后重新运行 `python scripts/setup_check.py`，确认 `points_to_repo: true`，重启客户端或开启新会话即可发现 Skill。
+
+> **环境变量写法提醒**：PowerShell 使用 `$env:APPDATA`，CMD 使用 `%APPDATA%`，POSIX Shell 使用 `$HOME`。
+
+## 4. 数据与配置文件位置（仓库外）
+
+| 环境 | 数据目录（`data_root`） | 缓存与日志（`cache_root`） |
+|---|---|---|
+| 试用（`--trial`） | `<APPDATA>\LindyAssistant-Trial` | `<LOCALAPPDATA>\LindyAssistant-Trial` |
+| 自定义（`--data-root <DIR>`） | `<DIR>` | `<DIR>\cache`（除非 `config.json` 另行指定） |
+| 正式（默认） | `<APPDATA>\LindyAssistant` | `<LOCALAPPDATA>\LindyAssistant` |
+
+可复制 `config.example.json` 至 `<data_root>\config.json` 并填入实际路径（含外部工具路径与可选 `query_aliases`）。**切勿**将真实路径或配置提交到代码仓库。
+
+## 5. 旧版本升级与多客户端版本一致性
+
+1. 升级前建议先执行一次 `backup-export` 备份长期资产。
+2. 更新 `<PROJECT_ROOT>` 代码仓库（由于所有支持 Skill 的客户端共享同一物理真源，通常无需重装联接）。
+3. 核对每个客户端的 `status --json` 返回相同的 `version` 与 `schema_version`；如数据库发生 schema 升级，`open_store` 会自动生成 WAL 安全的 `state.db.bak-v<N>` 备份，且拒绝用旧程序打开更高版本数据库。
+
+## 6. 仓库或 Skill 移动后的恢复
+
+仓库移动导致客户端联接失效时，Skill 可能无法被 Agent 发现。直接运行仓库内独立脚本：
+
+```powershell
+python "<NEW_PROJECT_ROOT>\scripts\setup_check.py"
+```
+
+按第 3 节删除旧联接并重建指向新路径的 Junction；如仅移动了笔记库或长期知识目录，参见 [MULTI-AGENT-AND-MIGRATION.md](MULTI-AGENT-AND-MIGRATION.md)。
+
+## 7. 卸载与清理
+
+1. 移除客户端联接（**仅删除联接本身，切勿递归删除源仓库**）：
+   ```powershell
+   rmdir "%USERPROFILE%\.codex\skills\LindyAssistant"
+   rmdir "%USERPROFILE%\.gemini\config\skills\LindyAssistant"
+   ```
+2. 按需清理 `<APPDATA>\LindyAssistant-Trial` 与 `<LOCALAPPDATA>\LindyAssistant-Trial`。正式库 `<APPDATA>\LindyAssistant` 仅在你确认不需要历史知识与人工纠正时手动备份后删除。

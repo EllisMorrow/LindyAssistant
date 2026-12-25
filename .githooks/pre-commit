@@ -1,0 +1,6 @@
+#!/bin/sh
+# Activate locally with: git config --local core.hooksPath .githooks
+# Runs lightweight stdlib privacy & Git identity checks on staged content.
+PY_BIN="python3"
+command -v "$PY_BIN" >/dev/null 2>&1 || PY_BIN="python"
+exec "$PY_BIN" scripts/privacy_check.py --staged --check-identity

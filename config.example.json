@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "data_root": "<APPDATA>\\LindyAssistant",
+  "cache_root": "<LOCALAPPDATA>\\LindyAssistant",
+  "tine_exe": "<TINE_BETA_EXE>",
+  "caelune_mcp_exe": "<CAELUNE_MCP_EXE>",
+  "quickkv_exe": "<QUICKKV_EXE>",
+  "query_aliases": {
+    "例词": ["同义词1", "同义词2"]
+  }
+}

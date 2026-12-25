@@ -1,0 +1,72 @@
+# DECISIONS.md｜重大技术决策记录
+
+- D-001 ~ D-015：见历史记录。
+
+## D-016：P2.4.2 保守关闭受限依赖下的 `--primary-only` 写入 + `--trial` 完全隔离
+- **状态**：已采纳（P2.4.2）
+- **决策**：
+  1. 若主页面存在任何实际展开的 `reference`/`catalog_only`/`exclude`/缺失/过期/失败内容依赖，默认一律禁止 `--primary-only` 写入长期有效知识（保留只读查看与临时分析；普通 `[[page]]` 链接仍不阻断）。
+  2. 新增 `--trial` 统一隔离 `<APPDATA>\LindyAssistant-Trial` 与 `<LOCALAPPDATA>\LindyAssistant-Trial`；自定义 `--data-root` 派生独立 `<data_root>\cache`，绝不共用正式缓存目录。
+
+## D-017：P3.1 轻量多 Agent 协作与可移植知识资产
+- **状态**：已采纳（P3.1）
+- **决策**：
+  1. 权限采用“持久化规则 ∪ 命令参数”最严格合并，避免旧规则绕过与全库重扫延迟；`ambiguous` 冲突在 `auto` 与 `tine` 模式下均拒绝静默读取。
+  2. 多进程协调仅用标准库原子替换 + 短时合作文件锁 + SQLite WAL，不引入常驻服务或分布式锁。
+  3. 知识贡献者标识（`created_by`/`updated_by`）仅用于追溯防污染，不作权限或可信度凭据；任务接续仅存精简检查点（不存聊天记录）。
+  4. 备份采用 WAL 安全快照 ZIP + SHA-256 清单，明确排除本机 `config.json`、缓存、日志与原始笔记；换机后重新绑定图谱并重建派生 Markdown。
+
+## D-018：P3.2 整页完整性与单条候选证据分离 + `PageIndex` 缓存
+- **状态**：已采纳（P3.2）
+- **决策**：
+  1. 保留默认 `ingest`（含普通 `candidate --primary-only`）对 `partial`/`truncated` 的严格阻断，仅在显式 `--kind candidate --primary-only --independent-primary-evidence` 且主文指纹完全一致时，允许保存带有 `evidence_scope` 与 `unverified_notes` 的独立主文候选（仍严阻已知 `reference`/`exclude` 依赖与展开标记）。
+  2. 候选知识通过 `recall --include-candidates` / `--candidates-only` 独立分区召回，绝不混入默认正式 `recall`。
+  3. 仅在 `<cache_root>` 缓存 `PageIndex` 目录索引供 `read`/`read-batch` 快速定位；`scan` 与 `--fresh-index` 始终全量重扫以保证同名冲突检测准确。
+
+## D-019：P3.3 表达层精简召回、通用加权排序与内容层命名消歧
+- **状态**：已采纳（P3.3）
+- **决策**：
+  1. 保持 schema `v8` 与完整 `recall` JSON 契约兼容；压缩仅发生在表达层（`--compact`），严禁二次 AI 摘要压缩正文或先截断完整 JSON 再精简。
+  2. 严格区分技术存储层（`L1` 主题地图 Markdown / `L2` SQLite 知识项）与知识内容层（`map` 体系地图 / `judgment` 独立判断 / `case` 案例证据）。
+  3. 检索排序采用确定性分字段权重与通用意图识别，不硬编码任何领域术语；同义词扩展仅通过调用方显式 `--alias-file` 或仓库外 `config.json` 的 `query_aliases` 注入；已召回 ID 去重由调用方显式传 `--exclude-ids`，不引入隐式会话状态。
+  4. 多证据来源支持（同页多块 + 跨页多主来源）留待 **P3.3.1** 独立设计，不在 P3.3 顺手改库结构。
+
+## D-020：P3.3.1 多证据来源（保持 schema `v8`、单 `primary` + 多角色补充证据）
+- **状态**：已采纳（P3.3.1）
+- **决策**：
+  1. 不升级至 schema `v9`：避免 `open_store` 在只读访问既有 V1/V2 `v8` 数据库时触发自动迁移；保留 `knowledge_sources` 现有主键 `(knowledge_id, graph_id, source_page, source_block_id)`。
+  2. 保留单一 `primary` 兼容定位，补充证据限定为 `supporting`/`condition`/`exception`/`case`（禁止与自动依赖 `embedded`/`referenced` 混用）；同一 `(page, block_id)` 若声明冲突角色则显式拒绝，避免静默覆盖。
+  3. 仅支持同图谱多证据；任一证据失效、撤权、冲突或缺失均整条保守隔离/拒绝；部分恢复不得复活仍含受限来源的知识。
+  4. 极小预算低于空 JSON 包装成本时如实返回 `budget_too_small` 与 `min_budget_for_empty`。
+
+## D-021：P3.3.2 知识修订强制乐观锁与完整 ID 约束
+- **状态**：已采纳（P3.3.2，P3.3.3 扩展至人工纠正修订）
+- **决策**：
+  1. 对已有知识（含人工纠正）修订强制要求 `--expected-rev`，并在 `BEGIN IMMEDIATE` 内完成存在性、权限、版本校验与替换写入，防止多 Agent 静默覆盖。
+  2. 采用“未传保留、显式传空清空”语义（`None` vs `[]`），避免修订时误删既有补充证据/条件/例外/未验证限制/`supersedes_id`；主来源变更时要求显式重新确认证据。
+  3. 修订目标严格要求完整 `knowledge_id`（方案 B：短 ID 仅用于召回），严禁 `--revise-id` 隐式转为新建记录或复活 `isolated` 纠正。
+  4. **P3.3.4 补充**：修订改变 `topic` 时同步重绘旧主题与新主题 Markdown；显式 `supersedes_id` 仅允许替代 `active`/`candidate` 条目，严禁将 `isolated` 改为 `superseded`。
+
+## D-022：个人工作流优先、现有工具复用与开发边界校准
+- **状态**：已采纳（代码继续冻结于 `v0.3.12`）
+- **决策**：
+  1. 明确林迪助手首先服务于个人长期工作流，公开开源与第三方通用性属于附加价值，不得反过来推高复杂度与维护成本。
+  2. 确立五项长期原则：个人实际需求优先、现有能力复用优先（宿主 AI → Skill → 现有软件/MCP/CLI 组合 → 才考虑开发）、Skill 优先程序克制、真实使用驱动、长期净收益优先。
+  3. 原则上**不重复建设**：通用全文搜索引擎、向量数据库/检索、个人词库、结构化/正则分析引擎、内置 OCR/视觉/LLM、自建 PDF 阅读系统、GUI、插件市场、常驻后台/公网 HTTP 服务、文件监听队列、多机离线双向自动合并，以及仅为单个客户端临时工具故障建设的复杂适配层（如自建 MCP Server）。
+  4. 个人工具组合与工作流偏好复用仓库外 `<DATA_ROOT>/USER_TOOLS.md` 约定沉淀，不新建第二套个人配置系统；公开文档只保留通用方法与虚构示例。
+
+## D-023：原生对话来源（`__dialogue__`）与非破坏性撤回（`v0.3.18`，schema 保持 `v9`）
+- **状态**：已采纳
+- **决策**：
+  1. 解决纯对话经验无法在不伪绑定笔记页前提下持久化的真实缺口：复用既有 `knowledge_items` / `knowledge_sources`（零 schema 升级），引入保留来源标记 `__dialogue__` 与显式 `--dialogue-source` 参数（与 `--source-page` 互斥），拒绝 `--source-block-id` 与 `--image-evidence-*`，内置凭据模式扫描拦截。
+  2. 强制区分来源依据 `dialogue_user_statement` / `dialogue_user_approved` / `dialogue_ai_inference` / `dialogue_joint_conclusion`；`ai_inference` 仅允许写入 `candidate` 或 `ai_inference`；`user_principle` 仍须 `--user-approved`。
+  3. 新增 `retract --id <FULL_ID> --expected-rev <N>`，将条目非破坏性置为 `status='withdrawn'`（保留审计行，立即从 `recall` 与派生视图隐藏）。
+  4. 在 `SKILL.md` 顶部写入会话级持续生效的主动记忆核心指令，诚实区分程序硬约束与宿主 AI 遵循边界（不建后台监听服务）。
+
+## D-024：阶段二 P0 检索基础优化与案例防饥饿（`v0.3.20`，schema 保持 `v9`）
+- **状态**：已采纳（P0 完成，暂停待复核后再进 P1）
+- **决策**：
+  1. 保留完整 UUID 为唯一稳定身份；将 `_compute_short_id_map` 改为排序后相邻 LCP 的 $O(N \log N)$ 实现，并在召回时仅针对返回子集做冲突组消歧（含排除页侧信道防护）。
+  2. 在 `store.py` 增加 3 个幂等二级索引（`idx_ki_graph_status_topic`、`idx_ks_graph_page`、`idx_ie_graph_page`），不升级 schema；将 `_collect_allowed_knowledge` 改为批量预取（~3N+1 SQL → 4–5 SQL）并延迟非匹配行的 JSON 解析。
+  3. `--id` 完整 UUID/前缀查询采用纯 PK 范围扫描（避开 SQLite 在无 `ANALYZE` 统计时误选 `(graph_id, status)` 索引），`100k` 规模 `--id` 查询实测亚毫秒级。
+  4. 无显式 `--layer` 时对已匹配 `case`（及无查询浏览时的 `map`）做软性预留并柔和降低未指定时的 `judgment` 加分（`1.5→0.5`），新增 `omitted_by_layer`、`omitted_critical` 与 `suggest_expand` 诊断；不强行填充无关内容，保留正式优先与人工纠正优先。
