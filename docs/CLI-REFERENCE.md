@@ -1,4 +1,4 @@
-# CLI 命令参考（`v0.3.36` / schema `v11`）
+# CLI 命令参考（`v0.3.37` / schema `v11`）
 
 > 所有参数均经 `python LindyAssistant/run_lindy.py <cmd> --help` 与源码逐项核对。  
 > **快速合成体验**（免长参数）：`python scripts/demo.py [--json]`（仅标准库，使用 `examples/demo_garden/` 与自动清理的唯一临时目录）。  
@@ -165,12 +165,12 @@
 - **用途**：纯只读（`mode=ro`、零扫盘、零模型加载）生成当前实时授权可见的知识概览、`state_token`（16 位哈希，可识别同数量原地修订与撤回替换）与主题/原则/纠正/检查点摘要。默认 `daily` 为 `1800` 字符，`deep` 为 `5000` 字符。
 
 ### 可选离线语义增强命令（`v0.3.36`）
-- `semantic-status [--graph G] [--data-root DIR] [--trial] [--json]`：纯只读查看启用状态、模型目录、Worker 运行状态、已索引分块数与可用模型清单（**不拉起 Worker、不重置闲置计时**）。
-- `semantic-decline [--reset] [--data-root DIR] [--trial] [--json]`：记录用户暂不安装（避免反复提示）；`--reset` 重新允许提示。
-- `semantic-install --model {bge-m3,multilingual-e5-base} --approve-download [--data-root DIR] [--trial] [--json]`：仅在用户明确同意后下载并做完整 SHA-256 校验（不传 `--approve-download` 一律拒绝 `explicit_download_approval_required`）。
+- `semantic-status [--graph G] [--data-root DIR] [--trial] [--json]`：纯只读查看启用状态、模型目录、Worker 运行状态、已索引分块数、已验证下载源清单 `download_sources`、以及只读提醒判定 `install_prompt`（**不拉起 Worker、不重置闲置计时、不联网**）。
+- `semantic-decline [--snooze-days N | --reset] [--data-root DIR] [--trial] [--json]`：记录永久不再提醒、按 N 天冷却暂缓提醒（`--snooze-days`），或 `--reset` 恢复提醒。
+- `semantic-install --model {bge-m3,multilingual-e5-base} [--source {huggingface,modelscope,hf-mirror}] --approve-download [--data-root DIR] [--trial] [--json]`：仅在用户明确同意后从已验证源下载（支持重试、HTTP 206 `.part` 断点续传与固定 SHA-256 原子校验；已完整校验安装时跳过重下）。
 - `semantic-import --model <ID> --from-dir <DIR>` / `semantic-verify --model <ID>`：离线导入本地模型目录及重新校验完整性。
 - `semantic-switch --model <ID> [--disable]` / `semantic-remove --model <ID>`：切换/禁用或移除模型（自动卸载旧 Worker）。
-- `semantic-rebuild [--graph G] [--full]`：通过隔离 `.venv` Worker 增量同步或全量重建 `<cache_root>/semantic_vectors_<graph_id>.sqlite`。
+- `semantic-rebuild [--graph G] [--full]`：手动增量同步或全量重建 `<cache_root>/semantic_vectors_<graph_id>.sqlite`（**日常无需手动调用**，`recall --cards` 会在检索前自动按需增量同步）。
 - `semantic-idle --minutes <N>`：配置闲置自动释放分钟数（默认 `30`；设为 `0` 表示即用即放并立即卸载当前 Worker）。
 - `semantic-unload [--model <ID>]`：手动立即卸载驻留 Worker 并释放内存。
 

@@ -30,7 +30,7 @@
 
 - 环境与联接检查：`python scripts/setup_check.py`
 - 核心回归抽检：`python tests/test_p0_loop.py` · `python tests/test_p3_3.py` · `python tests/test_p3_3_4.py`
-- 全量回归测试：逐个运行 `tests/test_*.py`（当前共 48 套，全部使用独立临时目录）
+- 全量回归测试：逐个运行 `tests/test_*.py`（当前共 49 套，全部使用独立临时目录）
 - 提交前隐私检查：`python scripts/privacy_check.py --staged --check-identity`（启用局部钩子：`git config --local core.hooksPath .githooks`）
 
 ## 仓库提交与隐私保护规范

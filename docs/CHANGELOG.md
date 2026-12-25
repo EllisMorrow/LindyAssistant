@@ -2,6 +2,16 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.3.37 — 第二代产品化收尾：免维护自动增量索引、镜像源核验与提醒冷却（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
+
+### 变更摘要
+
+- **免维护自动增量语义同步**：`recall --cards --semantic auto|on` 在检索前调用 `ensure_semantic_index_synced(..., max_items_per_sync=16)`——已新鲜时纯 SQLite <2 ms 短路（零模型加载）；仅撤回/删除时纯 SQLite 立即清理（零模型加载）；新增/修订/纠正/模型切换时自动按批增量编码并立即可检索；大批量返回 `budget.semantic_sync.partial=true` 与 `remaining_items` 且不影响 FTS5。
+- **模型权重与 Git 仓库彻底分离**：`.gitignore` 与 `scripts/privacy_check.py` 新增阻断 `*.onnx`/`*.gguf`/`*.safetensors`/`*.pt`/`*.pth`/`*.ckpt`/`*.part`、`.venv/`、`models/`、`runtime/`、`semantic_vectors_*.sqlite*` 及 `.worker_*` 文件。
+- **下载源实测核验与安全下载加固**：`MODEL_DOWNLOAD_SOURCES` 仅收录实测文件精确一致源（官方：`huggingface`；国内镜像：`modelscope` 5/5 完整 64 位 SHA-256 一致、`hf-mirror` 5/5 字节一致；明确排除不匹配的 `onnx-community/bge-m3-ONNX` 及不可用候选）。`install_model` 新增 `--source`、失败重试、HTTP 206 `.part` 断点续传、固定 SHA-256 原子替换及已安装校验短路。
+- **授权与礼貌提醒冷却机制**：`status`/`resume`/`semantic-status` 只读返回 `install_prompt`（默认 7 天冷却，绝不联网、绝不阻塞任务）；`semantic-decline` 新增 `--snooze-days <N>`。
+- **新增回归测试**：`tests/test_semantic_productization.py`（全量共 **`49`** 套脱敏合成测试）。
+
 ## v0.3.36 — 第二代检索增强与可选离线语义混合召回（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
 
 ### 变更摘要

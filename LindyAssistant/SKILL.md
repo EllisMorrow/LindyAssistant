@@ -19,7 +19,7 @@ description: 林迪助手（Lindy Assistant）— 本地优先、跨 AI Agent �
 | “看看最近改了什么” | `scan [--trial] --json`（隐蔽替换用 `--force-recheck` / `--recheck-images`） |
 | “检查遗漏 / 找类似经验” | 日常默认加 `--include-candidates`（仅要求正式知识时全程加 `--formal-only`）：精确问直调 `recall --compact --include-candidates --query <Q>`；宽泛/不确定走 `recall --catalog`（L0 目录提示）→ `recall --cards --include-candidates --queries ...`（L1 无正文卡）→ **`recall --compact --include-candidates --id <ID...>`**（L2 展开，**与 L1 同范围**）→ 必要时 `read`/看图（L3）；不机械强走四层 |
 | “继续上次 / 接续其他 Agent” | `status` → `resume --mode daily`（只读概览 + `state_token`）→ `task-list` / `task-show --task-id <ID>` → 按需 `recall --compact --include-candidates`；收尾 `task-save --expected-rev <N> --agent <CLIENT>`（`--completed`/`--pending` 仅填真实页名，待核说明放 `--open-questions`） |
-| “语义搜索状态 / 装模型 / 先不装 / 换模型 / 闲置释放 / 立即卸载” | `semantic-status` · `semantic-decline [--reset]` · `semantic-install --model <ID> --approve-download`（**须先告知模型名/体积/依赖并获用户明确同意，严禁自动下载；拒装后不反复打扰**）· `semantic-import` / `semantic-verify` / `semantic-switch` / `semantic-rebuild` / `semantic-remove` · `semantic-idle --minutes <N>`（默认 30，`0` 即用即放）· `semantic-unload` |
+| “语义搜索状态 / 装模型 / 先不装 / 换模型 / 闲置释放 / 立即卸载” | `semantic-status` · `semantic-decline [--snooze-days N \| --reset]` · `semantic-install --model <ID> [--source huggingface\|modelscope\|hf-mirror] --approve-download`（**须先告知模型名/体积/依赖/来源并获用户明确同意，严禁自动下载**）· `semantic-import` / `semantic-verify` / `semantic-switch` / `semantic-rebuild` / `semantic-remove` · `semantic-idle --minutes <N>`（默认 30，`0` 即用即放）· `semantic-unload` |
 | “记住纠正 / 撤回或遗忘记忆” | 纠正：`correct`（笔记 `--source-page`，对话 `--dialogue-source`）；撤回：先 `recall --include-candidates --id <ID>` 取完整 UUID 与 `revision`，再 `retract --id <FULL_ID> --expected-rev <N> --reason ...` |
 | “权限 / 备份 / 恢复 / 工具重定位 / 体检” | `rules-set`/`rules-show` · `backup-export`/`backup-verify`/`backup-restore`（仅空目录，恢复后 `graph-relocate`） · `tool-locate`/`tool-set` · `doctor [--deep]` |
 | 简单闲聊或无需个人库 | 直接回答，不强行读写数据库 |
@@ -50,7 +50,7 @@ description: 林迪助手（Lindy Assistant）— 本地优先、跨 AI Agent �
 4. **来源、图片与诚实分级**：无证据直说无证据；严格区分**人工纠正 / 正式原则 / 个人经验 / 历史观点 / 外部参考 / AI 推断**；核对 `--source-block-id` 禁借无关 UUID；区分截断与缺失；无视觉能力禁装看图；图片 SHA-256 仅证文件一致，**不代表已完成或理解正确**。
 5. **隔离与防误建**：日常正式模式**不传** `--data-root`/`--trial`（走 `bootstrap.json`）；试用加 `--trial`，指定实例才加 `--data-root <DIR>`。`status`/`doctor`/`graph-list`/`rules-show`/`task-list`/`task-show`/`recall` 只读不建库；`ambiguous` 在 `auto`/`tine` 下均拒读；`--offset`/`--limit-chars` 仅配 `--no-expand`。
 6. **修订与并发**：修订已有知识及人工纠正必须先 `recall --include-candidates --id <ID>` 取完整 36 位 UUID 与最新 `revision`，强制 `--revise-id <FULL_ID> --expected-rev <N>`；未传证据/图片/条件/例外默认保留，传 `"[]"` 才清空。实质修订后旧检索线索自动标 `stale` 并返回 `stale_cues`，须按需 `cue-set` 刷新。候选/AI 推断不得冒充多重独立证据；多图谱并发显式传 `--graph <NAME_OR_ID>`。
-7. **可选离线语义增强（严禁强装）**：核心默认纯标准库运行；仅在用户明确同意后安装离线模型（`bge-m3` INT8 ONNX 为默认推荐，按需常驻、30 分钟闲置自动释放、无网络端口/无系统服务/不缓存正文）；用户拒绝时调用 `semantic-decline` 不再反复提醒；单跳 `rel` 仅覆盖 4 类结构关系（`manual_correction`/`superseded_by`/`same_source_non_independent`/`supersedes`），**不含**跨条目独立决定性反例关系。
+7. **可选离线语义增强（免维护、严禁强装）**：核心默认纯标准库运行；仅在 `status`/`resume` 返回 `semantic_install_prompt.should_prompt=true` 时，**本会话最多简短提醒一次**（含模型体积约 586 MB + 依赖约 150 MiB），**绝不阻塞或暂停原任务，未回复≠同意**，用户忽略则继续原任务；暂不装用 `semantic-decline --snooze-days 7`，不再提醒用 `semantic-decline`。已启用后语义向量在 `recall --cards` 前**自动增量同步**（无须要求用户手动提醒同步；大批量分批处理并保留 FTS5）。单跳 `rel` 仅覆盖 4 类结构关系，**不含**跨条目独立决定性反例关系。
 
 ## 四、按需延伸阅读
 

@@ -82,9 +82,18 @@ python "<NEW_PROJECT_ROOT>\scripts\setup_check.py"
    ```
 2. 按需清理 `<APPDATA>\LindyAssistant-Trial` 与 `<LOCALAPPDATA>\LindyAssistant-Trial`。正式库 `<APPDATA>\LindyAssistant` 仅在你确认不需要历史知识与人工纠正时手动备份后删除。
 
-## 8. 可选离线语义增强（默认不安装、不自动下载）
+## 8. 可选离线语义增强（默认不安装、不自动下载、权重永不入仓）
 
 - **定位**：纯可选增强。不安装时所有核心能力均通过 Python 标准库与 SQLite FTS5 正常运行。
-- **推荐模型**：`Xenova/bge-m3` INT8 ONNX（约 558 MB，1024 维；隔离 `.venv` 需 `onnxruntime` CPU、`tokenizers`、`numpy`，合计约 151 MB）。
-- **启用方式**：先在独立 `.venv` 安装依赖并记录 `config.json` 中的 `semantic_runtime_python` 与 `model_root`，再在获得用户明确批准后执行 `semantic-install --model bge-m3 --approve-download`（或离线 `semantic-import`）与 `semantic-rebuild`。
-- **资源与隐私边界**：按需通过 Windows `AF_PIPE`（或 `AF_UNIX`）启动无状态编码 Worker，无网络端口、无系统服务、不自启、不缓存正文/规则；默认闲置 30 分钟自动释放，可设 `semantic-idle --minutes 0`（即用即放）或随时 `semantic-unload` 立即卸载。
+- **推荐模型**：`Xenova/bge-m3` INT8 ONNX（约 586 MB / 558.4 MiB，1024 维，固定 64 位 SHA-256 校验清单；仓库外隔离 `.venv` 需 `onnxruntime` CPU、`tokenizers`、`numpy`，合计约 150 MiB）。
+- **已实际验证的下载源（宁缺毋滥，不凑数量）**：
+
+| 分类 | `--source` 参数 | 平台 / 地址 | 验证结果与限制 |
+|---|---|---|---|
+| **官方发布源（1 个）** | `huggingface` | `https://huggingface.co/Xenova/bge-m3/resolve/4de13258303883538bd53b696b452bf8099f0858` | 5/5 文件 HTTP 206 Range + 字节精确一致（唯一独立官方宿主；`hf.co` 为重定向别名，不单列） |
+| **国内镜像（2 个）** | `modelscope` | `https://modelscope.cn/models/Xenova/bge-m3/resolve/master` | 5/5 文件字节与**完整 64 位 SHA-256 精确一致**（经 ModelScope API 及 `cdn-lfs-cn-1` 探测；本环境无大陆实网测速） |
+| **国内镜像（2 个）** | `hf-mirror` | `https://hf-mirror.com/Xenova/bge-m3/resolve/4de13258303883538bd53b696b452bf8099f0858` | 5/5 文件 HTTP 206 Range + 字节精确一致（本机出口下重定向至 `us.aws.cdn.hf.co`；大陆真实速度/稳定性未实测） |
+
+  - **已核查并排除的候选**：ModelScope `onnx-community/bge-m3-ONNX`（字节与 SHA-256 不一致，禁止混用）；Modelers 魔乐社区（404/SPA HTML）；Gitee AI（404）；GitCode HF（SSL EOF）；OpenI（401）。
+- **启用方式**：先在仓库外独立 `.venv` 安装依赖并在 `config.json` 配置 `semantic_runtime_python` 与 `model_root`，获得用户明确同意后执行 `semantic-install --model bge-m3 --source <ID> --approve-download`（支持失败重试、HTTP 206 `.part` 断点续传与 SHA-256 校验后原子落盘；也支持离线 `semantic-import`）。
+- **免维护同步与资源边界**：检索前自动增量同步派生向量索引（无新增/修订时零模型加载；撤回/删除纯 SQLite 立即清理；大批量按 16 条/批推进且保留 FTS5）；按需通过 `AF_PIPE`/`AF_UNIX` 启动无状态编码 Worker，无网络端口、无系统服务、不自启、不缓存正文/规则；默认闲置 30 分钟自动释放，支持 `semantic-idle --minutes 0`（即用即放）及 `semantic-unload`。
