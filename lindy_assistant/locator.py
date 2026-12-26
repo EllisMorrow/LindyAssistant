@@ -63,7 +63,7 @@ class PageIndex:
         return sorted(self.pages.items(), key=lambda kv: kv[0])
 
     def resolve(self, page_name: str) -> tuple[Path | None, str | None]:
-        """Resolve a logical page name to a unique file path.
+        """Resolve a logical page name to a unique file path (with NFC fallback for macOS NFD).
 
         Returns (path, error_code) where error_code is None on success,
         'ambiguous' on duplicate logical names, or 'not_found' otherwise.
@@ -73,6 +73,19 @@ class PageIndex:
         path = self.pages.get(page_name)
         if path is not None:
             return path, None
+        import unicodedata
+        nfc_name = unicodedata.normalize("NFC", page_name)
+        nfc_hits: list[Path] = []
+        for k, paths_c in self.collisions.items():
+            if unicodedata.normalize("NFC", k) == nfc_name:
+                return None, "ambiguous"
+        for k, p in self.pages.items():
+            if unicodedata.normalize("NFC", k) == nfc_name:
+                nfc_hits.append(p)
+        if len(nfc_hits) == 1:
+            return nfc_hits[0], None
+        if len(nfc_hits) > 1:
+            return None, "ambiguous"
         return None, "not_found"
 
 

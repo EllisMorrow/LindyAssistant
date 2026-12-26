@@ -218,21 +218,18 @@ def _save_config_keys(paths: StoragePaths, updates: dict[str, object]) -> None:
 
 
 def resolve_model_root(paths: StoragePaths, repo_root: Path = REPO_ROOT) -> Path:
-    """Resolve shared out-of-repo model directory (shared across Codex & Gemini)."""
+    """Resolve shared out-of-repo model directory (shared across AI clients on the same OS user)."""
     env_override = os.environ.get("LINDY_MODEL_ROOT")
     if env_override:
-        cand = Path(os.path.expandvars(env_override)).resolve()
+        cand = Path(os.path.expandvars(env_override)).expanduser().resolve()
     else:
         cfg = _load_config(paths)
         cfg_mr = cfg.get("model_root")
         if cfg_mr and not str(cfg_mr).startswith("<"):
-            cand = Path(os.path.expandvars(str(cfg_mr))).resolve()
+            cand = Path(os.path.expandvars(str(cfg_mr))).expanduser().resolve()
         else:
-            local_appdata = os.environ.get("LOCALAPPDATA")
-            if local_appdata:
-                cand = (Path(local_appdata) / "LindyAssistant" / "models").resolve()
-            else:
-                cand = (paths.data_root.parent / "models").resolve()
+            from .paths import default_model_root
+            cand = default_model_root(paths.data_root)
     if is_inside_repo(cand, repo_root):
         raise ValueError(f"Refusing to place semantic models inside repository: {cand}")
     return cand

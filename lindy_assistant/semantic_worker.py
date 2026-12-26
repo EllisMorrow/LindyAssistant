@@ -34,7 +34,7 @@ MAX_REQUEST_BYTES = 16 * 1024 * 1024
 
 def _worker_key(model_root: Path, model_id: str) -> str:
     user = os.environ.get("USERNAME") or os.environ.get("USER") or "user"
-    raw = f"{user}|{str(model_root.resolve()).lower()}|{model_id}"
+    raw = f"{user}|{os.path.normcase(str(model_root.resolve()))}|{model_id}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
@@ -302,6 +302,11 @@ def _run_server(model_root: Path, model_id: str, address: str, family: str, auth
     if family == "AF_UNIX" and Path(address).exists():
         Path(address).unlink(missing_ok=True)
     listener = Listener(address, family=family, authkey=bytes.fromhex(authkey_hex))
+    if family == "AF_UNIX":
+        try:
+            os.chmod(address, 0o600)
+        except OSError:
+            pass
 
     def _handle_conn(conn) -> None:
         is_inference = False

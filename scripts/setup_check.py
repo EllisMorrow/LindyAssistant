@@ -24,6 +24,8 @@ def _client_skill_paths() -> dict[str, list[Path]]:
             home / ".gemini" / "config" / "skills" / "LindyAssistant",
             home / ".gemini" / "antigravity" / "skills" / "LindyAssistant",
         ],
+        "gemini": [home / ".gemini" / "skills" / "LindyAssistant"],
+        "claude": [home / ".claude" / "skills" / "LindyAssistant"],
     }
 
 
@@ -59,9 +61,14 @@ def main() -> int:
         "repo_has_launcher": LAUNCHER.is_file(),
         "client_links": clients,
         "repair_hint": (
-            "If a client Skill junction is missing or broken after moving the repo, "
-            "recreate it as a directory junction pointing to <PROJECT_ROOT>\\LindyAssistant "
-            "(see docs/INSTALLATION.md)."
+            "If a client Skill link is missing or broken after moving the repo, run "
+            "`python scripts/install.py --client auto` (creates a Windows directory junction "
+            "pointing to <PROJECT_ROOT>\\LindyAssistant; see docs/INSTALLATION.md)."
+            if os.name == "nt"
+            else
+            "If a client Skill link is missing or broken after moving the repo, run "
+            "`python3 scripts/install.py --client auto` (creates a symlink pointing to "
+            "<PROJECT_ROOT>/LindyAssistant; see docs/INSTALLATION.md)."
         ),
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))

@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+APP_NAME = "LindyAssistant"
+TRIAL_APP_NAME = "LindyAssistant-Trial"
 
 
 @dataclass(frozen=True)
@@ -31,12 +34,125 @@ def is_inside_repo(candidate: Path, repo_root: Path = REPO_ROOT) -> bool:
     return norm_cand == norm_repo or norm_repo in norm_cand.parents
 
 
+def _expand_path(raw: str | Path) -> Path:
+    return Path(os.path.expandvars(str(raw))).expanduser().resolve()
+
+
+def _xdg_path(env_key: str, fallback_rel: str) -> Path:
+    val = os.environ.get(env_key, "").strip()
+    if val:
+        return Path(os.path.expandvars(val)).expanduser()
+    return Path.home() / fallback_rel
+
+
+def _has_existing_store(root: Path) -> bool:
+    """Return True if a directory already looks like a configured/used Lindy store."""
+    try:
+        return (
+            (root / "state.db").exists()
+            or (root / "config.json").is_file()
+            or (root / "bootstrap.json").is_file()
+            or (root / "graphs.json").is_file()
+        )
+    except OSError:
+        return False
+
+
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
+def _is_darwin() -> bool:
+    return sys.platform == "darwin"
+
+
+def default_bootstrap_path() -> Path | None:
+    """Locate platform-standard bootstrap.json without modifying the filesystem.
+
+    Preserves Windows `%APPDATA%\\LindyAssistant\\bootstrap.json` and checks legacy
+    `APPDATA` on POSIX first if already present so upgrades never split user stores.
+    """
+    appdata = os.environ.get("APPDATA", "").strip()
+    if appdata:
+        legacy = Path(appdata) / APP_NAME / "bootstrap.json"
+        if _is_windows() or legacy.is_file():
+            return legacy
+    if _is_windows():
+        return None
+    if _is_darwin():
+        return Path.home() / "Library" / "Application Support" / APP_NAME / "bootstrap.json"
+    cfg_boot = _xdg_path("XDG_CONFIG_HOME", ".config") / APP_NAME / "bootstrap.json"
+    if cfg_boot.is_file():
+        return cfg_boot
+    data_boot = _xdg_path("XDG_DATA_HOME", ".local/share") / APP_NAME / "bootstrap.json"
+    if data_boot.is_file():
+        return data_boot
+    return cfg_boot
+
+
+def default_data_root(*, trial: bool = False) -> Path:
+    """Return the platform-standard data root (Windows unchanged; macOS/Linux native).
+
+    Upgrade safety: if `APPDATA` is explicitly set on POSIX and already holds an
+    existing Lindy store, keep using it rather than silently creating an empty store.
+    """
+    folder = TRIAL_APP_NAME if trial else APP_NAME
+    appdata = os.environ.get("APPDATA", "").strip()
+    if _is_windows():
+        if not appdata:
+            raise RuntimeError(
+                f"APPDATA environment variable is missing{' for --trial' if trial else ' and no data_root override provided'}"
+            )
+        return (Path(appdata) / folder).resolve()
+    if appdata:
+        legacy = (Path(appdata) / folder).resolve()
+        if _has_existing_store(legacy):
+            return legacy
+    if _is_darwin():
+        return (Path.home() / "Library" / "Application Support" / folder).resolve()
+    return (_xdg_path("XDG_DATA_HOME", ".local/share") / folder).resolve()
+
+
+def default_cache_root(*, trial: bool = False) -> Path:
+    """Return the platform-standard cache root (Windows unchanged; macOS/Linux native)."""
+    folder = TRIAL_APP_NAME if trial else APP_NAME
+    local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
+    if _is_windows():
+        if local_appdata:
+            return (Path(local_appdata) / folder).resolve()
+        return (default_data_root(trial=trial) / "cache").resolve()
+    if local_appdata:
+        legacy = (Path(local_appdata) / folder).resolve()
+        if legacy.exists():
+            return legacy
+    if _is_darwin():
+        return (Path.home() / "Library" / "Caches" / folder).resolve()
+    return (_xdg_path("XDG_CACHE_HOME", ".cache") / folder).resolve()
+
+
+def default_model_root(data_root: Path | None = None) -> Path:
+    """Return the platform-standard out-of-repo directory for optional semantic models."""
+    local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
+    if _is_windows():
+        if local_appdata:
+            return (Path(local_appdata) / APP_NAME / "models").resolve()
+        if data_root is not None:
+            return (data_root.parent / "models").resolve()
+        return (default_data_root() / "models").resolve()
+    if local_appdata:
+        legacy = (Path(local_appdata) / APP_NAME / "models").resolve()
+        if legacy.exists():
+            return legacy
+    if _is_darwin():
+        return (Path.home() / "Library" / "Application Support" / APP_NAME / "models").resolve()
+    return (_xdg_path("XDG_DATA_HOME", ".local/share") / APP_NAME / "models").resolve()
+
+
 def load_bootstrap(bootstrap_path: Path | None = None) -> dict[str, object]:
     if bootstrap_path is None:
-        appdata = os.environ.get("APPDATA")
-        if not appdata:
+        bootstrap_path = default_bootstrap_path()
+        if bootstrap_path is None:
             return {}
-        bootstrap_path = Path(appdata) / "LindyAssistant" / "bootstrap.json"
     if not bootstrap_path.exists():
         return {}
     return json.loads(bootstrap_path.read_text(encoding="utf-8"))
@@ -52,19 +168,13 @@ def resolve_paths(
     boot = load_bootstrap(bootstrap_path) if (data_root_override is None and not trial) else {}
 
     if trial and data_root_override is None:
-        appdata = os.environ.get("APPDATA")
-        if not appdata:
-            raise RuntimeError("APPDATA environment variable is missing for --trial")
-        data_root = (Path(appdata) / "LindyAssistant-Trial").resolve()
+        data_root = default_data_root(trial=True)
     elif data_root_override is not None:
-        data_root = Path(os.path.expandvars(str(data_root_override))).resolve()
+        data_root = _expand_path(data_root_override)
     elif boot.get("data_root"):
-        data_root = Path(os.path.expandvars(str(boot["data_root"]))).resolve()
+        data_root = _expand_path(str(boot["data_root"]))
     else:
-        appdata = os.environ.get("APPDATA")
-        if not appdata:
-            raise RuntimeError("APPDATA environment variable is missing and no data_root override provided")
-        data_root = (Path(appdata) / "LindyAssistant").resolve()
+        data_root = default_data_root(trial=False)
 
     if is_inside_repo(data_root, repo_root):
         raise ValueError(f"Refusing to place personal data inside repository: {data_root}")
@@ -83,23 +193,18 @@ def resolve_paths(
             cfg_cache_root = None
 
     if cache_root_override is not None:
-        cache_root = Path(os.path.expandvars(str(cache_root_override))).resolve()
+        cache_root = _expand_path(cache_root_override)
     elif cfg_cache_root is not None:
-        cache_root = Path(os.path.expandvars(cfg_cache_root)).resolve()
+        cache_root = _expand_path(cfg_cache_root)
     elif trial:
-        local_appdata = os.environ.get("LOCALAPPDATA")
-        cache_root = ((Path(local_appdata) / "LindyAssistant-Trial") if local_appdata else (data_root / "cache")).resolve()
+        cache_root = default_cache_root(trial=True)
     elif boot.get("cache_root"):
-        cache_root = Path(os.path.expandvars(str(boot["cache_root"]))).resolve()
+        cache_root = _expand_path(str(boot["cache_root"]))
     elif data_root_override is not None:
-        # Never share formal LOCALAPPDATA/LindyAssistant cache/logs with an overridden data_root!
+        # Never share formal system cache/logs with an overridden data_root!
         cache_root = (data_root / "cache").resolve()
     else:
-        local_appdata = os.environ.get("LOCALAPPDATA")
-        if local_appdata:
-            cache_root = (Path(local_appdata) / "LindyAssistant").resolve()
-        else:
-            cache_root = (data_root / "cache").resolve()
+        cache_root = default_cache_root(trial=False)
 
     if is_inside_repo(cache_root, repo_root):
         raise ValueError(f"Refusing to place cache inside repository: {cache_root}")

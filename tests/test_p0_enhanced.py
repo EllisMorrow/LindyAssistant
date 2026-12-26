@@ -45,10 +45,10 @@ def resolve_data_root(custom_dir: str | None = None, repo_root: Path = REPO_ROOT
     if custom_dir:
         candidate = Path(custom_dir).resolve()
     else:
-        appdata = os.environ.get("APPDATA")
-        if not appdata:
-            raise RuntimeError("APPDATA environment variable is missing")
-        candidate = (Path(appdata) / "LindyAssistant").resolve()
+        import sys
+        sys.path.insert(0, str(repo_root))
+        from lindy_assistant.paths import default_data_root
+        candidate = default_data_root(trial=False)
 
     norm_cand = normalize_path(candidate)
     norm_repo = normalize_path(repo_root)

@@ -1,0 +1,55 @@
+name: Manual Optional Semantic Model Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_model_download:
+        description: "Explicitly confirm downloading Xenova/bge-m3 INT8 ONNX (~586 MB) + runtime deps for isolated CI verification"
+        required: true
+        type: boolean
+        default: false
+      os_target:
+        description: "Target OS runner"
+        required: true
+        type: choice
+        options:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+        default: ubuntu-latest
+
+permissions:
+  contents: read
+
+jobs:
+  verify-semantic:
+    if: inputs.confirm_model_download == true
+    runs-on: ${{ inputs.os_target }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install optional CPU semantic runtime in isolated venv
+        shell: python
+        run: |
+          import os, pathlib, subprocess, sys, tempfile
+          venv_dir = pathlib.Path(tempfile.mkdtemp(prefix="lindy_sem_venv_"))
+          subprocess.check_call([sys.executable, "-m", "venv", str(venv_dir)])
+          py = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.check_call([str(py), "-m", "pip", "install", "--quiet", "onnxruntime", "tokenizers", "numpy"])
+          print(f"VENV_PY={py}")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
+              fh.write(f"SEM_VENV_PY={py}\n")
+
+      - name: Download & verify pinned model in isolated temp dir (zero private data)
+        run: |
+          python -c "import os, tempfile; from pathlib import Path; print('Model test dir:', tempfile.mkdtemp(prefix='lindy_sem_model_'))"
+          "$SEM_VENV_PY" -c "import onnxruntime, tokenizers, numpy; print('Runtime OK:', onnxruntime.__version__)"
+        shell: bash

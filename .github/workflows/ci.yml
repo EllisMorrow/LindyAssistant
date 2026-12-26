@@ -1,0 +1,97 @@
+name: Cross-Platform CI
+
+on:
+  push:
+    branches: ["main"]
+    paths-ignore:
+      - "website/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    branches: ["main"]
+    paths-ignore:
+      - "website/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "ci-${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.10"
+          - os: windows-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.12"
+    env:
+      PYTHONUTF8: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Check setup, bilingual docs, and privacy (stdlib only)
+        run: |
+          python scripts/setup_check.py
+          python scripts/check_i18n_docs.py
+          python scripts/privacy_check.py --all
+
+      - name: Run zero-config synthetic demos (EN & ZH-CN)
+        run: |
+          python scripts/demo.py --lang en
+          python scripts/demo.py --lang zh-CN
+
+      - name: Verify full isolated regression suite
+        shell: python
+        run: |
+          import pathlib, subprocess, sys, time
+          suites = sorted(pathlib.Path("tests").glob("test_*.py"))
+          print(f"Discovered {len(suites)} test suites on {sys.platform}")
+          failed = []
+          for s in suites:
+              t0 = time.perf_counter()
+              p = subprocess.run(
+                  [sys.executable, str(s)],
+                  capture_output=True,
+                  text=True,
+                  encoding="utf-8",
+                  errors="replace",
+              )
+              dt = time.perf_counter() - t0
+              if p.returncode == 0:
+                  print(f"[PASS] {s.name:48s} {dt:6.2f}s", flush=True)
+              else:
+                  failed.append(s.name)
+                  print(f"[FAIL(rc={p.returncode})] {s.name:48s} {dt:6.2f}s", flush=True)
+                  print("--- STDOUT ---", flush=True)
+                  print((p.stdout or "")[-2000:], flush=True)
+                  print("--- STDERR ---", flush=True)
+                  print((p.stderr or "")[-2000:], flush=True)
+          print(f"SUMMARY: {len(suites) - len(failed)}/{len(suites)} PASS, failed={failed}", flush=True)
+          sys.exit(0 if not failed else 1)
+
+      - name: Verify website build & release-tag guard (Ubuntu 3.13)
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        run: python website/build.py
