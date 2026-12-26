@@ -4,6 +4,24 @@
 
 > Clean open-source baseline and concise release summary with SQLite schema compatibility notes.
 
+## v0.5.0 — Multi-Format Markdown Native Understanding & Local Rebuildable Relation Index (schema `v11` / `REL_INDEX_VERSION=1`)
+
+### Summary
+
+- **Pure-stdlib multi-format Markdown parser (`lindy_assistant/md_parse.py`)**: Detects and parses `logseq` (file-based), `tine`, `obsidian` (v1.9+ plural YAML `aliases`/`tags`), `markdown`, and `mixed` vaults; explicitly rejects Logseq DB-only (`db.sqlite`) vaults (`logseq_db_unsupported`). Supports English `,` and Chinese `，` property splitting (preserving quotes and `[[...]]`), UTF-8 BOM stripping, tab-indented properties/fences, GFM table escaped pipes (`\|`), multi-line HTML comment masking, CommonMark §4.5/§4.7/§6.3 code masking, YAML flow lists with trailing comments, nested tags, block UUIDs/Obsidian `^block-id`, embeds, attachment resolution, and role hints.
+- **Local rebuildable SQLite relation index (`lindy_assistant/relation_index.py`)**: Stored strictly outside the repo at `<CACHE_ROOT>/relations_<graph_id>.sqlite` (WAL, batched 500-file commits, 600s lock TTL, mid-edit `(mtime_ns, size_bytes)` guard, zero LLM, zero semantic model loading). Three opt-in tiers: `catalog` (default, filenames only), `metadata` (headers only), and `structure` (full syntax graph).
+- **Hardened privacy & permission isolation (verified by independent security audit & 25 regression checks)**:
+  - `exclude` files are filtered before collision detection, key disambiguation, and warnings (zero collision/count oracles; `excluded_skipped` removed).
+  - `catalog_only` pages never read headers or persist `page_props`, `aliases`, or `tags`.
+  - `_page_visible_for_rules` enforces strict most-restrictive-wins across both `page_key` and `stem` (explicit `catalog_only_pages` and unlisted subpaths never silently upgrade via stem).
+  - `resolve_target_in_index` runs an indexed O(component-size) live BFS strictly over `can_read_body` pages (zero hidden bridging or alias leaks via `exclude`/`catalog_only` pages).
+  - `get_relation_index_status` and `status` filter counts against live rules (fail-closed on `rules_unreadable`); `query_unlinked_mentions` adds symlink/escape checks and masks headers, code fences, inline code, URLs, wikilinks, embeds, tags, and HTML comments.
+  - Uses `Path.as_uri()` for `?mode=ro` SQLite URIs (safe with `#`, `?`, `%`, spaces) and recovers cleanly from mid-file corruption outside the lock.
+- **4 new CLI subcommands (`47` total)**: `index-build`, `index-status`, `index-query`, `index-prefer`. `status` adds read-only `relation_index` summary; `read` adds read-only `alias_matches` hint on `not_found`.
+- **Zero `state.db` schema change (`v11`)**: `v0.4.1` knowledge reliability invariants remain intact.
+- **13,000-page synthetic benchmark** (`tests/test_v050_relation_index.py`, Windows, zero LLM/semantic): `first_build_ms=22912.3`, `noop_scan_ms=17630.0`, `single_edit_ms=17767.6` (`processed=1`), `query_alias_ms=15.83`, `query_tag_ms=5.96`, `db_mb=9.3`.
+- **Tests**: Added `tests/test_v050_relation_index.py` (`25/25` checks; **`52`** synthetic suites total).
+
 ## v0.4.1 — Long-Term Knowledge Reliability & Lifecycle Hardening (schema `v11` / `FTS_INDEX_VERSION="4"`)
 
 ### Summary

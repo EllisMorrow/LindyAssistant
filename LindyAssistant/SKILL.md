@@ -5,7 +5,7 @@ license: GPL-3.0-only
 compatibility: Requires Python 3.10+ (stdlib + built-in sqlite3) and the companion run_lindy.py + lindy_assistant/ package in the same repository.
 metadata:
   author: EllisMorrow
-  version: "0.4.1"
+  version: "0.5.0"
   homepage: https://github.com/EllisMorrow/LindyAssistant
 ---
 
@@ -24,6 +24,7 @@ metadata:
 | "List / set default / relocated my knowledge base" · "列出/设默认/移动笔记库" | `graph-list --discover` / `graph-add --default` or `graph-default` / `graph-relocate` (confirm when uncertain; never blind `--force`) |
 | "Learn / keep studying / find gaps or conflicts" · "学习/继续学习/深入理解" | Load matching `LEARNING_GUIDE` (one language only): `status` → `task-show` → `recall --compact --include-candidates` → `scan`/`discover` → authorized `read`/`read-batch` (use `--outline` for large pages) |
 | "What changed recently?" · "看看最近改了什么" | `scan --json` (`--force-recheck` / `--recheck-images` for subtle same-size replacements) |
+| "Build / check / query multi-format graph relations (aliases, tags, backlinks, stubs, context)" · "建档/查别名/查标签/反向引用/未链接提及/上下文" | `index-status` · `index-build [--mode catalog\|metadata\|structure --set-mode]` (**ask once before upgrading `index_mode` above `catalog`**; zero LLM/BGE-M3) · `index-query --target <NAME> [--include-backlinks]` / `--tag <TAG> [--include-children]` / `--mentions <TERM>` / `--insights` / `--context --page <P> [--line N\|--block-id ID]` · `index-prefer` |
 | "Check past experience / similar cases" · "检查遗漏/找类似经验" | Default to `--include-candidates` (use `--formal-only` only when user requests formal items only). **Single-point query**: `recall --cards --include-candidates --semantic auto --limit 5 --max-chars 2000 --query <Q>` → `recall --compact --include-candidates --id <ID...>` (do NOT stack `resume` + full `--id` redundantly). **Broad/uncertain**: `recall --catalog` (L0) → `--cards` (L1) → `--compact --id` (L2) → `read`/image (L3). |
 | "Continue last session / switch AI agent" · "继续上次/接续其他 Agent" | `status` → `resume --mode daily` (read-only overview + `state_token`) → `task-list` / `task-show --task-id <ID>` → targeted `recall --compact --include-candidates`; end with `task-save --expected-rev <N> --agent <CLIENT>` (`--completed`/`--pending` take **real page names only**; put notes in `--open-questions`). |
 | "Remember correction / forget memory" · "记住纠正/撤回记忆" | Correction: `correct` (`--source-page` or `--dialogue-source`). Retract: first `recall --include-candidates --id <ID>` for full 36-char UUID + `revision`, then `retract --id <FULL_ID> --expected-rev <N> --reason ...`. |
@@ -36,7 +37,8 @@ metadata:
 1. **Lightweight Incremental Check → Recall → Fill Gaps**:
    - On the first call of a new session when initialized with `binding_verified: true` and `available: true` (unless user asked for read-only/no-scan), run one normal `scan`, then `recall --catalog` (L0 existence hint only — **never** cite L0 as evidence). Do not re-scan repeatedly in the same short session.
    - Stay silent when nothing changed. Always surface `graph_path_unavailable`, `graph_binding_unverified`, `mass_missing_detected`, `read_failed`, image changes, name collisions, rule changes, `rules_unreadable`, `rules_missing_unexpectedly`, or abnormal stale/data risks concisely. New pages default to `catalog_only`; never widen permissions implicitly.
-   - Within an already-authorized topic scope, autonomously plan reading order and keep studying without re-asking every few pages; prioritize uncovered evidence, images, conditions, and counterexamples instead of re-reading unchanged learned text. Report naturally (what was learned, discovered, or needs attention) — avoid dumping internal IDs, CLI commands, DB fields, or mechanical checklists unless asked.
+   - Within an already-authorized topic scope, autonomously plan reading order and keep studying without re-asking every few pages; prioritize uncovered evidence, images, conditions, and counterexamples instead of re-reading unchanged learned text. When a relation index exists, resolve aliases, alias groups, empty/stub pages, tag hubs, backlinks, and parent/child context via `index-query` **before** concluding a link is missing or a page is empty. Report naturally (what was learned, discovered, or needs attention) — avoid dumping internal IDs, CLI commands, DB fields, or mechanical checklists unless asked.
+   - Report coverage honestly: never turn page counts or indexing into "mastered X%". Separate indexed, authorized, read, distilled, verified, and unverified/unread scope.
 2. **Recall-First & Restrained Association**:
    - Priority order: **never miss critical conditions/corrections > relevant recall > precision/ranking > token cost > latency**.
    - Check `f.cond`/`f.exc`/`f.img`/`f.sup`/`f.corr`/`f.sup_by`/`f.ss` on L1 cards and expand before concluding. Under `--explain`, note `why: "semantic_weak"` marks marginal semantic-only hits (not hidden, inspect carefully).

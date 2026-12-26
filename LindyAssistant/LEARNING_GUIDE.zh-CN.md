@@ -192,3 +192,11 @@
 - **4 类已实现结构关系 vs 未实现关系**：L2 `recall --compact --id` 返回的 `rel` 与 L1 标志（`f.corr` / `f.sup_by` / `f.ss`）仅覆盖 4 类基于实时权限过滤的确定性单跳结构关系：`manual_correction`、`superseded_by`、`same_source_non_independent`、`supersedes`。**系统尚未内置跨条目的“独立决定性反例关系”**——涉及反例、冲突或否决条件时，仍须结合 `exceptions`、`confusable`、同页/跨页案例及宿主 AI 核验。
 - **语义高分 ≠ 逻辑一致**：本地语义模型（如 `bge-m3`）会把含义相反的否定句判定为高度相似（实测对反义句余弦约 `0.73`）。语义层仅负责跨表述**召回候选**，绝不可替代精确否定词、适用条件、例外与人工纠正核对。
 - **修订线索刷新**：`ingest`/`correct` 执行实质修订后，若存在被标 `stale` 的既有活跃线索，响应会返回 `stale_cues`（`stale_count`、`knowledge_id`、`cue_refresh_recommended: true`），不会静默复用旧线索，请按需 `cue-list --include-stale` 后用 `cue-set` 刷新。
+
+## 11. 多格式知识库、本地关系索引与诚实覆盖统计（`v0.5.0`）
+
+- **独立可重建的关系索引（零 LLM / 零 BGE-M3）**：`index-build` 在 `<cache_root>/relations_<graph_id>.sqlite` 维护结构关系，原生兼容 Logseq 文件型图谱、Tine、Obsidian（v1.9+ YAML `aliases`/`tags`）、通用 Markdown 及混合目录（显式拒绝对 Logseq DB 图谱 `db.sqlite` 直接扫描）。删除或损坏该索引不影响长期知识库 `state.db`。
+- **三级索引授权（一次性选择，默认 `catalog`，`exclude` 始终绝对优先）**：`catalog`（仅文件名与路径）→ `metadata`（仅读取页头/frontmatter 属性）→ `structure`（本地流式解析链接、标签、块定位与附件，但 `catalog_only` 正文片段绝不对 AI 暴露）。未经用户授权，不得擅自提升 `index_mode`。
+- **不再停在“空页”或“假找不到”**：研究主题或遇到未解析链接时，先调 `index-query --target <NAME>` 检查别名声明、传递别名组、空壳页共存、多义冲突、标签关联块、反向引用与嵌入；**不得**仅凭共享别名就自动合并页面身份、知识、证据或权限。
+- **标签、未链接提及与上下文**：`--tag <TAG> [--include-children]` 展开嵌套标签与标签聚合入口；`--mentions <TERM>` 按需发现未链接提及（严格区分于显式链接与独立证据）；`--insights` 发现孤立页、仅日记引用页、高关联短页与未解析引用；`--context --page <P> [--line N|--block-id ID]` 取回标题路径、父块链、子块、删除线标志及图片定位状态（`located`/`missing`/`external`，**发现图片 ≠ 视觉理解**）。
+- **诚实学习覆盖统计**：严格区分链接出现次数、去重真实页、唯一别名解析、歧义目标、标签块、反向引用、已建索引、已授权、已读主文、已展开引用、图片未读/已核验、已形成候选与已验证正式知识。**严禁**仅凭篇数或索引规模宣称“已掌握 65%/90%”。

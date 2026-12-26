@@ -1,13 +1,13 @@
 [English](CLI-REFERENCE.md) · [简体中文](CLI-REFERENCE.zh-CN.md)
 
-# CLI 命令参考（`v0.4.0` / schema `v11`）
+# CLI 命令参考（`v0.5.0` / schema `v11` / `REL_INDEX_VERSION=1`）
 
 > 所有参数均经 `python LindyAssistant/run_lindy.py <cmd> --help` 与源码逐项核对。  
 > **快速合成体验**（免长参数）：`python scripts/demo.py [--json]`（仅标准库，使用 `examples/demo_garden/` 与自动清理的唯一临时目录）。  
 > 通用数据参数：多数命令支持 `--data-root <DIR>`（显式指定目录）、`--trial`（自动隔离到 `<APPDATA>\LindyAssistant-Trial`）与 `--json`（结构化 JSON 输出）。  
 > 统一调用前缀：`python "<SKILL_DIR>/run_lindy.py" <cmd> ...`（路径含中文或空格请加引号）。
 
-## 命令总览（共 43 个子命令）
+## 命令总览（共 47 个子命令）
 
 | 分组 | 子命令 | 可能本地写入 |
 |---|---|---|
@@ -17,6 +17,7 @@
 | 权限规则 | `rules-set`、`rules-show` | `rules-show` **零写入**；`rules-set` 写规则并隔离/脱敏派生 Markdown |
 | 扫描与读取 | `scan`、`discover`、`read`、`read-batch`、`image-hash` | `scan`/`discover` 建/开 SQLite 与缓存；`read`/`read-batch` 索引未命中时写缓存；`image-hash` 零写入 |
 | 知识与检索 | `ingest`、`correct`、`retract`、`recall`、`resume`、`cue-set`、`cue-list`、`index-rebuild` | `ingest`/`correct`/`retract`/`cue-set`/`index-rebuild` 写 SQLite（与派生视图）；`recall`/`resume`/`cue-list` **未建库时不建库** |
+| 本地关系索引（`v0.5.0`） | `index-build`、`index-status`、`index-query`、`index-prefer` | `index-status`/`index-query` **零写入**；`index-build` 写派生 `<cache_root>/relations_<graph_id>.sqlite`（`--set-mode` 写 `config.json`）；`index-prefer` 写 `config.json` |
 | 可选离线语义 | `semantic-status`、`semantic-decline`、`semantic-install`、`semantic-import`、`semantic-verify`、`semantic-switch`、`semantic-rebuild`、`semantic-remove`、`semantic-idle`、`semantic-unload` | `semantic-status`/`semantic-verify` **零写入**（不拉起 Worker、不重置闲置计时）；其余按需写配置/模型目录/派生向量库或释放进程 |
 | 任务检查点 | `task-save`、`task-list`、`task-show` | `task-list`/`task-show` **零写入**（`task-list` 以 `mode=ro` 校验权限并隐藏受限自由文本）；`task-save` 写检查点 |
 | 备份与迁移 | `backup-export`、`backup-verify`、`backup-restore` | `backup-verify` 零写入；其余写归档或目标空目录 |
@@ -27,7 +28,7 @@
 
 ### `status` / `doctor`
 - **参数**：`[--data-root DIR] [--trial] [--deep] [--json]`
-- **用途**：纯只读查看 `initialized`、`env_state`（`missing_dir` / `empty_dir` / `config_only_no_db` / `db_corrupt` / `unverified_restore` / `initialized`）、`version`、`schema_version`、`instance_id`、`env_mode`、`data_root`、`cache_root`、默认图谱与工具状态。`doctor` 额外汇总工作流健康度与 Skill 存在性；`--deep` 会执行外部工具运行时只读探活。遇 `db_corrupt` 返回 `ok: false`（`rc=2`）。
+- **用途**：纯只读查看 `initialized`、`env_state`（`missing_dir` / `empty_dir` / `config_only_no_db` / `db_corrupt` / `unverified_restore` / `initialized`）、`version`、`schema_version`、`instance_id`、`env_mode`、`data_root`、`cache_root`、默认图谱、工具状态，以及默认图谱存在时的只读 `relation_index` 摘要（`exists`、`status`、`index_mode`、`total_indexed_pages`、`needs_rebuild`）。`doctor` 额外汇总工作流健康度与 Skill 存在性；`--deep` 会执行外部工具运行时只读探活。遇 `db_corrupt` 返回 `ok: false`（`rc=2`）。
 - **示例**：`python LindyAssistant/run_lindy.py doctor --trial --json`
 
 ### `tine-doctor`
@@ -101,6 +102,7 @@
   - 同名冲突 `ambiguous` 在 `auto` 与 `tine` 下均拒绝静默读取。
   - `--offset`/`--limit-chars` **必须**配合 `--no-expand` 使用（展开模式下会明确拒绝 `offset_limit_requires_no_expand`）。
   - `--no-expand` 返回 `primary_fingerprint`；展开模式返回 `fingerprint`。
+  - 当页面返回 `not_found` 且本地已建关系索引时，只读附带 `alias_matches` 提示已授权匹配的主页（不自动跳转读取，不泄露 `exclude` / `catalog_only` 目标）。
 
 ### `read-batch`
 - **参数**：`--pages <P1> [P2 ...] [--graph G] [--rules JSON] [--no-expand] [--outline] [--fresh-index] [--data-root DIR] [--trial] [--json]`
@@ -179,6 +181,13 @@
 ### `index-rebuild`
 - **参数**：`[--graph G] [--data-root DIR] [--trial] [--json]`
 - **用途**：纯本地从 SQLite `knowledge_items`/`knowledge_sources` 重建可派生的 FTS5 检索索引 `knowledge_fts`（无需 AI 重新学习原始资料；自动跳过 `withdrawn` 与 `isolated` 条目；`doctor` 可只读查看 `fts5_available` 与 `fts_indexed_count`）。
+
+### 本地关系索引（`v0.5.0`，`REL_INDEX_VERSION=1`，零 LLM / 零语义模型）
+
+- `index-build [--graph G] [--mode {catalog,metadata,structure}] [--vault-format {auto,logseq_file,logseq_db,tine,obsidian,markdown,mixed}] [--force-recheck] [--full-rebuild] [--set-mode] [--data-root DIR] [--trial] [--json]`：按增量指纹/状态构建可重建本地关系索引 `<cache_root>/relations_<graph_id>.sqlite`。默认 `catalog`（或已保存偏好）；`metadata` 与 `structure` 须用户显式授权；`--set-mode` 将模式持久化至 `config.json`。显式拒绝纯数据库版 Logseq（`logseq_db_unsupported`）。
+- `index-status [--graph G] [--data-root DIR] [--trial] [--json]`：纯只读查看 `<cache_root>/relations_<graph_id>.sqlite` 状态（`exists`、`status`、`index_mode`、`total_indexed_pages`、`needs_rebuild`）。
+- `index-query [--graph G] [--target <名称或别名>] [--tag <标签> [--include-children]] [--mentions <术语>] [--insights] [--context --page <页面> [--line N | --block-id ID]] [--include-backlinks] [--include-neighbors] [--max-chars 1800] [--limit 30] [--rules JSON] [--data-root DIR] [--trial] [--json]`：受实时持久化规则约束的只读查询（撤权无需重建索引即生效）：L1 页面/别名组概览、精确或层级标签查询、授权正文页未链接提及按需扫描、图谱洞察（孤岛/仅日记/短桩/多图/未解析引用）以及含附件的块级上下文。
+- `index-prefer [--graph G] [--alias <别名> --page <页面>] [--clear] [--list] [--data-root DIR] [--trial] [--json]`：在 `config.json` 中查看、设置或清除冲突别名的显式消歧偏好。
 
 ---
 

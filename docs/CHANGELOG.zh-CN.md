@@ -4,6 +4,24 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.5.0 — 多格式知识库原生理解与本地可重建关系索引（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+### 变更摘要
+
+- **纯标准库多格式 Markdown 解析器（`lindy_assistant/md_parse.py`）**：原生识别 `logseq`（文件版）、`tine`、`obsidian`（v1.9+ 复数 YAML `aliases`/`tags`）、`markdown` 与 `mixed` 知识库；显式拒绝纯数据库版 Logseq（`logseq_db_unsupported`）。支持中英文逗号属性拆分（保护引号与 `[[...]]`）、UTF-8 BOM 剥离、Tab 缩进属性与代码块、GFM 表格转义管道符（`\|`）、多行 HTML 注释屏蔽、CommonMark §4.5/§4.7/§6.3 代码屏蔽、带行尾注释的 YAML 流式列表、嵌套标签、块 UUID / Obsidian `^block-id`、嵌入、附件定位与角色提示。
+- **本地可重建 SQLite 关系索引（`lindy_assistant/relation_index.py`）**：独立存放在仓库外 `<cache_root>/relations_<graph_id>.sqlite`（WAL、500 文件分批提交、600s 锁超时、扫描期 `(mtime_ns, size_bytes)` 并发防抖、零 LLM、零语义模型调用）。提供 `catalog`（默认，仅文件名）、`metadata`（仅头部）与 `structure`（完整语法图）三档显式授权模式。
+- **隐私与权限隔离加固（经独立安全审计与 25 项回归验证）**：
+  - `exclude` 文件在碰撞检测、主键消歧与告警之前过滤（消除碰撞/数量侧信道，移除 `excluded_skipped`）。
+  - `catalog_only` 页面绝不读取文件头，也不落盘 `page_props`、`aliases` 或 `tags`。
+  - `_page_visible_for_rules` 在 `page_key` 与 `stem` 双维度强制最严格合并（显式 `catalog_only_pages` 与未列子路径绝不因 stem 匹配而隐式提权）。
+  - `resolve_target_in_index` 改为基于索引的 `O(连通分量)` 实时 BFS，严格限定在当前 `can_read_body` 页面内计算传递别名组（杜绝借道 `exclude`/`catalog_only` 桥接或泄露别名）。
+  - `get_relation_index_status` 与 `status` 按实时规则过滤统计计数（`rules_unreadable` 默认拒绝）；`query_unlinked_mentions` 补充软链/越界校验并屏蔽头部、代码块、行内代码、URL、双链/嵌入、标签与 HTML 注释。
+  - SQLite `?mode=ro` URI 统一改用 `Path.as_uri()`（兼容含 `#`、`?`、`%` 与空格路径），并修复了锁定范围内递归重建导致自锁的问题，支持文件中部损坏自动重建恢复。
+- **新增 4 个 CLI 子命令（共 `47` 个）**：`index-build`、`index-status`、`index-query`、`index-prefer`。`status` 新增只读 `relation_index` 摘要；`read` 在 `not_found` 时只读附带 `alias_matches` 提示。
+- **`state.db` schema 保持 `v11` 不变**：完全兼容 `v0.4.1` 知识可靠性不变量。
+- **13,000 页合成基准**（`tests/test_v050_relation_index.py`，Windows，零 LLM/语义）：`first_build_ms=22912.3`、`noop_scan_ms=17630.0`、`single_edit_ms=17767.6`（`processed=1`）、`query_alias_ms=15.83`、`query_tag_ms=5.96`、`db_mb=9.3`。
+- **新增回归测试**：新增 `tests/test_v050_relation_index.py`（`25/25` 项通过；全量共 **`52`** 套合成隔离测试）。
+
 ## v0.4.1 — 长期知识可靠性与生命周期专项修复（schema 保持 `v11` / `FTS_INDEX_VERSION="4"`）
 
 ### 变更摘要

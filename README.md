@@ -15,7 +15,7 @@
 
 Your knowledge should outlive any single chat window, model, or AI client.
 
-[![Version](https://img.shields.io/badge/version-v0.4.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
+[![Version](https://img.shields.io/badge/version-v0.5.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.md)
@@ -174,7 +174,7 @@ The core runs with **zero ML dependencies**. When you want stronger paraphrased,
 |---|---|
 | **Start here** | [Quick Start](docs/QUICK-START.md) · [Installation](docs/INSTALLATION.md) · [User Guide](docs/USER-GUIDE.md) · [FAQ](docs/FAQ.md) · [Trial Guide](docs/TRIAL-GUIDE.md) |
 | **AI Agents** | [Agent Setup](docs/AGENT-SETUP.md) · [Agent Onboarding](docs/AGENT-ONBOARDING.md) · [SKILL.md](LindyAssistant/SKILL.md) · [Learning Guide](LindyAssistant/LEARNING_GUIDE.md) |
-| **Reference** | [CLI Reference (43 commands)](docs/CLI-REFERENCE.md) · [Architecture](docs/ARCHITECTURE.md) · [Permissions](docs/PERMISSIONS.md) · [Semantic Models](docs/SEMANTIC-MODELS.md) · [Privacy & Security](docs/PRIVACY-AND-SECURITY.md) |
+| **Reference** | [CLI Reference (47 commands)](docs/CLI-REFERENCE.md) · [Architecture](docs/ARCHITECTURE.md) · [Permissions](docs/PERMISSIONS.md) · [Semantic Models](docs/SEMANTIC-MODELS.md) · [Privacy & Security](docs/PRIVACY-AND-SECURITY.md) |
 | **Ops & Extending** | [Multi-Agent & Migration](docs/MULTI-AGENT-AND-MIGRATION.md) · [External Tools](docs/EXTERNAL-TOOLS.md) · [Extending Tools](docs/EXTENDING-TOOLS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | **Project & i18n** | [Roadmap](docs/ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Glossary & i18n](docs/GLOSSARY-AND-I18N.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md) |
 

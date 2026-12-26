@@ -202,7 +202,7 @@
 
 ## 可选：命令行参数补充与进阶文档
 
-- 不支持 Skill 的 AI 或想手动操作时，全部 43 个命令见 [CLI-REFERENCE.md](CLI-REFERENCE.md)。
+- 不支持 Skill 的 AI 或想手动操作时，全部 47 个命令（含 `v0.5.0` 可选本地关系索引 `index-build` / `index-status` / `index-query` / `index-prefer`）见 [CLI-REFERENCE.md](CLI-REFERENCE.md)。
 - 想接入 Tine / Caelune / QuickKV 或你自己的 MCP / CLI，见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md) 与 [EXTENDING-TOOLS.md](EXTENDING-TOOLS.md)。
 - 多电脑迁移与多 Agent 协作细节，见 [MULTI-AGENT-AND-MIGRATION.md](MULTI-AGENT-AND-MIGRATION.md)。
 - 遇到报错、同名冲突、同步缺失或恢复拦截，见 [TROUBLESHOOTING.md](TROUBLESHOOTING.md)。

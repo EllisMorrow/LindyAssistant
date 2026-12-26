@@ -15,7 +15,7 @@
 - **Platform support status**:
   - **Windows 10/11**: Fully verified on the development host (directory junctions, `AF_PIPE` IPC, CLI, and test suite).
   - **macOS / Linux**: Core engine uses Python stdlib only (symlinks in `scripts/install.py`, `AF_UNIX` IPC in `semantic_worker.py`). **Desktop client Skill links and external Windows-only tools are unverified on macOS/Linux hosts.** When `APPDATA` is unset, pass `--data-root <DIR>` explicitly (cache defaults to `<DIR>/cache`); otherwise commands exit with an error instead of writing to an unexpected location.
-- **Note folder layout**: The scanner recursively indexes `.md` files inside `<GRAPH_DIR>/pages/` and `<GRAPH_DIR>/journals/` only (loose root `.md` files and arbitrary folder names are ignored). Tine is optional — see [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md).
+- **Note folder layout**: The scanner recursively indexes `.md` files inside `<GRAPH_DIR>/pages/` and `<GRAPH_DIR>/journals/` only (loose root `.md` files and arbitrary folder names are ignored). For `v0.5.0` multi-format relation indexing (`index-build`), Logseq file-based, Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults are supported natively; **Logseq DB-only (`db.sqlite`) vaults are explicitly rejected (`logseq_db_unsupported`)**. Tine is optional — see [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md).
 
 ---
 
@@ -107,7 +107,7 @@ Copy `config.example.json` to `<DATA_ROOT>/config.json` to configure optional ex
 
 1. Back up long-term assets first with `backup-export`.
 2. Pull or replace the code under `<PROJECT_ROOT>` (because every Skill client links to the same physical directory, relinking is usually unnecessary).
-3. Run `status --json` from each client and confirm matching `version` (`0.4.0`) and `schema_version` (`11`). When a schema migration occurs, `open_store` creates a WAL-safe `state.db.bak-v<N>` backup automatically and refuses to open a newer schema with an older binary.
+3. Run `status --json` from each client and confirm matching `version` (`0.5.0`) and `schema_version` (`11`). When a schema migration occurs, `open_store` creates a WAL-safe `state.db.bak-v<N>` backup automatically and refuses to open a newer schema with an older binary.
 
 ---
 

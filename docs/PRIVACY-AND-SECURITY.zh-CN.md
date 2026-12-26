@@ -8,8 +8,8 @@
 
 ## 1. 本地存储 vs 云端宿主 AI 边界
 
-- **数据保存在本地**：原始笔记在 `<GRAPH_DIR>` 内始终只读且不被修改。SQLite 权威知识库（`state.db`）、权限规则、任务检查点、FTS5 索引以及可选的派生向量库都存放在仓库外的 `<DATA_ROOT>` 与 `<CACHE_ROOT>`。
-- **本地存储 ≠ 离线推理**：林迪助手自身**不内置大语言模型**，也**不发起任何后台联网请求**。但如果你接入的宿主 AI 客户端（Codex、Gemini CLI / Antigravity、Claude Code 等）使用云端模型，**经你授权读取的正文、召回结果或图片仍会发送给对应模型服务商**，受其隐私政策约束。
+- **数据保存在本地**：原始笔记在 `<GRAPH_DIR>` 内始终只读且不被修改。SQLite 权威知识库（`state.db`）、权限规则、任务检查点、FTS5 索引、可选本地关系索引（`relations_<graph_id>.sqlite`）以及可选的派生向量库都存放在仓库外的 `<DATA_ROOT>` 与 `<CACHE_ROOT>`。
+- **本地存储 ≠ 离线推理**：林迪助手自身**不内置大语言模型**，也**不发起任何后台联网请求**；可选本地关系索引（`index-build`）完全由纯标准库 SQLite 完成，零 LLM、零语义模型调用。但如果你接入的宿主 AI 客户端（Codex、Gemini CLI / Antigravity、Claude Code 等）使用云端模型，**经你授权读取的正文、召回结果或图片仍会发送给对应模型服务商**，受其隐私政策约束。
 - **先用虚构数据试跑**：接入新 AI 客户端时，建议先通过 `python scripts/demo.py`（虚构园艺笔记 `examples/demo_garden/`）或独立的 `--trial` 试用库验证流程。
 
 ---

@@ -1,6 +1,6 @@
 [English](ARCHITECTURE.md) · [简体中文](ARCHITECTURE.zh-CN.md)
 
-# 架构设计、模块职责与工具调度（`v0.4.0` / schema `v11`）
+# 架构设计、模块职责与工具调度（`v0.5.0` / schema `v11` / `REL_INDEX_VERSION=1`）
 
 > **系统分工**：`LindyAssistant/SKILL.md` 提供 AI 操作规范入口，宿主 AI Agent 负责理解、推理与（按需）视觉分析，配套 `lindy_assistant/` Python 标准库程序负责存储、权限、检索、追溯与接力；SQLite 与 Markdown 保存用户长期资产；外部可选 CLI/MCP（如 Tine、Caelune、QuickKV 及保留兼容位 `lindy_engine` 的自有研究 CLI）按需编排。
 
@@ -12,6 +12,8 @@
 | `lindy_assistant/fsutil.py` | 原子文件替换（`atomic_write_text`）与可回收崩溃残留锁的短时合作文件锁（`file_lock`） |
 | `lindy_assistant/locator.py` | 共享页面定位器：递归遍历 `pages/`、`journals/` 与多级子目录；防联接循环与路径越界；同名冲突 `ambiguous`；基于 `dir_mtimes` 校验的 `PageIndex` 缓存 |
 | `lindy_assistant/parser.py` | Logseq 大纲解析、块引用/嵌入受控展开（含深度/字符/展开预算）、附件路径提取与大页面大纲摘要 |
+| `lindy_assistant/md_parse.py` | 纯标准库多格式 Markdown 解析器（`v0.5.0`）：图谱格式探测（`logseq_file`/`logseq_db`/`tine`/`obsidian`/`markdown`/`mixed`）、CommonMark §4.5/§4.7/§6.3 代码屏蔽、YAML Frontmatter 子集、Logseq/Tine 页面与块属性（兼容中英文逗号）、嵌套标签、双链/MD/嵌入/图片引用、删除线与角色提示 |
+| `lindy_assistant/relation_index.py` | 可重建本地 SQLite 关系索引（`<cache_root>/relations_<graph_id>.sqlite`，`REL_INDEX_VERSION=1`，WAL、分批提交、零 LLM/零语义）：`catalog`/`metadata`/`structure` 三档模式、传递双向防环别名组、O(1) 引用解析、实时规则过滤、图谱洞察、按需未链接提及与块上下文 |
 | `lindy_assistant/scope.py` | 五类权限边界（`core` / `progressive` / `reference` / `catalog_only` / `exclude`），持久规则与参数最严格合并 |
 | `lindy_assistant/fingerprint.py` | 展开/主文 SHA-256 指纹与增量变更判定 |
 | `lindy_assistant/graphs.py` | 仓库外多图谱注册（`graphs.json`）、默认图谱解析、结构签名与多重身份迁移验证（`relocate`） |
@@ -55,3 +57,14 @@
 - **仓库外维护**：`<data_root>/graphs.json` 保存 `graph_id -> path` 与隐私安全的哈希结构签名（无明文标题）。`v0.3.12` 起采用位移不变的 **Bottom-k MinHash**（`sig_version: 2`, `bottom_k_sha256_v2`, `k=128`）并安全兼容旧版 `v1` 步长签名（全集包含率 × 页数比例，校验通过后自动升级为 `v2`）。
 - **多重身份验证**：`graph-relocate` 联合校验结构签名、已授权页面的 `primary_fingerprint` 与 `block_index` UUID 以及原目录是否存在；不降低阈值（`0.6`），不默认使用 `--force`。
 - **可选外部工具**：`graph-list --discover` 仅查已知配置；`--probe-caelune` 调用 Caelune 只读 CLI；QuickKV 通过 `qkv-search` 提供只读术语辅助。
+
+## 5. 多格式知识库兼容矩阵（`v0.5.0`）
+
+| 知识库格式 | 探测与支持状态 | 说明 |
+|---|---|---|
+| **Logseq（文件版）** | 完整原生支持 | 首块页面属性、块 UUID、`((uuid))`、`{{embed}}`、`#[[多词标签]]`、`../assets/` |
+| **Logseq（纯数据库版 `db.sqlite`）** | 显式拒绝（`logseq_db_unsupported`） | 无法按纯 Markdown 文件安全读取与建档 |
+| **Tine** | 原生 Markdown + 可选只读 CLI | 原生支持传递双向别名组；本地 `tine` CLI 可只读探测（MCP 工具规范未在公开文档确认） |
+| **Obsidian（v1.9+）** | 原生 Markdown + YAML 子集 | 复数 YAML 列表（`aliases`/`tags`，v1.9+ 已移除单数键）、`[[page#h]]`、`[[page#^id]]`、`![[img\|400]]`；复杂 YAML 标 `complex_yaml_unsupported` |
+| **通用 Markdown** | 原生支持 | CommonMark §4.5/§4.7/§6.3 代码屏蔽、ATX 标题、标准/引用式链接与图片、GFM 表格 |
+| **混合知识库** | 原生支持（`mixed`） | 按文件安全组合解析规则，严格执行 `exclude` 与 `logseq_db_unsupported` |

@@ -12,7 +12,7 @@
 - **已充分实测平台**：Windows 10/11 + Python 3.10+（推荐 3.11–3.13，确认 `python --version` 可用；如未安装，请引导用户从 Python 官方渠道安装或说明限制，勿未经授权修改系统级设置）
 - **Git（可选）**：仅在使用仓库克隆/更新方式时需要；若用户提供项目压缩包，解压即可直接运行
 - **其他平台（Linux/macOS）**：核心逻辑使用标准库；**本机实测验证范围仅限 Windows**（缺少 `APPDATA` 环境变量时，未指定 `--data-root` 或使用 `--trial` 会直接报错退出，**必须**显式传入 `--data-root <DIR>`，缓存自动落于 `<DIR>/cache`）。桌面端 Skill 联接与外部 Windows 工具在 Linux/macOS 尚未实测。
-- **笔记目录结构边界**：仅递归扫描 `<GRAPH_DIR>/pages/` 与 `<GRAPH_DIR>/journals/` 内的 `.md` 文件（不扫描散装根目录或其他目录名）；Tine 非必需，详见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md)。
+- **笔记目录结构边界**：仅递归扫描 `<GRAPH_DIR>/pages/` 与 `<GRAPH_DIR>/journals/` 内的 `.md` 文件（不扫描散装根目录或其他目录名）。`v0.5.0` 可选关系索引（`index-build`）原生支持 Logseq 文件版、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合知识库；**纯数据库版 Logseq（`db.sqlite`）会被显式拒绝（`logseq_db_unsupported`）**。Tine 非必需，详见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md)。
 - **可选外部工具**：`Tine Beta`、`Caelune-MCP`、`QuickKV` 等（缺失时自动降级，官方入口与作者私人扩展说明统一见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md)）
 
 ## 2. 全新电脑首次部署

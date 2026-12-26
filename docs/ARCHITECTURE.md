@@ -1,6 +1,6 @@
 [English](ARCHITECTURE.md) · [简体中文](ARCHITECTURE.zh-CN.md)
 
-# Architecture, Module Boundaries & Tool Orchestration (`v0.4.0` / schema `v11`)
+# Architecture, Module Boundaries & Tool Orchestration (`v0.5.0` / schema `v11` / `REL_INDEX_VERSION=1`)
 
 > **Separation of responsibilities**: `LindyAssistant/SKILL.md` provides the AI workflow contract; the host AI agent handles reasoning and (when capable) vision; the local `lindy_assistant/` Python stdlib package handles storage, permissions, retrieval, provenance, and handoff; SQLite and derived Markdown persist long-term assets; optional external CLIs/MCPs (Tine, Caelune, QuickKV, and the `lindy_engine` compatibility slot) plug in on demand.
 
@@ -13,6 +13,8 @@
 | `lindy_assistant/fsutil.py` | Atomic file replacement (`atomic_write_text` / `atomic_write_json`) and short cooperative file locks with stale-lock recovery (`file_lock`). |
 | `lindy_assistant/locator.py` | Shared page locator: recursively walks `pages/` and `journals/` (nested subfolders), guards against junction/symlink loops and path escapes, flags `ambiguous` collisions, and validates `PageIndex` caches via `dir_mtimes`. |
 | `lindy_assistant/parser.py` | Logseq outline parser, controlled block-ref/embed expansion (depth, char, and count budgets), attachment extraction, and large-page outline summaries. |
+| `lindy_assistant/md_parse.py` | Pure-stdlib multi-format Markdown parser (`v0.5.0`): vault format detection (`logseq_file`, `logseq_db`, `tine`, `obsidian`, `markdown`, `mixed`), CommonMark §4.5/§4.7/§6.3 code masking, YAML frontmatter subset, Logseq/Tine page & block properties (English `,` & Chinese `，`), tags/nested tags, wiki/MD/embed/image links, and struck/role hints. |
+| `lindy_assistant/relation_index.py` | Rebuildable local SQLite relation index (`<CACHE_ROOT>/relations_<graph_id>.sqlite`, `REL_INDEX_VERSION=1`, WAL, batched commits, zero LLM/semantic): `catalog`/`metadata`/`structure` modes, transitive bidirectional cycle-safe `alias_groups`, O(1) ref resolution, live permission enforcement, insights, on-demand unlinked mentions, and block context. |
 | `lindy_assistant/scope.py` | Five-scope permission model (`core` / `progressive` / `reference` / `catalog_only` / `exclude`) with strict most-restrictive-wins merging between persisted ceiling rules and CLI rules. |
 | `lindy_assistant/fingerprint.py` | Expanded and primary-only SHA-256 fingerprints and incremental change detection. |
 | `lindy_assistant/graphs.py` | Out-of-repo multi-graph registry (`graphs.json`), default graph lookup, structural signatures, and multi-signal relocation verification (`relocate`). |
@@ -57,3 +59,14 @@
 - **Out-of-repo registry**: `<DATA_ROOT>/graphs.json` stores `graph_id -> path` and privacy-safe hashed structural signatures (no plaintext titles). Uses order-invariant **Bottom-k MinHash** (`sig_version: 2`, `bottom_k_sha256_v2`, `k=128`) and seamlessly upgrades legacy `v1` signatures after verification.
 - **Multi-signal relocation**: `graph-relocate` checks structural signature (threshold `0.6`), authorized `primary_fingerprint` and `block_index` UUIDs, and whether the old path still exists. Never uses `--force` by default.
 - **External tool discovery**: `graph-list --discover` inspects known configs only; `--probe-caelune` invokes Caelune read-only; QuickKV powers `qkv-search`.
+
+## 5. Multi-Format Vault Compatibility Matrix (`v0.5.0`)
+
+| Vault Format | Detection & Support Status | Notes |
+|---|---|---|
+| **Logseq (file-based)** | Full native support | First-block page properties, block UUIDs, `((uuid))`, `{{embed}}`, `#[[multi word]]`, `../assets/` |
+| **Logseq (DB-only `db.sqlite`)** | Explicitly rejected (`logseq_db_unsupported`) | Cannot be live-parsed/edited safely as flat Markdown files |
+| **Tine** | Native Markdown + optional read-only CLI | Alias groups (transitive, bidirectional) supported natively; local CLI probes work read-only (MCP status unverified in public docs) |
+| **Obsidian (v1.9+)** | Native Markdown + YAML subset | Plural YAML lists (`aliases`, `tags`; legacy singular removed in v1.9+), `[[page#h]]`, `[[page#^id]]`, `![[img\|400]]`; flags `complex_yaml_unsupported` |
+| **Generic Markdown** | Native support | CommonMark §4.5/§4.7/§6.3 code masking, ATX headings, standard/reference links & images, GFM tables |
+| **Mixed vaults** | Native support (`mixed`) | Combines rules safely per file while rejecting `exclude` and `logseq_db_unsupported` |

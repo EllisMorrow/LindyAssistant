@@ -1,13 +1,13 @@
 [English](CLI-REFERENCE.md) · [简体中文](CLI-REFERENCE.zh-CN.md)
 
-# CLI Reference (`v0.4.0` / schema `v11`)
+# CLI Reference (`v0.5.0` / schema `v11` / `REL_INDEX_VERSION=1`)
 
 > All flags and JSON keys below are verified against `lindy_assistant/__main__.py` and `python LindyAssistant/run_lindy.py <cmd> --help`.  
 > **Quick synthetic demo**: `python scripts/demo.py [--json]` (stdlib only, uses `examples/demo_garden/` and an auto-cleaned temp dir).  
 > **Global flags**: Most subcommands accept `--data-root <DIR>`, `--trial` (isolates to `<APPDATA>/LindyAssistant-Trial`), and `--json`. Any subcommand also accepts the global language flag **`--lang {en,zh-CN}`** (or `LINDY_LANG`; defaults to `en` when locale is non-Chinese; **never** changes JSON field names, enum values, IDs, or error codes).  
 > **Standard invocation**: `python "<SKILL_DIR>/run_lindy.py" <cmd> ...` (quote paths containing spaces or non-ASCII characters).
 
-## Command Overview (43 Subcommands)
+## Command Overview (47 Subcommands)
 
 | Group | Subcommands | Local Writes |
 |---|---|---|
@@ -17,6 +17,7 @@
 | Scope & Permissions | `rules-set`, `rules-show` | `rules-show`: **zero writes**; `rules-set` saves rules and isolates/redacts derived Markdown |
 | Scan & Read | `scan`, `discover`, `read`, `read-batch`, `image-hash` | `scan`/`discover` open/create SQLite & cache; `read`/`read-batch` write cache on miss; `image-hash`: zero writes |
 | Knowledge & Retrieval | `ingest`, `correct`, `retract`, `recall`, `resume`, `cue-set`, `cue-list`, `index-rebuild` | `ingest`/`correct`/`retract`/`cue-set`/`index-rebuild` write SQLite (and derived views); `recall`/`resume`/`cue-list` **never create a missing DB** |
+| Local Relation Index (`v0.5.0`) | `index-build`, `index-status`, `index-query`, `index-prefer` | `index-status`/`index-query`: **zero writes**; `index-build` writes derived `<CACHE_ROOT>/relations_<graph_id>.sqlite` (optional `--set-mode` writes `config.json`); `index-prefer` writes `config.json` |
 | Optional Offline Semantic | `semantic-status`, `semantic-decline`, `semantic-install`, `semantic-import`, `semantic-verify`, `semantic-switch`, `semantic-rebuild`, `semantic-remove`, `semantic-idle`, `semantic-unload` | `semantic-status`/`semantic-verify`: **zero writes** (never spawn worker or reset idle timer); others update config, model dir, vector DB, or unload worker |
 | Task Checkpoints | `task-save`, `task-list`, `task-show` | `task-list`/`task-show`: **zero writes** (`task-list` verifies rules via `mode=ro` and redacts restricted free text); `task-save` writes checkpoint |
 | Backup & Restore | `backup-export`, `backup-verify`, `backup-restore` | `backup-verify`: zero writes; others write archive or empty target directory |
@@ -27,7 +28,7 @@
 
 ### `status` / `doctor`
 - **Flags**: `[--data-root DIR] [--trial] [--deep] [--json]`
-- **Purpose**: Read-only check returning `initialized`, `env_state` (`missing_dir` / `empty_dir` / `config_only_no_db` / `db_corrupt` / `unverified_restore` / `initialized`), `version`, `schema_version`, `instance_id`, `env_mode`, `data_root`, `cache_root`, default graph, and tool status. `doctor` adds workflow health and Skill presence; `--deep` probes external tool runtimes read-only. Returns `ok: false` (`rc=2`) on `db_corrupt`.
+- **Purpose**: Read-only check returning `initialized`, `env_state` (`missing_dir` / `empty_dir` / `config_only_no_db` / `db_corrupt` / `unverified_restore` / `initialized`), `version`, `schema_version`, `instance_id`, `env_mode`, `data_root`, `cache_root`, default graph, tool status, and (when a default graph exists) read-only `relation_index` summary (`exists`, `status`, `index_mode`, `total_indexed_pages`, `needs_rebuild`). `doctor` adds workflow health and Skill presence; `--deep` probes external tool runtimes read-only. Returns `ok: false` (`rc=2`) on `db_corrupt`.
 - **Example**: `python LindyAssistant/run_lindy.py --lang en doctor --trial --json`
 
 ### `tine-doctor`
@@ -101,6 +102,7 @@
   - `ambiguous` collisions refuse silent reads in both `auto` and `tine` modes.
   - `--offset` / `--limit-chars` **require** `--no-expand` (otherwise returns `offset_limit_requires_no_expand`).
   - `--no-expand` returns `primary_fingerprint`; expanded mode returns `fingerprint`.
+  - When a page returns `not_found` and a local relation index exists, read-only `alias_matches` hints suggest authorized matching owner pages (never auto-reads or leaks `exclude` / `catalog_only` targets).
 
 ### `read-batch`
 - **Flags**: `--pages <P1> [P2 ...] [--graph G] [--rules JSON] [--no-expand] [--outline] [--fresh-index] [--data-root DIR] [--trial] [--json]`
@@ -168,6 +170,13 @@
 ### `index-rebuild`
 - **Flags**: `[--graph G] [--data-root DIR] [--trial] [--json]`
 - **Purpose**: Rebuilds the derivable FTS5 index `knowledge_fts` purely from SQLite `knowledge_items` / `knowledge_sources` (skips `withdrawn` and `isolated`).
+
+### Local Relation Index (`v0.5.0`, `REL_INDEX_VERSION=1`, Zero LLM / Zero Semantic Model)
+
+- `index-build [--graph G] [--mode {catalog,metadata,structure}] [--vault-format {auto,logseq_file,logseq_db,tine,obsidian,markdown,mixed}] [--force-recheck] [--full-rebuild] [--set-mode] [--data-root DIR] [--trial] [--json]` — Incrementally builds the rebuildable SQLite relation index at `<CACHE_ROOT>/relations_<graph_id>.sqlite`. Default mode is `catalog` (or saved preference); `metadata` and `structure` require explicit user opt-in. Pass `--set-mode` to persist the mode in `config.json`. Explicitly rejects Logseq DB-only vaults (`logseq_db_unsupported`).
+- `index-status [--graph G] [--data-root DIR] [--trial] [--json]` — Strictly read-only status of `<CACHE_ROOT>/relations_<graph_id>.sqlite` (exists, `status`, `index_mode`, `total_indexed_pages`, `needs_rebuild`).
+- `index-query [--graph G] [--target <NAME_OR_ALIAS>] [--tag <TAG> [--include-children]] [--mentions <TERM>] [--insights] [--context --page <PAGE> [--line N | --block-id ID]] [--include-backlinks] [--include-neighbors] [--max-chars 1800] [--limit 30] [--rules JSON] [--data-root DIR] [--trial] [--json]` — Read-only queries enforced against live persisted rules (no rebuild required after revocation): L1 target/alias-group overview, exact or nested tag lookup, on-demand unlinked mention scan over authorized body pages, vault insights (orphans, journal-only, stubs, image-heavy, unresolved refs), and block/subtree context with attachments.
+- `index-prefer [--graph G] [--alias <A> --page <P>] [--clear] [--list] [--data-root DIR] [--trial] [--json]` — Lists, sets, or clears explicit disambiguation preferences for colliding aliases in `config.json`.
 
 ---
 

@@ -62,7 +62,23 @@ When an AI agent uses any external tool alongside Lindy Assistant:
 
 ---
 
-## 5. Quick CLI Checks
+## 5. Relation Index Authorization Modes (`v0.5.0`)
+
+The optional local rebuildable relation index (`<CACHE_ROOT>/relations_<graph_id>.sqlite`, `REL_INDEX_VERSION=1`) separates **indexing breadth** from **AI body-reading permission** through three explicit modes:
+
+| Mode | What it reads on disk | What it stores locally | Default? |
+|---|---|---|---|
+| **`catalog`** | Filenames, paths, `mtime`, `size` only (never file bodies) | Catalog entries | **Yes** |
+| **`metadata`** | Header metadata / properties (`alias`/`aliases`, `tags`, YAML frontmatter) — **no body links or snippets** | Pages & header declarations (never `exclude`) | Opt-in only |
+| **`structure`** | Full Markdown syntax (aliases, tags, wiki/MD links, block IDs, embeds, image paths) — **zero LLM / zero semantic model** | Structural graph edges, headings, block bounds (no snippets or headings for `catalog_only`) | Opt-in only |
+
+- **`exclude` always wins**: Excluded files are never read, parsed, stored, or echoed in any mode.
+- **`catalog_only` stays protected**: Under `metadata`/`structure`, `catalog_only` pages never store body snippets or headings and are never surfaced as hidden bridges across unauthorized pages.
+- **Live revocation**: `index-query` re-checks live persisted rules on every query, so revoking access blocks results immediately without rebuilding the index.
+
+---
+
+## 6. Quick CLI Checks
 
 ```sh
 # Read-only view of persisted rules for the default graph

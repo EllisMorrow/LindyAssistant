@@ -8,8 +8,8 @@ Lindy Assistant is built to keep your personal knowledge, rules, and embeddings 
 
 ## 1. Local-First Storage vs. Cloud Host AI
 
-- **Stored locally**: All notes remain untouched and read-only inside `<GRAPH_DIR>`. The SQLite knowledge store (`state.db`), permission rules, checkpoints, FTS5 index, and optional semantic vector index live outside the repository under `<DATA_ROOT>` and `<CACHE_ROOT>`.
-- **Local storage ≠ offline inference**: Lindy Assistant itself has **no built-in LLM** and makes **no background network calls**. However, if your connected host AI client (Codex, Gemini CLI / Antigravity, Claude Code, etc.) uses a cloud model, **any note text, recall output, or image you authorize it to read is sent to that model provider** under their privacy policy.
+- **Stored locally**: All notes remain untouched and read-only inside `<GRAPH_DIR>`. The SQLite knowledge store (`state.db`), permission rules, checkpoints, FTS5 index, optional relation index (`relations_<graph_id>.sqlite`), and optional semantic vector index live outside the repository under `<DATA_ROOT>` and `<CACHE_ROOT>`.
+- **Local storage ≠ offline inference**: Lindy Assistant itself has **no built-in LLM** and makes **no background network calls**. The optional relation index (`index-build`) is pure stdlib SQLite with zero LLM and zero semantic model loading. However, if your connected host AI client (Codex, Gemini CLI / Antigravity, Claude Code, etc.) uses a cloud model, **any note text, recall output, or image you authorize it to read is sent to that model provider** under their privacy policy.
 - **Test safely first**: When evaluating a new AI client, start with the fictional `examples/demo_garden/` dataset via `python scripts/demo.py` or a dedicated `--trial` store.
 
 ---
