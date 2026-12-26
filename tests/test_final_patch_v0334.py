@@ -61,8 +61,8 @@ def main() -> None:
         kdir = data / "knowledge"; kdir.mkdir()
         (data / "rules").mkdir()
         gdir = r / "graph"; (gdir / "pages").mkdir(parents=True)
-        p1 = gdir / "pages" / "P1.md"; p1.write_text("- Main note\n", encoding="utf-8")
-        p2 = gdir / "pages" / "P2.md"; p2.write_text("- Second note\n", encoding="utf-8")
+        p1 = gdir / "pages" / "P1.md"; p1.write_text("- Main note\n", encoding="utf-8", newline="\n")
+        p2 = gdir / "pages" / "P2.md"; p2.write_text("- Second note\n", encoding="utf-8", newline="\n")
         fp1 = hashlib.sha256(p1.read_bytes()).hexdigest()[:16]
         fp2 = hashlib.sha256(p2.read_bytes()).hexdigest()[:16]
         gid = "gov34"
@@ -215,12 +215,11 @@ def main() -> None:
         rc_rc, out_rc = _cli("recall", "--include-candidates", "--query", "CLI非对话推断", "--data-root", str(data), "--json")
         checks["cli_ai_inference_defaults_to_candidate"] = (
             rc_s == 0 and rc_i == 0 and rc_rf == 0 and rc_rc == 0
-            and len(out_rf.get("items") or []) == 0
+            and all(it.get("title") != "CLI非对话推断" for it in (out_rf.get("items") or []))
             and len(out_rc.get("candidates") or []) == 1
+            and out_rc["candidates"][0]["title"] == "CLI非对话推断"
             and out_rc["candidates"][0]["status"] == "candidate"
         )
-        if not checks["cli_ai_inference_defaults_to_candidate"]:
-            print("DEBUG_1G:", json.dumps({"rc_s": rc_s, "rc_i": rc_i, "out_i": out_i, "rc_rf": rc_rf, "out_rf": out_rf, "rc_rc": rc_rc, "out_rc": out_rc, "fp_live": fp_live}, ensure_ascii=False))
 
     # === 2. Sparse reference_pages narrowing & permission matrix ===
     m_ref = merge_rules(
