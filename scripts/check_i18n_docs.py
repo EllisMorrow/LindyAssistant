@@ -37,12 +37,15 @@ def main() -> int:
                 en_txt = en_peer.read_text(encoding="utf-8", errors="replace")
                 if p.name not in en_txt[:600]:
                     issues.append(f"MISSING_SWITCH_LINK_IN_EN: {en_peer.relative_to(REPO_ROOT)} missing link to {p.name}")
+        # Strip fenced code blocks and inline code spans before scanning real Markdown links
+        scan_txt = re.sub(r"```.*?```", "", txt, flags=re.S)
+        scan_txt = re.sub(r"`[^`\n]+`", "", scan_txt)
         # Relative link & image check
-        for m in re.finditer(r"\]\((?!https?://|file://|#|mailto:)([^)#]+)", txt):
+        for m in re.finditer(r"\]\((?!https?://|file://|#|mailto:)([^)#]+)", scan_txt):
             target = m.group(1).strip()
             if not (p.parent / target).exists():
                 issues.append(f"BROKEN_LINK: {rel} -> {target}")
-        for m in re.finditer(r'<img[^>]+src="([^"]+)"', txt):
+        for m in re.finditer(r'<img[^>]+src="([^"]+)"', scan_txt):
             src = m.group(1).strip()
             if not src.startswith(("http://", "https://")) and not (p.parent / src).exists():
                 issues.append(f"BROKEN_IMG: {rel} -> {src}")

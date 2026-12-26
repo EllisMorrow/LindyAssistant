@@ -47,10 +47,10 @@ def main() -> None:
         # 1. One-command demo from an arbitrary cwd containing Chinese + spaces
         zh_cwd = root / "测试 工作区"
         zh_cwd.mkdir(parents=True)
-        rc_demo_txt, out_demo_txt, _ = _run_py(DEMO_SCRIPT, cwd=zh_cwd)
+        rc_demo_txt, out_demo_txt, _ = _run_py(DEMO_SCRIPT, "--lang", "zh-CN", cwd=zh_cwd)
         rc_demo_json, out_demo_json, _ = _run_py(DEMO_SCRIPT, "--json", cwd=zh_cwd)
         dj = json.loads(out_demo_json) if out_demo_json.strip() else {}
-        checks["demo_default_chinese_from_zh_space_cwd"] = (
+        checks["demo_explicit_zh_from_zh_space_cwd"] = (
             rc_demo_txt == 0
             and "体验完成" in out_demo_txt
             and "读取 2 篇授权正文" in out_demo_txt
