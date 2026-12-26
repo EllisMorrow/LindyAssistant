@@ -4,6 +4,19 @@
 
 > Clean open-source baseline and concise release summary with SQLite schema compatibility notes.
 
+## v0.6.1 — Research-Prep Reliability Hardening & Homepage Value Upgrade (schema `v11` / `REL_INDEX_VERSION=1`)
+
+### Summary
+
+- **Fixed 5 real reliability gaps in `v0.6.0` incremental research prep (`lindy_assistant/prep.py`, `lindy_assistant/__main__.py`)**:
+  - **Fresh-window `unchanged_skip` guard**: Emits `skip_warning` when a cached unchanged page has no distilled `existing_knowledge`; tracks normalized `goal_hash` so passing a different `--goal` or `--query` triggers a fresh full read (`goal_changed_reread`).
+  - **Sensitive edit & image-text re-verification reminders**: Local `focused_blocks` edits containing negations/corrections, conditions/exceptions, or numbers/units/dates — or touching pages with existing knowledge — now set `recheck_required: true` with `sensitive_signals`. When an image's SHA-256 is unchanged but surrounding page text changed, emits `reverify_image_relation: true`.
+  - **Shared-block parent context**: `shared_blocks[uuid]` now attaches `usage_contexts` mapping each referencing page to its parent/line snippet so different contexts are never flattened.
+  - **Immediate revocation pruning**: Revoked/excluded/deleted keys are pruned from `read_coverage_<graph_id>.json` on the very next non-read-only call even if no new page body is written.
+  - **Explicit user/AI controls**: Added `--goal <TEXT>`, `--force-full`, and read-only `--coverage-status` to `read-batch`.
+- **Homepage & asset polish**: Restructured bilingual `README.md` / `README.zh-CN.md` around massive-notes/finite-context progressive learning, displayed **Level 1–6** roadmap directly (distinct from L0–L3 recall tiers), clarified all product boundaries, and optimized the 4 README JPEGs to crisp `1280×720` q82 (~45% smaller). (Root-caused intermittent GitHub image failures to transient `raw.githubusercontent.com` HTTP `503 Backend.max_conn reached`, not file size or format.)
+- **Zero `state.db` schema migration (`v11`)**. All **`54`** isolated synthetic test suites passing.
+
 ## v0.6.0 — Logseq Backup Snapshot Filtering, Unified Research Prep & Token-Efficiency Optimization (schema `v11` / `REL_INDEX_VERSION=1`)
 
 ### Summary

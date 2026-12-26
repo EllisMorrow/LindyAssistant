@@ -4,6 +4,19 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.6.1 — 研究准备可靠性加固与首页价值表达收尾（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+### 变更摘要
+
+- **修复 `v0.6.0` 增量研究准备中的 5 项真实可靠性缺口（`lindy_assistant/prep.py`、`lindy_assistant/__main__.py`）**：
+  - **新窗口 `unchanged_skip` 保护**：未提炼已有知识的缓存跳过显式附带 `skip_warning`；记录规范化 `goal_hash`，更换 `--goal` 或 `--query` 自动重读（`goal_changed_reread`）。
+  - **敏感修改与图文关系复核提醒**：局部修改涉及否定/纠正、条件/例外、数字/单位/日期或已有知识时，显式返回 `recheck_required: true` 及 `sensitive_signals`；图片文件未变但周边正文变更时，显式返回 `reverify_image_relation: true`。
+  - **共享块父级语境保留**：`shared_blocks[uuid]` 附带 `usage_contexts` 记录各引用页的父级/当前行上下文，避免不同语境含义混为一谈。
+  - **撤权缓存即时清理**：权限收窄/撤权/删除后，下次非只读调用立即从 `read_coverage_<graph_id>.json` 移除对应条目。
+  - **显式控制参数**：`read-batch` 新增 `--goal <TEXT>`、`--force-full` 与只读 `--coverage-status`。
+- **首页重构与图片优化**：中英文 README 突出“海量笔记 vs 有限上下文”与渐进式学习价值，直接展示 **Level 1–6** 长期能力路线（与 L0–L3 召回层级严格区分），补充全部能力边界声明，并将 4 张 README 配图优化为清晰紧凑的 `1280×720` q82（体积缩小约 45%）。（已定位 GitHub 间歇不显示图片系 `raw.githubusercontent.com` 返回 HTTP `503 Backend.max_conn reached`，非图片过大或格式损坏。）
+- **`state.db` schema 保持 `v11` 无需迁移**。全量 **`54`** 套隔离合成测试通过。
+
 ## v0.6.0 — 跳过 Logseq 内部备份快照、统一研究准备与 Token 成本优化（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
 
 ### 变更摘要

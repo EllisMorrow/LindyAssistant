@@ -1,4 +1,4 @@
-# FILES.md — Repository File Inventory (v0.6.0 / GPL-3.0-only)
+# FILES.md — Repository File Inventory (v0.6.1 / GPL-3.0-only)
 
 > Auto-generated from the public release tree; excludes `.git`, model weights, virtual environments, caches, and out-of-repo user data.
 
@@ -6,18 +6,18 @@
 |---|---:|---|
 | .githooks/pre-commit | 293 | 1f53229007a94ade |
 | .gitignore | 1269 | 88f4e1c033f028b9 |
-| AGENTS.md | 4272 | ce6a142366e2595c |
+| AGENTS.md | 4272 | a9defce114bc8e94 |
 | CONTRIBUTING.md | 2482 | 35fcddd94d369bd1 |
 | DECISIONS.md | 9975 | f304b41b577849ca |
 | LICENSE | 34674 | fb981668c18a279e |
 | LindyAssistant/LEARNING_GUIDE.md | 10177 | b8fd2263fa842202 |
 | LindyAssistant/LEARNING_GUIDE.zh-CN.md | 28491 | efd87b35cff85714 |
-| LindyAssistant/SKILL.md | 7809 | 80bc08491d829237 |
+| LindyAssistant/SKILL.md | 7944 | c6d17c692a6e3b3b |
 | LindyAssistant/run_lindy.py | 551 | 673fccb3939b4bc3 |
 | PROGRESS.md | 2757 | a657b98955063296 |
 | PROJECT_CHARTER.md | 8064 | da42e23f0cd2b78f |
-| README.md | 14687 | 64f3273bbc07c771 |
-| README.zh-CN.md | 14223 | 4c6244e3a017a5e2 |
+| README.md | 13571 | eb143b2e48afcf31 |
+| README.zh-CN.md | 13448 | 34a2d855952a5d37 |
 | SECURITY.md | 1800 | 34ca95748c6b5000 |
 | THIRD_PARTY_NOTICES.md | 2773 | 60ea3523a9065cfd |
 | config.example.json | 309 | a28499c0092e23d3 |
@@ -27,10 +27,10 @@
 | docs/AGENT-SETUP.zh-CN.md | 6155 | 536a6fbb04fc9dae |
 | docs/ARCHITECTURE.md | 11665 | 946bbdd250a64d82 |
 | docs/ARCHITECTURE.zh-CN.md | 10801 | 532c8a5cfd2da34c |
-| docs/CHANGELOG.md | 19679 | e9960edd0bf79153 |
-| docs/CHANGELOG.zh-CN.md | 22482 | 69142e243b8dbd4a |
-| docs/CLI-REFERENCE.md | 28029 | 74925bf9774eba3c |
-| docs/CLI-REFERENCE.zh-CN.md | 30540 | ab390943b34eaefc |
+| docs/CHANGELOG.md | 21697 | 6764899f6ca01f77 |
+| docs/CHANGELOG.zh-CN.md | 24320 | eca10237da719aa6 |
+| docs/CLI-REFERENCE.md | 28348 | 024bfc2facd3ef45 |
+| docs/CLI-REFERENCE.zh-CN.md | 30824 | 756ca5caefd4d1a1 |
 | docs/EXTENDING-TOOLS.md | 4601 | 2053a64e92843478 |
 | docs/EXTENDING-TOOLS.zh-CN.md | 5577 | fbc34288ec0cb034 |
 | docs/EXTERNAL-TOOLS.md | 6700 | db0b329af0ed34e9 |
@@ -52,8 +52,8 @@
 | docs/PRIVACY-AND-SECURITY.zh-CN.md | 4396 | 8c3c0f7025cd1e4f |
 | docs/QUICK-START.md | 1337 | 46bc6fa30b392d11 |
 | docs/QUICK-START.zh-CN.md | 1124 | ed7a87d219759bf0 |
-| docs/ROADMAP.md | 7178 | 97236119b120e650 |
-| docs/ROADMAP.zh-CN.md | 8784 | 7db47548913c1c7c |
+| docs/ROADMAP.md | 8236 | cae556840426f743 |
+| docs/ROADMAP.zh-CN.md | 9670 | 477d159e6a3c3cca |
 | docs/SEMANTIC-MODELS.md | 6884 | f4bfada3f8163489 |
 | docs/SEMANTIC-MODELS.zh-CN.md | 6608 | 7692098157aeded9 |
 | docs/TRIAL-GUIDE.md | 1522 | 01c565593ada20b1 |
@@ -63,10 +63,10 @@
 | docs/USER-GUIDE.md | 14159 | 35971ea3a83894f4 |
 | docs/USER-GUIDE.zh-CN.md | 20371 | 95a5882ab8849849 |
 | docs/assets/banner.jpg | 239087 | 7888c3626af45e85 |
-| docs/assets/case-en.jpg | 241016 | 198806de2afeab90 |
-| docs/assets/case-zh-CN.jpg | 253432 | ffb8b38a3dc66e8e |
-| docs/assets/expert-en.jpg | 213614 | cc4d6587be51a29b |
-| docs/assets/expert-zh-CN.jpg | 204550 | 734ba4491f0ce143 |
+| docs/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
+| docs/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
+| docs/assets/expert-en.jpg | 147274 | a66e56e0767f4308 |
+| docs/assets/expert-zh-CN.jpg | 138985 | aac2815926175f07 |
 | docs/assets/social-preview.jpg | 143859 | 1995aafffb55cd13 |
 | examples/USER_TOOLS.example.md | 3824 | dbb80442a22375bd |
 | examples/demo_garden/graph/pages/季节养护备忘.md | 201 | c341dd4b78dc9477 |
@@ -79,8 +79,8 @@
 | examples/demo_garden_en/rules.json | 114 | 8f92e567829463ec |
 | install.ps1 | 342 | 4d099be758fd8362 |
 | install.sh | 119 | 021b7ce420f30640 |
-| lindy_assistant/__init__.py | 144 | 967ff4be03bb94e6 |
-| lindy_assistant/__main__.py | 195281 | b4354483a0af9c02 |
+| lindy_assistant/__init__.py | 144 | 356d815da7d037f1 |
+| lindy_assistant/__main__.py | 195954 | a5ea03d176995f1c |
 | lindy_assistant/adapters/__init__.py | 52 | cc6f9ca01266af0b |
 | lindy_assistant/adapters/quickkv.py | 2854 | 7eda142d7c04643c |
 | lindy_assistant/adapters/tine.py | 3177 | bfe3a146104a7ea8 |
@@ -98,7 +98,7 @@
 | lindy_assistant/md_parse.py | 45446 | 60f41a2c4726f8a1 |
 | lindy_assistant/parser.py | 11287 | 404aa8fdee89e373 |
 | lindy_assistant/paths.py | 10783 | bdf5f72eead09034 |
-| lindy_assistant/prep.py | 45197 | b4983c6184bd098f |
+| lindy_assistant/prep.py | 51991 | b140aaea521d9164 |
 | lindy_assistant/relation_index.py | 110594 | 219d3989838d09de |
 | lindy_assistant/resume.py | 20218 | 6f8d7a9c41ed1829 |
 | lindy_assistant/scope.py | 9454 | cd2a2fbd43be9ddc |
@@ -170,7 +170,7 @@
 | tests/test_usability_and_prefs.py | 9965 | dd27ffebb3d2b58b |
 | tests/test_v050_relation_index.py | 27363 | 04138c82e0acd93f |
 | tests/test_v051_decoupled_index.py | 22795 | d1eb06ced5b48923 |
-| tests/test_v060_research_prep.py | 18917 | 221b0cc15d6b2377 |
+| tests/test_v060_research_prep.py | 25823 | 615348416cee0859 |
 | tests/test_visual_evidence_and_mass_missing.py | 22874 | d06c2fe8e4599290 |
 | tests/test_visual_evidence_consistency.py | 19718 | cc339a9feb692ae5 |
 

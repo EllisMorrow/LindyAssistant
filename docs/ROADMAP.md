@@ -22,6 +22,7 @@
 - [x] Gen-1 hardening (`v0.3.33`–`v0.3.34`): persisted rules ceiling, checkpoint redaction on revocation, cross-file snapshot backup retries, Unicode/CJK acronym boundaries, AI-inference default-candidate gate, `scripts/privacy_check.py`, and Level 1–6 framework
 - [x] Gen-2 retrieval, zero-maintenance auto-incremental semantic index, and open-source release (`v0.3.35`–`v0.3.37`): `r` revision on cards, Stage-C negation/modifier safeguards, RRF ordering fix and gentle tail trim, compact `resume`/`state_token`, 4 single-hop structural relations, optional offline `bge-m3` (official + 2 verified mirrors, 7-day prompt snooze, 30-minute idle release), and `GPL-3.0-only` licensing
 - [x] **`v0.4.0` Internationalization & Global Open-Source Readiness**: Full English-primary documentation paired with `.zh-CN.md` counterparts, canonical glossary and bilingual sync checker (`scripts/check_i18n_docs.py`), single canonical English-core `SKILL.md` with EN/ZH triggers, bilingual root docs, and `50` synthetic test suites (`tests/test_*.py`)
+- [x] **`v0.5.0`–`v0.6.1` Multi-Format Vaults, Relation Indexing, Research Prep & Reliability Hardening**: Pure-stdlib multi-format Markdown parser (`logseq`/`tine`/`obsidian`/`markdown`/`mixed`, skips `logseq/bak`/`recycle`/`version-files`), decoupled `index-auth` local relation index (`REL_INDEX_VERSION=1`), enhanced `read-batch` (`overview`/`focused`/`deep`/`incremental`, `--goal`, `--force-full`, `--coverage-status`, `--expand` with `usage_contexts`, hash-only coverage cache, `skip_warning`, `recheck_required`, `reverify_image_relation`), single-call `resume --with-handoff`, trimmed `SKILL.md`, and `54` isolated synthetic test suites
 
 ## Long-Term Capability Framework (Levels 1–6)
 
@@ -29,12 +30,19 @@
 
 | Level | Definition | Status |
 |---|---|---|
-| **Level 1 · Preserve** | Durably store knowledge, experience, preferences, corrections, and provenance | ✅ Implemented & regression-tested |
-| **Level 2 · Retrieve** | Accurately and cheaply find relevant items as the store grows | ✅ Implemented (real-chat blind test pending) |
-| **Level 3 · Inherit & Connect** | Share knowledge, progress, and useful links across agents and sessions | ✅ Implemented (cross-client blind test pending) |
-| **Level 4 · Apply & Research** | Support solving new problems with conditions, exceptions, counterexamples, and raw evidence | 🟡 Ready at foundation; reasoning relies on host AI |
-| **Level 5 · Proactive Assistance** | Surface relevant experience, omissions, and blind spots timely without noise | 🟡 Long-term core goal (Skill rules defined; blind test pending) |
-| **Level 6 · Continuous Calibration** | Calibrate cognition via real outcomes, new evidence, and user corrections | ⏳ Long-term core goal (driven by real use; not autonomous agent) |
+| **Level 1 · Preserve** | Durably store knowledge, experience, preferences, corrections, and provenance | ✅ Basic implemented *(ongoing validation)* |
+| **Level 2 · Retrieve** | Accurately and cheaply find relevant items as the store grows | ✅ Basic implemented *(ongoing validation)* |
+| **Level 3 · Inherit & Connect** | Share knowledge, progress, and useful links across agents and sessions | ✅ Basic implemented *(ongoing validation)* |
+| **Level 4 · Apply & Research** | Support solving new problems with conditions, exceptions, counterexamples, and raw evidence | 🟡 Foundation ready *(quality relies on host AI)* |
+| **Level 5 · Proactive Assistance** | Surface relevant experience, omissions, contradictions, and blind spots timely without noise | 🎯 Long-term core goal *(vision / Skill rules)* |
+| **Level 6 · Continuous Calibration** | Calibrate cognition via real outcomes, new evidence, and user corrections | 🎯 Long-term core goal *(human-led, not autonomous)* |
+
+**Future long-term research directions (Levels 5–6, roadmap only)**:
+- Goal-driven knowledge linking and long-running open research question lists
+- Proactively spotting contradictions between old and new knowledge
+- Surfacing overlooked counterexamples from past cases
+- Highlighting candidate patterns worth verifying from real feedback
+- Identifying cognitive blind spots and potential research opportunities
 
 ## Real-World Validation Phase
 

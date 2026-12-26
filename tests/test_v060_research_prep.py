@@ -244,7 +244,7 @@ def run_all() -> None:
         assert rc_ts == 0
         rc, ho = _cli(["resume", "--mode", "daily", "--with-handoff", "--query", "soil", "--json"], data)
         assert rc == 0 and ho["ok"] is True and ho["mode"] == "handoff"
-        assert ho["env"]["version"] == "0.6.0"
+        assert ho["env"]["version"] == "0.6.1"
         assert ho["active_task"]["goal"] == "Test handoff"
         assert "resume" in ho and "key_items" in ho
 
@@ -313,7 +313,93 @@ def run_all() -> None:
         assert "FakeInCodeBlock" not in (m2.get("discovered_1hop_pages") or []), f"M2 leaked code-block link: {m2}"
         assert "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" in (m2.get("shared_blocks") or {}), f"L1 uppercase UUID miss: {m2}"
 
-        print("PASS: test_v060_prep_and_token_opt (16/16 assertions)")
+        # 17. v0.6.1 reliability: skip_warning (no distilled knowledge), goal_changed_reread, --force-full, --coverage-status
+        rc, cs0 = _cli(["read-batch", "--pages", "CodeRef", "--coverage-status", "--json"], data)
+        assert rc == 0 and cs0["mode"] == "coverage_status" and cs0["pages"][0]["cached"] is True
+        rc, sk1 = _cli(["read-batch", "--pages", "CodeRef", "--mode", "incremental", "--compact", "--json"], data)
+        assert rc == 0 and sk1["results"][0]["completeness"] == "unchanged_skip" and sk1["results"][0].get("skip_warning"), f"missing skip_warning: {sk1}"
+        rc, gc1 = _cli(["read-batch", "--pages", "CodeRef", "--mode", "incremental", "--goal", "check drainage exception", "--compact", "--json"], data)
+        assert rc == 0 and gc1["results"][0].get("diff_mode") == "goal_changed_reread" and "text" in gc1["results"][0], f"goal change failed: {gc1}"
+        rc, ff1 = _cli(["read-batch", "--pages", "CodeRef", "--mode", "incremental", "--force-full", "--compact", "--json"], data)
+        assert rc == 0 and "text" in ff1["results"][0] and ff1["results"][0]["completeness"] == "primary_only"
+
+        # 18. v0.6.1 reliability: sensitive edit signals (negation/number/date) & reverify_image_relation + usage_contexts
+        (vault / "pages" / "ImgFlip.md").write_text(
+            "- # ImgFlip\n  - Caption: dry soil\n  - ![soil](../assets/soil.png)\n",
+            encoding="utf-8",
+        )
+        rules_p.write_text(json.dumps({
+            "core_pages": ["Watering"],
+            "progressive_pages": ["Checklist", "LongLog", "RefFail", "CodeRef", "ImgFlip"],
+            "reference_pages": [],
+            "catalog_only_pages": ["RestrictedPage", "TargetCatOnly", "Drainage"],
+            "exclude_pages": ["SecretExcluded"],
+            "exclude_prefixes": [],
+        }), encoding="utf-8")
+        _cli(["rules-set", "--rules", str(rules_p), "--json"], data)
+        _cli(["scan", "--json"], data)
+        _, r_if = _cli(["read", "--page", "ImgFlip", "--no-expand", "--json"], data)
+        _, ih_if = _cli(["image-hash", "--page", "ImgFlip", "--path", "../assets/soil.png", "--json"], data)
+        _cli(["ingest", "--topic", "ImgT", "--title", "ImgRule", "--content", "Dry soil pic.", "--kind", "candidate", "--source-page", "ImgFlip", "--source-fp", r_if["primary_fingerprint"], "--image-evidence-json", json.dumps([{"source_page": "ImgFlip", "path": "../assets/soil.png", "sha256": ih_if["content_hash"]}]), "--json"], data)
+        # Prime coverage for LongLog with baseline, then edit with negation + number/date!
+        _cli(["read-batch", "--pages", "LongLog", "ImgFlip", "--mode", "incremental", "--compact", "--json"], data)
+        ll2 = vault / "pages" / "LongLog.md"
+        orig_ll2 = ll2.read_text(encoding="utf-8")
+        ll2.write_text(orig_ll2.replace("Section 25: normal observation temp 22C humidity 55%.", "Section 25: Do NOT repeat; wait 48 hours (2026-12-26)."), encoding="utf-8")
+        rc, se = _cli(["read-batch", "--pages", "LongLog", "--mode", "incremental", "--compact", "--json"], data)
+        rse = se["results"][0]
+        assert rc == 0 and rse.get("recheck_required") is True and "negation_or_correction" in (rse.get("sensitive_signals") or [])
+        ll2.write_text(orig_ll2, encoding="utf-8")
+        # Flip caption around unchanged image -> must set reverify_image_relation!
+        (vault / "pages" / "ImgFlip.md").write_text("- # ImgFlip\n  - Caption: WET ROOT ROT (opposite!)\n  - ![soil](../assets/soil.png)\n", encoding="utf-8")
+        rc, ir = _cli(["read-batch", "--pages", "ImgFlip", "--mode", "incremental", "--compact", "--json"], data)
+        assert rc == 0 and ir["results"][0].get("reverify_image_relation") is True, f"missing reverify_image_relation: {ir}"
+
+        # 19. v0.6.1 reliability: shared_blocks preserves usage_contexts & revoked key pruned immediately on next call
+        (vault / "pages" / "Ctx1.md").write_text("- Winter dormancy\n  - ((11111111-2222-3333-4444-555555555555))\n", encoding="utf-8")
+        (vault / "pages" / "Ctx2.md").write_text("- Summer heatwave\n  - ((11111111-2222-3333-4444-555555555555))\n", encoding="utf-8")
+        rules_p.write_text(json.dumps({
+            "core_pages": ["Watering"],
+            "progressive_pages": ["Checklist", "LongLog", "RefFail", "CodeRef", "ImgFlip", "Ctx1", "Ctx2"],
+            "reference_pages": [],
+            "catalog_only_pages": ["RestrictedPage", "TargetCatOnly", "Drainage"],
+            "exclude_pages": ["SecretExcluded"],
+            "exclude_prefixes": [],
+        }), encoding="utf-8")
+        _cli(["rules-set", "--rules", str(rules_p), "--json"], data)
+        _cli(["scan", "--json"], data)
+        rc, uc = _cli(["read-batch", "--pages", "Ctx1", "Ctx2", "--mode", "deep", "--expand", "--compact", "--json"], data)
+        uctxs = uc["shared_blocks"]["11111111-2222-3333-4444-555555555555"].get("usage_contexts", {})
+        assert "Winter" in uctxs.get("Ctx1", "") and "Summer" in uctxs.get("Ctx2", ""), f"missing usage_contexts: {uctxs}"
+        # Revoke Ctx1 -> next incremental call MUST prune Ctx1 from coverage cache on disk!
+        rules_p.write_text(json.dumps({
+            "core_pages": ["Watering"],
+            "progressive_pages": ["Checklist", "LongLog", "RefFail", "CodeRef", "ImgFlip", "Ctx2"],
+            "reference_pages": [],
+            "catalog_only_pages": ["RestrictedPage", "TargetCatOnly", "Drainage", "Ctx1"],
+            "exclude_pages": ["SecretExcluded"],
+            "exclude_prefixes": [],
+        }), encoding="utf-8")
+        _cli(["rules-set", "--rules", str(rules_p), "--json"], data)
+        _cli(["read-batch", "--pages", "Ctx1", "Ctx2", "--mode", "incremental", "--compact", "--json"], data)
+        assert "Ctx1" not in json.loads(cov_file.read_text(encoding="utf-8"))["pages"]
+
+        # 20. v0.6.1 reliability: partial chunk on a brand-new page MUST NOT persist complete=True
+        (vault / "pages" / "BrandNewLong.md").write_text("\n".join(f"- Line {i}: detailed note text." for i in range(40)) + "\n", encoding="utf-8")
+        rules_p.write_text(json.dumps({
+            "core_pages": ["Watering"],
+            "progressive_pages": ["Checklist", "LongLog", "RefFail", "CodeRef", "ImgFlip", "Ctx2", "BrandNewLong"],
+            "reference_pages": [],
+            "catalog_only_pages": ["RestrictedPage", "TargetCatOnly", "Drainage", "Ctx1"],
+            "exclude_pages": ["SecretExcluded"],
+            "exclude_prefixes": [],
+        }), encoding="utf-8")
+        _cli(["rules-set", "--rules", str(rules_p), "--json"], data)
+        rc, bn = _cli(["read-batch", "--pages", "BrandNewLong", "--mode", "deep", "--max-chars", "180", "--compact", "--json"], data)
+        assert rc == 0 and bn["results"][0]["completeness"] == "partial_chunk" and bn.get("has_more") is True
+        assert "BrandNewLong" not in json.loads(cov_file.read_text(encoding="utf-8"))["pages"]
+
+        print("PASS: test_v060_research_prep (20/20 assertions)")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

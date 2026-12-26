@@ -531,6 +531,52 @@ def _parse_cursor(cursor: str | None) -> tuple[int, int]:
         return 0, 0
 
 
+_SENSITIVE_NEG_RE = re.compile(r"(?:\b(?:not|never|no|avoid|don't|do\s+not|cannot|forbidden|stop|disable|false|wrong)\b|不要|禁止|不得|不能|切勿|严禁|勿|并非|不是|避免|取消|失效|反转|纠错|纠正|错误|改判)", re.IGNORECASE)
+_SENSITIVE_COND_RE = re.compile(r"(?:\b(?:if|unless|except|only\s+if|when|until|otherwise|however|but|instead|after|before)\b|如果|除非|否则|仅当|只有|前提|条件|例外|反例|但是|然而|改为|改成|变为|变成)", re.IGNORECASE)
+_SENSITIVE_NUM_DATE_RE = re.compile(r"(?:\d{4}[-/年.]\d{1,2}[-/月.]\d{1,2}|\d+(?:\.\d+)?\s*(?:%|cm|mm|m|kg|g|mg|ml|l|ms|s|sec|min|h|hr|hours?|days?|weeks?|months?|years?|℃|°C|px|MB|GB|KB|天|小时|分钟|秒|周|月|年|度|厘米|毫米|克|毫升|倍)|(?<!\w)\d+(?:\.\d+)?(?!\w))", re.IGNORECASE)
+
+
+def _detect_sensitive_edit_signals(text: str) -> list[str]:
+    signals: list[str] = []
+    if _SENSITIVE_NEG_RE.search(text):
+        signals.append("negation_or_correction")
+    if _SENSITIVE_COND_RE.search(text):
+        signals.append("condition_or_exception")
+    if _SENSITIVE_NUM_DATE_RE.search(text):
+        signals.append("number_unit_or_date")
+    return signals
+
+
+def _extract_ref_usage_context(raw: str, bid_key: str) -> str:
+    """Extract a concise parent/line context snippet where `((bid_key))` is referenced."""
+    lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    needle = f"(({bid_key}))"
+    for idx, ln in enumerate(lines):
+        if needle in ln.casefold():
+            cur_ind = len(ln[: len(ln) - len(ln.lstrip(" \t"))].expandtabs(2))
+            parent_line = ""
+            for pidx in range(idx - 1, -1, -1):
+                pl = lines[pidx]
+                if not pl.strip():
+                    continue
+                p_ind = len(pl[: len(pl) - len(pl.lstrip(" \t"))].expandtabs(2))
+                if p_ind < cur_ind:
+                    parent_line = pl.strip()[:80]
+                    break
+            cur_clean = ln.strip()[:80]
+            if parent_line and cur_clean == f"- {needle}" or cur_clean == needle:
+                return parent_line
+            if parent_line:
+                return f"{parent_line} -> {cur_clean}"[:120]
+            return cur_clean
+    return ""
+
+
+def _goal_hash(goal: str, query: str) -> str:
+    norm = re.sub(r"\s+", " ", (goal or query or "").strip().casefold())
+    return _sha12(norm) if norm else ""
+
+
 def prepare_research_batch(
     paths: StoragePaths,
     graph_dir: Path,
@@ -541,6 +587,9 @@ def prepare_research_batch(
     *,
     mode: str = "deep",
     query: str = "",
+    goal: str = "",
+    force_full: bool = False,
+    coverage_status_only: bool = False,
     expand: bool = False,
     resolve_aliases: bool = False,
     discover_depth: int = 0,
@@ -567,6 +616,13 @@ def prepare_research_batch(
     try:
         coverage_cache = load_read_coverage(paths, graph_id)
         cov_dirty = False
+        # Prune revoked/excluded/deleted keys immediately so coverage cache stays clean!
+        revoked_cov_keys = [k for k in list(coverage_cache.keys()) if not can_read_body(classify_page(k, rules))]
+        if revoked_cov_keys:
+            for rk in revoked_cov_keys:
+                coverage_cache.pop(rk, None)
+            cov_dirty = True
+        cur_goal_hash = _goal_hash(goal, query)
 
         # Step 1: Resolve aliases / deduplicate canonical pages (strictly respecting permissions!)
         canonical_order: list[str] = []
@@ -669,7 +725,35 @@ def prepare_research_batch(
         start_idx, start_char_off = _parse_cursor(cursor)
         chars_used = 0
         results: list[dict[str, object]] = []
-        # Emit denied_or_special entries first on page 0 (never lose partial errors!)
+        # Optional coverage-status-only view (zero body dump, safe read-only introspection)
+        if coverage_status_only:
+            cov_rows = []
+            for pname in canonical_order:
+                pstate = classify_page(pname, rules)
+                if not can_read_body(pstate):
+                    cov_rows.append({"page": pname, "status": "denied", "body_allowed": False})
+                    continue
+                ce = coverage_cache.get(pname)
+                ex_k_p = existing_k.get(pname, [])
+                row_c: dict[str, object] = {
+                    "page": pname,
+                    "cached": bool(ce),
+                    "complete": bool(ce.get("complete")) if ce else False,
+                    "refs_complete": bool(ce.get("refs_complete", True)) if ce else False,
+                    "last_mode": ce.get("last_mode") if ce else None,
+                    "updated_at": ce.get("updated_at") if ce else None,
+                    "existing_knowledge_count": len(ex_k_p),
+                }
+                cov_rows.append({k: v for k, v in row_c.items() if v is not None})
+            return {
+                "ok": True,
+                "mode": "coverage_status",
+                "graph_id": graph_id,
+                "count": len(cov_rows),
+                "pages": cov_rows,
+            }
+
+        # Start emitting results
         if start_idx == 0:
             for d_entry in denied_or_special.values():
                 results.append(d_entry)
@@ -813,43 +897,68 @@ def prepare_research_batch(
                 results.append(entry)
                 continue
 
-            if mode == "incremental":
+            if mode == "incremental" and not force_full:
                 can_skip_refs = (not expand) or bool(prev_cov.get("refs_complete", True) if prev_cov else False)
-                if prev_cov and prev_cov.get("primary_fp") == pfp and prev_cov.get("complete") and can_skip_refs:
+                prev_goal_h = str(prev_cov.get("goal_hash") or "") if prev_cov else ""
+                goal_changed = bool(cur_goal_hash and cur_goal_hash != prev_goal_h)
+                if prev_cov and prev_cov.get("primary_fp") == pfp and prev_cov.get("complete") and can_skip_refs and not goal_changed:
                     entry["completeness"] = "unchanged_skip"
+                    if not ex_k:
+                        entry["skip_warning"] = "cached_prior_read_no_distilled_knowledge_use_force_full_if_new_window"
+                    elif cur_goal_hash:
+                        entry["skip_basis"] = "same_fp_and_goal"
                     emitted_authorized = True
                     coverage_summary["skipped_unchanged"] += 1
                     results.append(entry)
                     continue
-                diff_mode, diff_blocks, removed_cnt, new_hashes = _compute_incremental_blocks(raw, prev_cov)
-                if diff_mode == "unchanged_skip" and can_skip_refs:
-                    entry["completeness"] = "unchanged_skip"
-                    emitted_authorized = True
-                    coverage_summary["skipped_unchanged"] += 1
-                    if not read_only:
-                        pending_cov_updates[pname] = {"primary_fp": pfp, "last_mode": "incremental", "complete": True, "refs_complete": True, "block_hashes": new_hashes, "updated_at": _now_iso()}
-                    results.append(entry)
-                    continue
-                if diff_mode == "focused_blocks":
-                    payload_txt = json.dumps(diff_blocks, ensure_ascii=False)
-                    if max_chars > 0 and emitted_authorized and chars_used + len(payload_txt) > max_chars:
-                        omitted_pages.extend(canonical_order[idx:])
-                        has_more = True
-                        next_cursor = f"{idx}:0"
-                        break
-                    entry["completeness"] = "incremental_diff"
-                    entry["diff_mode"] = "focused_blocks"
-                    entry["removed_blocks"] = removed_cnt
-                    entry["changed_blocks"] = diff_blocks
-                    chars_used += len(payload_txt)
-                    emitted_authorized = True
-                    coverage_summary["returned_focused"] += 1
-                    if not read_only:
-                        pending_cov_updates[pname] = {"primary_fp": pfp, "last_mode": "incremental", "complete": True, "refs_complete": True, "block_hashes": new_hashes, "updated_at": _now_iso()}
-                    results.append(entry)
-                    continue
-                # Else fall through to full body (`first_read` or `full_fallback`)!
-                entry["diff_mode"] = diff_mode if diff_mode != "unchanged_skip" else "refs_retry_full"
+                if goal_changed:
+                    # Research goal changed -> re-read full text for the new lens!
+                    entry["diff_mode"] = "goal_changed_reread"
+                else:
+                    diff_mode, diff_blocks, removed_cnt, new_hashes = _compute_incremental_blocks(raw, prev_cov)
+                    if diff_mode == "unchanged_skip" and can_skip_refs:
+                        entry["completeness"] = "unchanged_skip"
+                        if not ex_k:
+                            entry["skip_warning"] = "cached_prior_read_no_distilled_knowledge_use_force_full_if_new_window"
+                        emitted_authorized = True
+                        coverage_summary["skipped_unchanged"] += 1
+                        if not read_only:
+                            pending_cov_updates[pname] = {"primary_fp": pfp, "last_mode": "incremental", "complete": True, "refs_complete": True, "goal_hash": cur_goal_hash, "block_hashes": new_hashes, "updated_at": _now_iso()}
+                        results.append(entry)
+                        continue
+                    if diff_mode == "focused_blocks":
+                        payload_txt = json.dumps(diff_blocks, ensure_ascii=False)
+                        if max_chars > 0 and emitted_authorized and chars_used + len(payload_txt) > max_chars:
+                            omitted_pages.extend(canonical_order[idx:])
+                            has_more = True
+                            next_cursor = f"{idx}:0"
+                            break
+                        entry["completeness"] = "incremental_diff"
+                        entry["diff_mode"] = "focused_blocks"
+                        entry["removed_blocks"] = removed_cnt
+                        entry["changed_blocks"] = diff_blocks
+                        # Surface sensitive edit signals & image-text re-verification reminders!
+                        joined_changed = "\n".join(str(b.get("text") or "") for b in diff_blocks)
+                        sig_list = _detect_sensitive_edit_signals(joined_changed)
+                        if ex_k or sig_list:
+                            entry["recheck_required"] = True
+                            if sig_list:
+                                entry["sensitive_signals"] = sig_list
+                        if imgs and any(im.get("status") == "verified_unchanged" for im in imgs):
+                            entry["reverify_image_relation"] = True
+                            entry["image_relation_note"] = "image_file_unchanged_but_page_text_changed_reverify_caption_and_target_object"
+                        chars_used += len(payload_txt)
+                        emitted_authorized = True
+                        coverage_summary["returned_focused"] += 1
+                        if not read_only:
+                            pending_cov_updates[pname] = {"primary_fp": pfp, "last_mode": "incremental", "complete": True, "refs_complete": True, "goal_hash": cur_goal_hash, "block_hashes": new_hashes, "updated_at": _now_iso()}
+                        results.append(entry)
+                        continue
+                    # Else fall through to full body (`first_read` or `full_fallback`)!
+                    entry["diff_mode"] = diff_mode if diff_mode != "unchanged_skip" else "refs_retry_full"
+                    if imgs and any(im.get("status") == "verified_unchanged" for im in imgs) and diff_mode == "full_fallback":
+                        entry["reverify_image_relation"] = True
+                        entry["image_relation_note"] = "image_file_unchanged_but_page_text_changed_reverify_caption_and_target_object"
 
             if mode == "focused" and query:
                 f_blocks = _filter_focused_blocks(raw, query)
@@ -903,7 +1012,7 @@ def prepare_research_batch(
             coverage_summary["returned_full"] += 1
             if not read_only and cur_off == 0:
                 new_h = [[b.anchor, b.sha12] for b in split_markdown_blocks(raw)]
-                pending_cov_updates[pname] = {"primary_fp": pfp, "last_mode": mode, "complete": True, "refs_complete": True, "block_hashes": new_h, "updated_at": _now_iso()}
+                pending_cov_updates[pname] = {"primary_fp": pfp, "last_mode": mode, "complete": True, "refs_complete": True, "goal_hash": cur_goal_hash, "block_hashes": new_h, "updated_at": _now_iso()}
             results.append(entry)
 
         # Shared block expansion deduplication (`--expand`)
@@ -968,11 +1077,21 @@ def prepare_research_batch(
                     shared_blocks_truncated = True
                     continue
                 sb_budget_left = max(0, sb_budget_left - len(b_clean))
-                shared_blocks[bkey] = {
+                usage_ctxs: dict[str, str] = {}
+                for upg in used_by:
+                    uraw = raw_cache_by_page.get(upg, "")
+                    if uraw:
+                        uctx = _extract_ref_usage_context(uraw, bkey)
+                        if uctx:
+                            usage_ctxs[upg] = uctx
+                sb_entry: dict[str, object] = {
                     "page": owner_pg,
                     "text": b_clean,
                     "used_by": used_by,
                 }
+                if usage_ctxs:
+                    sb_entry["usage_contexts"] = usage_ctxs
+                shared_blocks[bkey] = sb_entry
             # Annotate completeness AND refs_complete for pages whose expanded refs had unresolved/budget-skipped entries
             if unexpanded_refs:
                 unexp_set = set(unexpanded_refs)

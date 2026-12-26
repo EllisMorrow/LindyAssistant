@@ -106,8 +106,8 @@
   - 当页面返回 `not_found` 且本地已建关系索引时，只读附带 `alias_matches` 提示已授权匹配的主页（不自动跳转读取，不泄露 `exclude` / `catalog_only` 目标）。
 
 ### `read-batch`
-- **参数**：`--pages <P1> [P2 ...] [--graph G] [--rules JSON] [--mode {raw,overview,focused,deep,incremental}] [--query Q] [--expand] [--resolve-aliases] [--discover-depth {0,1}] [--max-pages N] [--max-chars N] [--cursor C] [--compact] [--read-only] [--no-expand] [--outline] [--fresh-index] [--data-root DIR] [--trial] [--json]`
-- **用途**：默认 `--mode raw` 保持完全向后兼容。可选智能模式（`overview` / `focused` / `deep` / `incremental`）提供纯标准库统一研究准备：别名去重（`also_requested_as`，绝不扩大正文权限）、共享块 UUID 单次展开至 `shared_blocks`、实时 `image_status`、已有知识汇总、边界安全 `--max-chars`/`--cursor` 分页，以及**纯哈希**可重建覆盖缓存（`<cache_root>/read_coverage_<graph_id>.json`；零原文存储、撤权即清理，大改超 40% 自动诚实回退全文）。`--read-only` 禁止写入覆盖缓存与自动刷新。
+- **参数**：`--pages <P1> [P2 ...] [--graph G] [--rules JSON] [--mode {raw,overview,focused,deep,incremental}] [--query Q] [--goal TEXT] [--force-full] [--coverage-status] [--expand] [--resolve-aliases] [--discover-depth {0,1}] [--max-pages N] [--max-chars N] [--cursor C] [--compact] [--read-only] [--no-expand] [--outline] [--fresh-index] [--data-root DIR] [--trial] [--json]`
+- **用途**：默认 `--mode raw` 保持完全向后兼容。可选智能模式（`overview` / `focused` / `deep` / `incremental`）提供纯标准库统一研究准备：别名去重（`also_requested_as`，绝不扩大正文权限）、共享块 UUID 单次展开（附 `usage_contexts` 保留父级语境）、实时 `image_status`（图片未变但周边正文变动时返回 `reverify_image_relation`）、无已有知识时的 `skip_warning`、否定/条件/数字/日期修改时的 `recheck_required`/`sensitive_signals`、更换 `--goal` 自动重读、`--force-full`、只读 `--coverage-status`、边界安全 `--max-chars`/`--cursor` 分页，以及**纯哈希**可重建覆盖缓存（`<cache_root>/read_coverage_<graph_id>.json`；零原文存储、撤权即清理）。`--read-only` 禁止写入覆盖缓存与自动刷新。
 - **补充（`resume` 与 `index-query`）**：`resume --mode daily --with-handoff [--query Q]` 在单次只读调用内合并 `env` + `resume` + 最新 `active_task` + 可选定向召回；`index-query --compact` 省去冗余默认字段并保留完整解析/权限/匹配信息。
 
 ---

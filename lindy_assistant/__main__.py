@@ -637,6 +637,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_rbatch.add_argument("--rules", default=None)
     p_rbatch.add_argument("--mode", choices=["raw", "overview", "focused", "deep", "incremental"], default="raw", help="raw=legacy compat; overview|focused|deep|incremental=smart research prep.")
     p_rbatch.add_argument("--query", default="", help="Focus query terms for --mode focused.")
+    p_rbatch.add_argument("--goal", default="", help="Optional research goal anchor hashed in coverage cache (goal changes trigger re-read).")
+    p_rbatch.add_argument("--force-full", action="store_true", help="Force full authorized re-read ignoring incremental coverage cache.")
+    p_rbatch.add_argument("--coverage-status", action="store_true", help="Read-only coverage status view without returning page bodies.")
     p_rbatch.add_argument("--expand", action="store_true", help="Expand referenced block UUIDs once across the batch (deduplicated).")
     p_rbatch.add_argument("--resolve-aliases", action="store_true", help="Resolve alias targets via relation index and collapse duplicate canonical pages.")
     p_rbatch.add_argument("--discover-depth", type=int, choices=[0, 1], default=0, help="Optional 1-hop authorized link discovery (capped by --max-pages).")
@@ -2118,6 +2121,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
             or args.max_chars > 0
             or args.cursor is not None
             or args.compact
+            or args.force_full
+            or args.coverage_status
+            or bool(args.goal)
         )
         if not use_smart and not args.read_only:
             ensure_dirs(paths)
@@ -2154,6 +2160,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 page_index,
                 mode=eff_mode,
                 query=args.query,
+                goal=args.goal,
+                force_full=bool(args.force_full),
+                coverage_status_only=bool(args.coverage_status),
                 expand=bool(args.expand and not args.no_expand),
                 resolve_aliases=bool(args.resolve_aliases),
                 discover_depth=int(args.discover_depth),
