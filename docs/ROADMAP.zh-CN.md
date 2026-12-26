@@ -25,7 +25,7 @@
 
 - [x] `v0.3.34` 第一代基线：AI 推断默认候选与显式升格门禁、历史异常记录保守只读隔离、稀疏 `reference_pages` 收窄修复、检查点 `conn=None` fail-closed 边界、Level 1–6 官方定义与提交前轻量隐私保护（`scripts/privacy_check.py`）
 - [x] `v0.3.35`–`v0.3.37` 第二代检索增强、免维护自动增量语义索引与开源发布：`recall --cards` `r` 版本号、Stage-C 修饰词门禁、RRF 顺序修复与温和尾部裁剪、紧凑 `resume`/`state_token`、4 类单跳结构关系、可选离线 `bge-m3`（官方+2 国内镜像核验、7 天提醒冷却、30 分钟闲置释放）、`GPL-3.0-only` 正式开源
-- [x] **`v0.4.0`–`v0.6.1` 国际化、多格式关系索引、统一研究准备与可靠性加固**：完整中英双语文档与一致性检查、纯标准库多格式解析（跳过 `logseq/bak`/`recycle`/`version-files`）、解耦式 `index-auth` 关系索引（`REL_INDEX_VERSION=1`）、增强 `read-batch`（`overview`/`focused`/`deep`/`incremental`、`--goal`、`--force-full`、`--coverage-status`、`usage_contexts`、纯哈希覆盖缓存、`skip_warning`、`recheck_required`、`reverify_image_relation`）、单次 `resume --with-handoff`、精简 `SKILL.md` 及 `54` 套隔离合成测试
+- [x] **`v0.4.0`–`v0.7.0` 国际化、多格式关系索引、统一文件准入与研究准备**：完整中英双语文档与一致性检查、纯标准库多格式解析、唯一真源 `admission.py`（跳过内部/回收/备份目录如 `logseq/bak` 与 `logseq/.tine-trash` 及库根以下点文件/点目录，提供只读 `scan --preview --details` 审阅提示）、解耦式 `index-auth` 关系索引（`REL_INDEX_VERSION=1`）、增强 `read-batch`（`overview`/`focused`/`deep`/`incremental`、`--goal`、`--force-full`、`--coverage-status`、`usage_contexts`、纯哈希覆盖缓存、紧凑 `evidence_pack`、`skip_warning`、`recheck_required`、`reverify_image_relation`）、单次 `resume --with-handoff`、精简 `SKILL.md` 及 `55` 套隔离合成测试
 
 ## 长期能力分级路线（Level 1–6）
 

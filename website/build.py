@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+REPO_ROOT = ROOT.parent
 SRC = ROOT / "src"
 CONTENT_DIR = SRC / "content"
 ASSETS_SRC = ROOT / "assets"
@@ -22,6 +25,67 @@ DIST = ROOT / "dist"
 SITE_ORIGIN = "https://ellismorrow.github.io"
 BASE_PATH = "/LindyAssistant"
 CANONICAL_BASE = f"{SITE_ORIGIN}{BASE_PATH}"
+
+_SEMVER_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+_ANY_VER_RE = re.compile(r"\bv\d+\.\d+\.\d+\b")
+
+
+def _latest_published_release_tag() -> str | None:
+    """Return the highest stable Git release tag (`vX.Y.Z`) reachable in the repo."""
+    try:
+        out = subprocess.check_output(
+            ["git", "tag", "--list", "v[0-9]*.[0-9]*.[0-9]*"],
+            cwd=str(REPO_ROOT),
+            text=True,
+            encoding="utf-8",
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    parsed: list[tuple[tuple[int, int, int], str]] = []
+    for raw in out.splitlines():
+        tag = raw.strip()
+        m = _SEMVER_TAG_RE.match(tag)
+        if m:
+            parsed.append(((int(m.group(1)), int(m.group(2)), int(m.group(3))), tag))
+    if not parsed:
+        return None
+    parsed.sort(key=lambda item: item[0])
+    return parsed[-1][1]
+
+
+def _verify_release_version_consistency(locale_packs: dict[str, dict]) -> str:
+    """Ensure website content matches the latest published release tag (never unreleased dev versions)."""
+    latest_tag = _latest_published_release_tag()
+    versions = {loc: str(data.get("repo", {}).get("version", "")).strip() for loc, data in locale_packs.items()}
+    if len(set(versions.values())) != 1 or not next(iter(versions.values())):
+        raise ValueError(f"Mismatched or missing repo.version across locale packs: {versions}")
+    declared = next(iter(versions.values()))
+
+    if latest_tag is not None:
+        if declared != latest_tag:
+            raise ValueError(
+                f"Website version {declared!r} does not match latest published Git release tag {latest_tag!r}. "
+                "Update website/src/content/*.json only for published releases."
+            )
+        expected = latest_tag
+    else:
+        print(f"Warning: no stable Git release tags found; validating locales against {declared}", file=sys.stderr)
+        expected = declared
+
+    for loc, data in locale_packs.items():
+        checks = {
+            "capabilities.eyebrow": str(data.get("capabilities", {}).get("eyebrow", "")),
+            "quickstart.links.release": str(data.get("quickstart", {}).get("links", {}).get("release", "")),
+            "links.release_latest": str(data.get("links", {}).get("release_latest", "")),
+        }
+        for field_name, text in checks.items():
+            found = _ANY_VER_RE.findall(text)
+            if expected not in found or any(v != expected for v in found):
+                raise ValueError(
+                    f"[{loc}] {field_name}={text!r} is out of sync with published release {expected!r} (found={found})"
+                )
+    return expected
 
 
 def esc(value: object) -> str:
@@ -279,7 +343,7 @@ def render_locale_page(template: str, data: dict) -> str:
         "{{HERO_META_NOTE}}": esc(data["hero"]["meta_note"]),
         "{{HERO_IMG_SRC}}": esc(f"../assets/{data['hero']['image']}"),
         "{{HERO_IMG_ALT}}": esc(data["hero"]["image_alt"]),
-        "{{RELEASES_URL}}": esc(data["links"]["releases"]),
+        "{{RELEASES_URL}}": esc(data["links"].get("release_latest") or data["links"]["releases"]),
         "{{LICENSE_URL}}": esc(data["links"]["license"]),
         "{{WHY_EYEBROW}}": esc(data["why"]["eyebrow"]),
         "{{WHY_TITLE}}": esc(data["why"]["title"]),
@@ -411,7 +475,7 @@ def render_locale_page(template: str, data: dict) -> str:
         "{{START_LINK_SOURCE}}": esc(data["quickstart"]["links"]["source"]),
         "{{START_LINK_SOURCE_URL}}": esc(data["repo"]["github_url"]),
         "{{START_LINK_RELEASE}}": esc(data["quickstart"]["links"]["release"]),
-        "{{START_LINK_RELEASE_URL}}": esc(data["links"]["releases"]),
+        "{{START_LINK_RELEASE_URL}}": esc(data["links"].get("release_latest") or data["links"]["releases"]),
         "{{FAQ_EYEBROW}}": esc(data["faq"]["eyebrow"]),
         "{{FAQ_TITLE}}": esc(data["faq"]["title"]),
         "{{FAQ_ITEMS}}": render_faqs(data["faq"]["items"]),
@@ -629,9 +693,15 @@ def build() -> None:
     shutil.copy2(SRC / "styles.css", DIST / "assets" / "styles.css")
     shutil.copy2(SRC / "app.js", DIST / "assets" / "app.js")
 
+    # Load & verify locale packs match the latest published Git release tag
+    locale_packs = {
+        locale: json.loads((CONTENT_DIR / f"{locale}.json").read_text(encoding="utf-8"))
+        for locale in ("en", "zh-CN")
+    }
+    verified_ver = _verify_release_version_consistency(locale_packs)
+
     # Localized pages
-    for locale in ("en", "zh-CN"):
-        data = json.loads((CONTENT_DIR / f"{locale}.json").read_text(encoding="utf-8"))
+    for locale, data in locale_packs.items():
         out_dir = DIST / locale
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "index.html").write_text(render_locale_page(template, data), encoding="utf-8")
@@ -643,7 +713,7 @@ def build() -> None:
     (DIST / "robots.txt").write_text(render_robots(), encoding="utf-8")
     (DIST / ".nojekyll").write_text("", encoding="utf-8")
 
-    print(f"Built Lindy Assistant website into {DIST}")
+    print(f"Built Lindy Assistant website ({verified_ver}) into {DIST}")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
   "lang": "zh-CN",
   "other_lang": "en",
   "repo": {
-    "version": "v0.6.1",
+    "version": "v0.7.0",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -11,6 +11,7 @@
     "agent_setup": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/AGENT-SETUP.zh-CN.md",
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -461,7 +462,7 @@
     "footnote": "实际使用中，很多工作流也可以将通用记忆与基于笔记的个人专家库互补使用。"
   },
   "capabilities": {
-    "eyebrow": "产品核心能力（v0.6.1）",
+    "eyebrow": "产品核心能力（v0.7.0）",
     "title": "轻量、透明、可长期信赖。",
     "lead": "核心仅依赖 Python 3.10+ 标准库与内置 SQLite —— 无需云端托管、常驻后台或重型数据库。",
     "groups": [
@@ -471,7 +472,7 @@
         "items": [
           { "title": "个人领域专家助手", "desc": "围绕你的专业方法、案例与权衡取舍开展持续学习。" },
           { "title": "渐进式知识学习", "desc": "支持 overview / focused / deep / incremental 分批准备，不必整库粘贴。" },
-          { "title": "多格式 Markdown 适配", "desc": "支持 Logseq（文件版）、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合库。" },
+          { "title": "多格式适配与智能排除", "desc": "支持 Logseq（文件版）、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合库；自动跳过备份/回收/内部目录（logseq/bak、.tine-trash、.obsidian、.git、.sync）且不误删正常归档笔记，支持只读 scan --preview --details 预览。" },
           { "title": "本地关系建档", "desc": "可选 index-auth 独立授权，仅建立链接/别名/标签结构，不等于读正文。" }
         ]
       },
@@ -490,7 +491,7 @@
         "title": "数据始终在你手里",
         "items": [
           { "title": "五级权限管理", "desc": "排除页面不读、不存、不计数、不回显，撤权即时隔离。" },
-          { "title": "低开销上下文组织", "desc": "共享块去重、边界分页与纯哈希覆盖缓存，不缓存笔记原文。" },
+          { "title": "低开销研究准备与证据汇总", "desc": "批量读取自动去重共享块、边界分页并仅保存纯哈希覆盖缓存；同时附带紧凑 evidence_pack，一次区分已有条目、人工纠正与待复核失效项。" },
           { "title": "研究进度接续", "desc": "单次 resume --with-handoff 恢复环境状态、检查点与相关召回。" },
           { "title": "备份与迁移", "desc": "WAL 安全 ZIP 导出/恢复，支持跨机器平滑迁移。" }
         ]
@@ -555,7 +556,7 @@
       "install": "完整安装指南",
       "agent_setup": "AI 部署指南",
       "source": "GitHub 源码",
-      "release": "最新 Release (v0.6.1)"
+      "release": "最新 Release (v0.7.0)"
     }
   },
   "faq": {

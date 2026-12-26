@@ -29,6 +29,6 @@ Then open:
 
 ## Maintaining Copy & Illustrations
 
-- **Edit text**: Update both `src/content/en.json` and `src/content/zh-CN.json`, then rebuild with `python3 website/build.py`.
+- **Edit text**: Update both `src/content/en.json` and `src/content/zh-CN.json`, then rebuild with `python3 website/build.py`. The builder automatically verifies version fields and release links against the latest published stable Git tag (`vX.Y.Z`) so unreleased dev versions cannot appear on the live site.
 - **Replace illustrations**: Drop optimized images (WebP/PNG/JPG, matching aspect ratio) into `assets/`, update filenames in `src/content/*.json` if changed, and keep all brand art text-free where shared across languages.
 - **Asset provenance**: Brand illustrations originate from the repository's `docs/assets/` and the companion website prototype, with text-free crops extracted cleanly without altering core characters.

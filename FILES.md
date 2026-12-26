@@ -5,7 +5,7 @@
 | File | Bytes | SHA-256 (first 16 hex) |
 |---|---:|---|
 | .githooks/pre-commit | 293 | 1f53229007a94ade |
-| .github/workflows/pages.yml | 1320 | a0384e8f51491387 |
+| .github/workflows/pages.yml | 1359 | dc75e36d3ec782fb |
 | .gitignore | 1269 | 88f4e1c033f028b9 |
 | AGENTS.md | 4272 | 5530fe9709f4e546 |
 | CONTRIBUTING.md | 2482 | 35fcddd94d369bd1 |
@@ -53,8 +53,8 @@
 | docs/PRIVACY-AND-SECURITY.zh-CN.md | 4396 | 8c3c0f7025cd1e4f |
 | docs/QUICK-START.md | 1337 | 46bc6fa30b392d11 |
 | docs/QUICK-START.zh-CN.md | 1124 | ed7a87d219759bf0 |
-| docs/ROADMAP.md | 8236 | cae556840426f743 |
-| docs/ROADMAP.zh-CN.md | 9670 | 477d159e6a3c3cca |
+| docs/ROADMAP.md | 8420 | 25dfc43404db439b |
+| docs/ROADMAP.zh-CN.md | 9840 | 0182d88033120fba |
 | docs/SEMANTIC-MODELS.md | 6884 | f4bfada3f8163489 |
 | docs/SEMANTIC-MODELS.zh-CN.md | 6608 | 7692098157aeded9 |
 | docs/TRIAL-GUIDE.md | 1522 | 01c565593ada20b1 |
@@ -176,7 +176,7 @@
 | tests/test_v070_admission.py | 21731 | 6a663fa3039bd178 |
 | tests/test_visual_evidence_and_mass_missing.py | 22874 | d06c2fe8e4599290 |
 | tests/test_visual_evidence_consistency.py | 19718 | cc339a9feb692ae5 |
-| website/README.md | 2164 | a1c87d61949a69d7 |
+| website/README.md | 2346 | 8ddccb76c01d8dcd |
 | website/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
 | website/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
 | website/assets/favicon.svg | 583 | 1ddcdcf30a7c6e99 |
@@ -186,10 +186,10 @@
 | website/assets/icon-notes.png | 38907 | f7adfd8dc17a4ca5 |
 | website/assets/og-en.jpg | 143859 | 1995aafffb55cd13 |
 | website/assets/og-zh-CN.jpg | 150931 | 28941fe4f7c674b8 |
-| website/build.py | 28718 | d6d89f2665a1b792 |
+| website/build.py | 31789 | bc668ff0c47a0375 |
 | website/src/app.js | 13159 | af293967a3c2b707 |
-| website/src/content/en.json | 39817 | d00e4bae0bd1a1e1 |
-| website/src/content/zh-CN.json | 38225 | 8946014906ae63cf |
+| website/src/content/en.json | 40202 | c28347403bcbad71 |
+| website/src/content/zh-CN.json | 38609 | 5c477b5ffca435b0 |
 | website/src/styles.css | 40210 | 58c2a29c15519105 |
 | website/src/template.html | 23938 | 8a77b01ad8708429 |
 

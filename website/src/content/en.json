@@ -2,7 +2,7 @@
   "lang": "en",
   "other_lang": "zh-CN",
   "repo": {
-    "version": "v0.6.1",
+    "version": "v0.7.0",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -11,6 +11,7 @@
     "agent_setup": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/AGENT-SETUP.md",
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -461,7 +462,7 @@
     "footnote": "Many workflows benefit from combining general memory with a note-grounded specialist store. No unverified benchmarks or exclusivity claims are made here."
   },
   "capabilities": {
-    "eyebrow": "Core Capabilities (v0.6.1)",
+    "eyebrow": "Core Capabilities (v0.7.0)",
     "title": "Built to stay small, transparent, and durable.",
     "lead": "Pure Python 3.10+ standard library and built-in SQLite at the core — zero mandatory cloud services, background daemons, or heavy databases.",
     "groups": [
@@ -471,7 +472,7 @@
         "items": [
           { "title": "Personal specialist framing", "desc": "Focus AI study on your own domain methods, cases, and hard-won tradeoffs." },
           { "title": "Goal-driven progressive study", "desc": "Batch reading (overview, focused, deep, incremental) without dumping entire vaults." },
-          { "title": "Multi-format Markdown support", "desc": "Logseq (file-based), Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults." },
+          { "title": "Multi-format Markdown & smart filtering", "desc": "Supports Logseq (file-based), Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults. Automatically skips backup/trash/internal dirs (logseq/bak, .tine-trash, .obsidian, .git, .sync) without dropping real archive notes, plus read-only scan --preview --details." },
           { "title": "Local relation indexing", "desc": "Opt-in index-auth maps links, aliases, tags, and backlinks separately from body access." }
         ]
       },
@@ -490,7 +491,7 @@
         "title": "Local ownership without lock-in",
         "items": [
           { "title": "Strict five-level permissions", "desc": "Excluded pages stay unread, unstored, uncounted, and never echoed across commands." },
-          { "title": "Low-overhead context prep", "desc": "Deduplicates shared blocks, paginates cleanly, and keeps only a hash-only coverage cache." },
+          { "title": "Low-overhead research prep", "desc": "Batch reads deduplicate shared blocks, paginate cleanly, keep a hash-only coverage cache, and bundle a compact evidence_pack separating existing items, manual corrections, and stale flags." },
           { "title": "Cross-agent handoff", "desc": "Single-call resume --with-handoff restores environment state, checkpoints, and relevant recall." },
           { "title": "WAL-safe backup & migration", "desc": "Export/restore archives and move stores cleanly between machines." }
         ]
@@ -555,7 +556,7 @@
       "install": "Installation guide",
       "agent_setup": "Agent setup guide",
       "source": "GitHub source",
-      "release": "Latest release (v0.6.1)"
+      "release": "Latest release (v0.7.0)"
     }
   },
   "faq": {
