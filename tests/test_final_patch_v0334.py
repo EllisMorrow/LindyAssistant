@@ -219,6 +219,8 @@ def main() -> None:
             and len(out_rc.get("candidates") or []) == 1
             and out_rc["candidates"][0]["status"] == "candidate"
         )
+        if not checks["cli_ai_inference_defaults_to_candidate"]:
+            print("DEBUG_1G:", json.dumps({"rc_s": rc_s, "rc_i": rc_i, "out_i": out_i, "rc_rf": rc_rf, "out_rf": out_rf, "rc_rc": rc_rc, "out_rc": out_rc, "fp_live": fp_live}, ensure_ascii=False))
 
     # === 2. Sparse reference_pages narrowing & permission matrix ===
     m_ref = merge_rules(

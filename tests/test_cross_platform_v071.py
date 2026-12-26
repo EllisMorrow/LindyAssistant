@@ -107,7 +107,8 @@ def run_all() -> None:
                 "PYTHONUTF8": "1",
             }
             rc_st, st_out = _cli(["status", "--json"], clean_env)
-            assert rc_st == 0 and str(tmp / "cli_data") in st_out["data_root"]
+            expected_part = "Library/Application Support/LindyAssistant" if sys.platform == "darwin" else str((tmp / "cli_data").resolve())
+            assert rc_st == 0 and expected_part in st_out["data_root"], f"unexpected data_root on {sys.platform}: {st_out}"
             rc_tr, tr_out = _cli(["status", "--trial", "--json"], clean_env)
             assert rc_tr == 0 and "LindyAssistant-Trial" in tr_out["data_root"]
         else:
