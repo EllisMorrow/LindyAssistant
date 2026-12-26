@@ -1,6 +1,6 @@
 [English](ARCHITECTURE.md) · [简体中文](ARCHITECTURE.zh-CN.md)
 
-# 架构设计、模块职责与工具调度（`v0.5.0` / schema `v11` / `REL_INDEX_VERSION=1`）
+# 架构设计、模块职责与工具调度（`v0.5.1` / schema `v11` / `REL_INDEX_VERSION=1`）
 
 > **系统分工**：`LindyAssistant/SKILL.md` 提供 AI 操作规范入口，宿主 AI Agent 负责理解、推理与（按需）视觉分析，配套 `lindy_assistant/` Python 标准库程序负责存储、权限、检索、追溯与接力；SQLite 与 Markdown 保存用户长期资产；外部可选 CLI/MCP（如 Tine、Caelune、QuickKV 及保留兼容位 `lindy_engine` 的自有研究 CLI）按需编排。
 

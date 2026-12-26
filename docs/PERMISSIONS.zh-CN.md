@@ -62,19 +62,20 @@
 
 ---
 
-## 5. 关系索引授权档位（`v0.5.0`）
+## 5. 关系索引独立授权档位（`v0.5.0` / `v0.5.1`）
 
-可选的本地可重建关系索引（`<CACHE_ROOT>/relations_<graph_id>.sqlite`，`REL_INDEX_VERSION=1`）通过三档显式模式将“**建档范围**”与“**AI 正文可读权限**”严格分离：
+可选的本地可重建关系索引（`<CACHE_ROOT>/relations_<graph_id>.sqlite`，`REL_INDEX_VERSION=1`）通过 `index-auth` 将 **4 个层级**彻底解耦：
 
-| 模式 | 读取磁盘范围 | 本地存储内容 | 是否默认 |
+| 层级 | 控制方式 | 默认状态 | 说明 |
 |---|---|---|---|
-| **`catalog`** | 仅文件名、路径、`mtime`、`size`（不读正文） | 目录条目 | **是** |
-| **`metadata`** | 仅头部元数据/属性（`alias`/`aliases`、`tags`、YAML frontmatter）——**不扫正文链接与摘要** | 页面与头部声明（不含 `exclude`） | 须显式授权 |
-| **`structure`** | 完整 Markdown 语法（别名、标签、双链/MD 链接、块 ID、嵌入、图片路径）——**零 LLM / 零语义模型** | 结构关系边、标题、块行范围（不为 `catalog_only` 存储摘要或标题） | 须显式授权 |
+| **A. 文件目录编目（`catalog`）** | `ScopeRules`（跳过 `exclude`） | 建档时启用 | 仅文件名、路径、`mtime`、`size` |
+| **B. 页头元数据索引（`metadata`）** | `index-auth --mode metadata --allow-non-excluded-index` | **关闭** | 仅对默认未列出的非排除页读取 `title`/`aliases`/`tags` |
+| **C. 本地结构关系图（`structure`）** | `index-auth --mode structure --allow-non-excluded-index` | **关闭** | 双链、反链、标签、块范围（`body_allowed=false` 页不存摘要、标题锚点或自定义属性） |
+| **D. AI 正文阅读与学习权限** | `ScopeRules`（`core`/`progressive`/`reference`） | **不变** | **绝不**被 `index-auth` 自动扩大；`--expose-metadata` 仅暴露发现级元数据 |
 
-- **`exclude` 绝对优先**：任何模式下均绝不读取、解析、存储或回显被排除文件。
-- **`catalog_only` 严格隔离**：即使在 `metadata`/`structure` 模式下，`catalog_only` 页面也不保存正文摘要或标题，且绝不作为隐藏桥梁泄露未授权关联。
-- **撤权即时生效**：`index-query` 每次查询都会校验实时持久化规则，撤权后无需重建索引即可立即拦截。
+- **`exclude` 绝对优先**：任何模式下均绝不读取、索引、计数、回显或作为关联桥。
+- **显式 `rules.catalog_only_pages`**（及 `index_catalog_only_pages`）**绝不**被全局 `--allow-non-excluded-index` 覆盖。
+- **即时撤权与清理**：`index-auth --revoke` 或 `--mode catalog` 会立即拦截查询暴露、剥离并 `VACUUM` 派生库（绝不触碰 `state.db` 或误失效已有知识）；`--purge` 在锁保护下删除派生库。
 
 ---
 

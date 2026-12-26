@@ -22,6 +22,7 @@ import re
 import sqlite3
 import time
 from collections import deque
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,140 @@ _MODE_RANK = {"catalog": 0, "metadata": 1, "structure": 2}
 _BATCH_SIZE = 500
 _SNIPPET_MAX = 200
 _HEADER_READ_MAX_BYTES = 16384
+_PUBLIC_HEADER_PROP_KEYS = frozenset({"title", "alias", "aliases", "tag", "tags"})
+
+
+@dataclass
+class RelationIndexPolicy:
+    """Independent per-graph local indexing authorization (ALL new grants default to False).
+
+    Strictly separates:
+    - A: File catalog (`catalog`)
+    - B: Header metadata index (`metadata`, title/aliases/tags)
+    - C: Local structural relation graph (`structure`, links/backlinks/tags/block bounds)
+    - D: AI body reading & learning permission (STILL governed exclusively by `ScopeRules`!)
+    """
+
+    index_mode: str = "catalog"
+    vault_format: str = "auto"
+    allow_non_excluded_index: bool = False
+    expose_indexed_metadata: bool = False
+    index_catalog_only_pages: list[str] = field(default_factory=list)
+    preferred_pages: dict[str, str] = field(default_factory=dict)
+    auto_refresh_cooldown_s: float = 10.0
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "index_mode": self.index_mode if self.index_mode in INDEX_MODES else "catalog",
+            "vault_format": self.vault_format or "auto",
+            "allow_non_excluded_index": bool(self.allow_non_excluded_index),
+            "expose_indexed_metadata": bool(self.expose_indexed_metadata),
+            "index_catalog_only_pages": sorted(set(self.index_catalog_only_pages)),
+            "preferred_pages": dict(self.preferred_pages),
+            "auto_refresh_cooldown_s": float(self.auto_refresh_cooldown_s),
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, object] | None) -> "RelationIndexPolicy":
+        if not isinstance(raw, dict):
+            return cls()
+        im = str(raw.get("index_mode") or "catalog").strip().lower()
+        if im not in INDEX_MODES:
+            im = "catalog"
+        vf = str(raw.get("vault_format") or "auto").strip().lower() or "auto"
+        cat_only = raw.get("index_catalog_only_pages")
+        cat_list = [str(x) for x in cat_only if isinstance(x, str)] if isinstance(cat_only, list) else []
+        prefs = raw.get("preferred_pages")
+        pref_dict = {str(k): str(v) for k, v in prefs.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(prefs, dict) else {}
+        cd = raw.get("auto_refresh_cooldown_s", 10.0)
+        try:
+            cd_f = max(0.0, float(cd))
+        except (TypeError, ValueError):
+            cd_f = 10.0
+        def _strict_bool(val: object) -> bool:
+            if isinstance(val, bool):
+                return val
+            if isinstance(val, (int, float)):
+                return val != 0
+            return False
+
+        return cls(
+            index_mode=im,
+            vault_format=vf,
+            allow_non_excluded_index=_strict_bool(raw.get("allow_non_excluded_index", False)),
+            expose_indexed_metadata=_strict_bool(raw.get("expose_indexed_metadata", False)),
+            index_catalog_only_pages=cat_list,
+            preferred_pages=pref_dict,
+            auto_refresh_cooldown_s=cd_f,
+        )
+
+
+def load_relation_policy(paths: StoragePaths, graph_id: str) -> RelationIndexPolicy:
+    """Load persisted per-graph relation-index policy from `config.json` (read-only, fail-closed defaults)."""
+    from .tools import load_raw_config
+
+    raw_cfg = load_raw_config(paths)
+    rel_prefs = raw_cfg.get("relation_index_prefs")
+    if not isinstance(rel_prefs, dict):
+        return RelationIndexPolicy()
+    gp = rel_prefs.get(graph_id)
+    return RelationIndexPolicy.from_dict(gp if isinstance(gp, dict) else None)
+
+
+def save_relation_policy(paths: StoragePaths, graph_id: str, policy: RelationIndexPolicy) -> None:
+    """Persist per-graph relation-index policy atomically into `config.json`."""
+    from .fsutil import atomic_write_json, file_lock
+    from .paths import ensure_dirs
+    from .tools import load_raw_config
+
+    ensure_dirs(paths)
+    with file_lock(paths.data_root / "config.lock"):
+        latest_cfg = load_raw_config(paths)
+        lp = latest_cfg.get("relation_index_prefs")
+        if not isinstance(lp, dict):
+            lp = {}
+        lp[graph_id] = policy.to_dict()
+        latest_cfg["relation_index_prefs"] = lp
+        atomic_write_json(paths.config_file, latest_cfg)
+
+
+def purge_relation_index(paths: StoragePaths, graph_id: str) -> dict[str, object]:
+    """Safely delete derived `relations_<graph_id>.sqlite{,-wal,-shm}` under lock (never touches `state.db` or notes)."""
+    from .fsutil import LockBusyError, file_lock
+
+    db_p = relation_db_path(paths, graph_id)
+    removed: list[str] = []
+    errors: list[str] = []
+    lock_p = db_p.with_suffix(".lock")
+    try:
+        with file_lock(lock_p):
+            for suf in ("", "-wal", "-shm"):
+                cand = Path(str(db_p) + suf)
+                if cand.exists():
+                    try:
+                        cand.unlink()
+                        removed.append(cand.name)
+                    except OSError as exc:
+                        errors.append(f"{cand.name}:{type(exc).__name__}")
+    except LockBusyError as exc:
+        errors.append(f"lock_busy:{exc}")
+    return {"ok": len(errors) == 0, "removed": removed, "errors": errors}
+
+
+def compute_policy_hash(rules: ScopeRules, policy: RelationIndexPolicy | None) -> str:
+    """Combined digest of `ScopeRules` + `RelationIndexPolicy` for automatic downgrade/re-strip detection."""
+    rh = compute_rules_hash(rules)
+    if policy is None:
+        return rh
+    payload = {
+        "rules_hash": rh,
+        "index_mode": policy.index_mode,
+        "vault_format": policy.vault_format or "auto",
+        "allow_non_excluded_index": bool(policy.allow_non_excluded_index),
+        "expose_indexed_metadata": bool(policy.expose_indexed_metadata),
+        "index_catalog_only_pages": sorted(set(policy.index_catalog_only_pages)),
+    }
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
 def _now_iso() -> str:
@@ -301,29 +436,98 @@ def _resolve_attachment_path(graph_dir: Path, src_abs: Path, raw_target: str) ->
     return "", "missing"
 
 
-def _effective_page_index_level(requested_mode: str, scope_state: str) -> str:
-    """Cap stored detail: `exclude` never enters; `catalog_only` NEVER reads headers or stores metadata/aliases/tags."""
-    if requested_mode == "catalog" or not can_read_body(scope_state):
+def _is_explicit_catalog_only(
+    page_key: str,
+    stem: str,
+    rules: ScopeRules,
+    policy: RelationIndexPolicy | None = None,
+) -> bool:
+    """Return True if user explicitly locked this page/stem to catalog-only."""
+    exp_norms = {normalize_key(p) for p in (rules.catalog_only_pages or [])}
+    if policy is not None and policy.index_catalog_only_pages:
+        exp_norms.update(normalize_key(p) for p in policy.index_catalog_only_pages)
+    if not exp_norms:
+        return False
+    return normalize_key(page_key) in exp_norms or normalize_key(stem) in exp_norms
+
+
+def _effective_page_index_level(
+    requested_mode: str,
+    scope_state: str,
+    *,
+    policy: RelationIndexPolicy | None = None,
+    is_explicit_cat: bool = False,
+) -> str:
+    """Decoupled local index level:
+
+    - `requested_mode == "catalog"` -> `"catalog"`
+    - `can_read_body(scope_state)` -> `requested_mode`
+    - explicitly catalog-only page -> ALWAYS `"catalog"` (never overridden by global grant!)
+    - default-unlisted `catalog_only` + `policy.allow_non_excluded_index=True` -> `requested_mode`
+    - otherwise (default safe posture) -> `"catalog"`
+    """
+    if requested_mode == "catalog":
         return "catalog"
-    if requested_mode == "metadata":
-        return "metadata"
-    return "structure"
+    if can_read_body(scope_state):
+        return requested_mode
+    if is_explicit_cat:
+        return "catalog"
+    if policy is not None and policy.allow_non_excluded_index:
+        return requested_mode
+    return "catalog"
 
 
-def _rebuild_alias_groups(conn: sqlite3.Connection) -> int:
-    """Compute transitive, bidirectional, cycle-safe connected components strictly over `can_read_body` pages."""
+def _page_expose_meta_allowed(
+    page_key: str,
+    stem: str,
+    scope_state: str,
+    rules: ScopeRules,
+    policy: RelationIndexPolicy | None = None,
+) -> bool:
+    """Whether discovery metadata (title/aliases/tags/link counts — NEVER body/snippets) may be exposed."""
+    if scope_state == "exclude":
+        return False
+    if can_read_body(scope_state):
+        return True
+    if not can_catalog(scope_state):
+        return False
+    if _is_explicit_catalog_only(page_key, stem, rules, policy):
+        return False
+    return bool(
+        policy is not None
+        and policy.index_mode != "catalog"
+        and policy.allow_non_excluded_index
+        and policy.expose_indexed_metadata
+    )
+
+
+def _rebuild_alias_groups(
+    conn: sqlite3.Connection,
+    rules: ScopeRules | None = None,
+    policy: RelationIndexPolicy | None = None,
+) -> int:
+    """Compute transitive, bidirectional, cycle-safe connected components over exposure-allowed pages."""
     conn.execute("DELETE FROM alias_groups")
-    # Map normalized_token -> set of page_keys claiming it (by stem/decoded/alias)
     token_to_pages: dict[str, set[str]] = {}
     page_to_tokens: dict[str, set[str]] = {}
 
+    compiled = _CompiledRules(rules, policy) if rules is not None else None
     allowed_pks: set[str] = set()
-    for r in conn.execute("SELECT page_key, stem_norm, decoded_norm, scope_state FROM pages").fetchall():
-        if not can_read_body(str(r[3])):
+    for r in conn.execute("SELECT page_key, stem, stem_norm, decoded_norm, scope_state FROM pages").fetchall():
+        pk, st_name, st_state = str(r[0]), str(r[1]), str(r[4])
+        if compiled is not None:
+            lst = compiled.page_visible(pk, st_name)
+            if lst == "exclude":
+                continue
+            if not can_read_body(lst):
+                if not can_catalog(lst) or compiled.is_explicit_catalog_only(pk, st_name):
+                    continue
+                if not (policy is not None and policy.allow_non_excluded_index and policy.expose_indexed_metadata):
+                    continue
+        elif not can_read_body(st_state):
             continue
-        pk = str(r[0])
         allowed_pks.add(pk)
-        toks = {str(r[1]), str(r[2])}
+        toks = {str(r[2]), str(r[3])}
         toks.discard("")
         page_to_tokens.setdefault(pk, set()).update(toks)
         for tk in toks:
@@ -505,26 +709,81 @@ def _resolve_all_refs(conn: sqlite3.Connection, collisions: dict[str, list[str]]
     return stats
 
 
+class _CompiledRules:
+    """O(1) precomputed exact-match sets matching `classify_page()` semantics identically."""
+
+    __slots__ = (
+        "excl_exact", "excl_sub", "excl_prefixes",
+        "cat_exact", "cat_norms", "core_exact", "prog_exact", "ref_exact",
+        "policy_cat_norms",
+    )
+
+    def __init__(self, rules: ScopeRules, policy: RelationIndexPolicy | None = None) -> None:
+        self.excl_exact = frozenset(rules.exclude_pages or ())
+        self.excl_sub = tuple(rules.exclude_pages or ())
+        self.excl_prefixes = tuple(rules.exclude_prefixes or ())
+        self.cat_exact = frozenset(rules.catalog_only_pages or ())
+        self.cat_norms = frozenset(normalize_key(p) for p in (rules.catalog_only_pages or ()))
+        self.policy_cat_norms = frozenset(
+            normalize_key(p) for p in (policy.index_catalog_only_pages if policy is not None else ())
+        )
+        self.core_exact = frozenset(rules.core_pages or ())
+        self.prog_exact = frozenset(rules.progressive_pages or ())
+        self.ref_exact = frozenset(rules.reference_pages or ())
+
+    def classify_one(self, page_name: str) -> str:
+        if self.excl_exact:
+            if page_name in self.excl_exact:
+                return "exclude"
+            for pat in self.excl_sub:
+                if pat in page_name:
+                    return "exclude"
+        if self.excl_prefixes:
+            for pref in self.excl_prefixes:
+                if page_name.startswith(pref):
+                    return "exclude"
+        if page_name in self.cat_exact:
+            return "catalog_only"
+        if page_name in self.core_exact:
+            return "core"
+        if page_name in self.prog_exact:
+            return "progressive"
+        if page_name in self.ref_exact:
+            return "reference"
+        return "catalog_only"
+
+    def is_explicit_catalog_only(self, page_key: str, stem: str) -> bool:
+        if not self.cat_norms and not self.policy_cat_norms:
+            return False
+        pkn = normalize_key(page_key)
+        stn = normalize_key(stem)
+        return (
+            pkn in self.cat_norms or stn in self.cat_norms
+            or pkn in self.policy_cat_norms or stn in self.policy_cat_norms
+        )
+
+    def page_visible(self, page_key: str, stem: str) -> str:
+        st_k = self.classify_one(page_key)
+        if st_k == "exclude":
+            return "exclude"
+        st_s = self.classify_one(stem)
+        if st_s == "exclude":
+            return "exclude"
+        if self.cat_norms:
+            if normalize_key(page_key) in self.cat_norms or normalize_key(stem) in self.cat_norms:
+                return "catalog_only"
+        if st_k != "catalog_only":
+            return st_k
+        if "/" in page_key.replace("\\", "/") and st_s in ("core", "progressive", "reference"):
+            pk_parts = page_key.replace("\\", "/").split("/")
+            if pk_parts[0] != "journals" or len(pk_parts) != 2:
+                return "catalog_only"
+        return st_s
+
+
 def _page_visible_for_rules(page_key: str, stem: str, rules: ScopeRules) -> str:
     """Apply live `ScopeRules` strictly most-restrictive-wins across both page_key and stem."""
-    st_k = classify_page(page_key, rules)
-    st_s = classify_page(stem, rules)
-    if st_k == "exclude" or st_s == "exclude":
-        return "exclude"
-    # Check EXPLICIT catalog_only_pages membership on either page_key or stem so a stem match
-    # can NEVER silently upgrade an explicitly restricted path to `progressive`/`core`/`reference`!
-    explicit_cat_norms = {normalize_key(p) for p in (rules.catalog_only_pages or [])}
-    pk_norm = normalize_key(page_key)
-    st_norm = normalize_key(stem)
-    if pk_norm in explicit_cat_norms or st_norm in explicit_cat_norms:
-        return "catalog_only"
-    if st_k != "catalog_only":
-        return st_k
-    if "/" in page_key.replace("\\", "/") and st_s in ("core", "progressive", "reference"):
-        pk_parts = page_key.replace("\\", "/").split("/")
-        if pk_parts[0] != "journals" or len(pk_parts) != 2:
-            return "catalog_only"
-    return st_s
+    return _CompiledRules(rules).page_visible(page_key, stem)
 
 
 def _safe_unlink_db_family(db_p: Path) -> None:
@@ -548,20 +807,33 @@ def build_or_update_relation_index(
     force_recheck: bool = False,
     full_rebuild: bool = False,
     batch_size: int = _BATCH_SIZE,
+    policy: RelationIndexPolicy | None = None,
 ) -> dict[str, object]:
     """Build or incrementally update `<cache_root>/relations_<graph_id>.sqlite`.
 
     Zero LLM calls, zero BGE-M3 loading, strictly respects `exclude` (never read/indexed!).
+    Uses fast `os.scandir` cached stats and skips global rebuilds when nothing changed.
     """
     t0 = time.perf_counter()
-    mode = (index_mode or "catalog").strip().lower()
+    eff_policy = policy if policy is not None else RelationIndexPolicy(index_mode=index_mode, vault_format=vault_format)
+    mode = (index_mode or eff_policy.index_mode or "catalog").strip().lower()
     if mode not in INDEX_MODES:
         return {"ok": False, "error": f"invalid_index_mode:{mode}"}
+    eff_policy_for_hash = RelationIndexPolicy(
+        index_mode=mode,
+        vault_format=vault_format or eff_policy.vault_format,
+        allow_non_excluded_index=eff_policy.allow_non_excluded_index,
+        expose_indexed_metadata=eff_policy.expose_indexed_metadata,
+        index_catalog_only_pages=list(eff_policy.index_catalog_only_pages),
+        preferred_pages=dict(eff_policy.preferred_pages),
+        auto_refresh_cooldown_s=eff_policy.auto_refresh_cooldown_s,
+    )
 
     db_p = relation_db_path(paths, graph_id)
+    compiled = _CompiledRules(rules, eff_policy_for_hash)
 
     def _is_excl(rel_noext: str, stem: str) -> bool:
-        return not can_catalog(_page_visible_for_rules(rel_noext, stem, rules))
+        return not can_catalog(compiled.page_visible(rel_noext, stem))
 
     walk = walk_vault_files(graph_dir, vault_format=vault_format, is_excluded_fn=_is_excl)
     if walk.vault_format == "logseq_db_unsupported":
@@ -573,6 +845,7 @@ def build_or_update_relation_index(
             "error": "logseq_db_graph_unsupported",
         }
 
+    root_res = graph_dir.resolve()
     lock_p = db_p.with_suffix(".lock")
     needs_corrupt_rebuild = False
     with file_lock(lock_p, stale_seconds=600.0):
@@ -592,7 +865,7 @@ def build_or_update_relation_index(
                     assert conn is not None
                 old_mode = _get_meta(conn, "index_mode", "catalog")
                 mode_changed = (old_mode != mode)
-                rules_hash = compute_rules_hash(rules)
+                rules_hash = compute_policy_hash(rules, eff_policy_for_hash)
                 old_rules_hash = _get_meta(conn, "rules_hash")
 
                 existing_rows = {
@@ -625,7 +898,7 @@ def build_or_update_relation_index(
             allowed_files = []
             excluded_count = 0
             for vf in walk.files:
-                st = _page_visible_for_rules(vf.page_key, vf.stem, rules)
+                st = compiled.page_visible(vf.page_key, vf.stem)
                 if not can_catalog(st):
                     excluded_count += 1
                     continue
@@ -642,33 +915,68 @@ def build_or_update_relation_index(
                     conn.execute("DELETE FROM pages WHERE page_key = ?", (rk,))
                 conn.commit()
 
-            # Determine pages needing indexing/refresh
+            # Determine pages needing indexing/refresh using cached scandir stat (0 extra syscalls!)
             to_process = []
             skipped_unchanged = 0
             for vf, st in allowed_files:
                 prev = existing_rows.get(vf.page_key)
-                need_level = _effective_page_index_level(mode, st)
-                try:
-                    fst = vf.abs_path.stat()
-                except OSError:
-                    continue
+                is_exp_cat = compiled.is_explicit_catalog_only(vf.page_key, vf.stem)
+                need_level = _effective_page_index_level(mode, st, policy=eff_policy_for_hash, is_explicit_cat=is_exp_cat)
+                if vf.mtime_ns or vf.size_bytes:
+                    f_mtime_ns, f_size = vf.mtime_ns, vf.size_bytes
+                else:
+                    try:
+                        fst = vf.abs_path.stat()
+                        f_mtime_ns, f_size = fst.st_mtime_ns, fst.st_size
+                    except OSError:
+                        continue
                 same_meta = (
                     prev is not None
                     and not force_recheck
-                    and prev["mtime_ns"] == fst.st_mtime_ns
-                    and prev["size_bytes"] == fst.st_size
-                    and _MODE_RANK.get(prev["indexed_level"], 0) >= _MODE_RANK.get(need_level, 0)
+                    and prev["mtime_ns"] == f_mtime_ns
+                    and prev["size_bytes"] == f_size
+                    and prev["indexed_level"] == need_level
                     and prev["scope_state"] == st
                 )
-                # Downgrade from `structure` -> `metadata`/`catalog` or permission tightened must re-strip snippets!
-                needs_strip = (
-                    prev is not None
-                    and _MODE_RANK.get(prev["indexed_level"], 0) > _MODE_RANK.get(need_level, 0)
-                )
-                if same_meta and not needs_strip:
+                if same_meta:
                     skipped_unchanged += 1
                     continue
-                to_process.append((vf, st, need_level, fst.st_mtime_ns, fst.st_size))
+                to_process.append((vf, st, need_level, f_mtime_ns, f_size))
+
+            # Fast pure no-op exit: avoid redundant BEGIN/COMMIT & global rebuilds when NOTHING changed!
+            old_build_state = _get_meta(conn, "build_state")
+            if (
+                not to_process
+                and not removed_keys
+                and not mode_changed
+                and not full_rebuild
+                and old_rules_hash == rules_hash
+                and old_build_state == "ok"
+            ):
+                _set_meta(conn, "last_sweep_at", str(time.time()))
+                conn.commit()
+                elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+                return {
+                    "ok": True,
+                    "status": "ok",
+                    "graph_id": graph_id,
+                    "vault_format": walk.vault_format,
+                    "index_mode": mode,
+                    "index_version": REL_INDEX_VERSION,
+                    "total_indexed_pages": len(allowed_files),
+                    "processed_count": 0,
+                    "skipped_unchanged": skipped_unchanged,
+                    "removed_count": 0,
+                    "skipped_mid_edit": 0,
+                    "failed_count": 0,
+                    "collision_count": len(walk.collisions),
+                    "noop_fast_path": True,
+                    "elapsed_ms": elapsed_ms,
+                    "db_bytes": db_p.stat().st_size if db_p.exists() else 0,
+                    "llm_called": False,
+                    "semantic_model_loaded": False,
+                    "warnings": walk.warnings[:20],
+                }
 
             _set_meta(conn, "build_state", "in_progress")
             _set_meta(conn, "index_version", str(REL_INDEX_VERSION))
@@ -714,6 +1022,14 @@ def build_or_update_relation_index(
                         continue
 
                     try:
+                        # On-read safety guard (runs ONLY for changed files being opened!)
+                        if _is_reparse_or_symlink(vf.abs_path):
+                            skipped_mid_edit += 1
+                            continue
+                        if not _is_within_root(vf.abs_path.resolve(), root_res):
+                            skipped_mid_edit += 1
+                            continue
+                        allow_snippets = can_read_body(st)
                         if need_level == "metadata":
                             raw_hdr = _read_header_only(vf.abs_path)
                             # Mid-scan concurrent edit guard
@@ -742,10 +1058,15 @@ def build_or_update_relation_index(
                                     size_bytes, mtime_ns, meta_fp, json.dumps(hdr.warnings, ensure_ascii=False),
                                 ),
                             )
-                            if hdr.props:
+                            safe_props = [
+                                (vf.page_key, pk, pv, lno)
+                                for pk, pv, lno in hdr.props
+                                if allow_snippets or pk.casefold() in _PUBLIC_HEADER_PROP_KEYS
+                            ]
+                            if safe_props:
                                 conn.executemany(
                                     "INSERT INTO page_props (page_key, prop_key, prop_val, source_line) VALUES (?, ?, ?, ?)",
-                                    [(vf.page_key, pk, pv, lno) for pk, pv, lno in hdr.props],
+                                    safe_props,
                                 )
                             if hdr.aliases:
                                 conn.executemany(
@@ -800,10 +1121,15 @@ def build_or_update_relation_index(
                                     json.dumps(doc.warnings, ensure_ascii=False),
                                 ),
                             )
-                            if hdr.props:
+                            safe_struct_props = [
+                                (vf.page_key, pk, pv, lno)
+                                for pk, pv, lno in hdr.props
+                                if allow_snippets or pk.casefold() in _PUBLIC_HEADER_PROP_KEYS
+                            ]
+                            if safe_struct_props:
                                 conn.executemany(
                                     "INSERT INTO page_props (page_key, prop_key, prop_val, source_line) VALUES (?, ?, ?, ?)",
-                                    [(vf.page_key, pk, pv, lno) for pk, pv, lno in hdr.props],
+                                    safe_struct_props,
                                 )
                             if hdr.aliases:
                                 conn.executemany(
@@ -813,7 +1139,7 @@ def build_or_update_relation_index(
                             if doc.tags:
                                 conn.executemany(
                                     "INSERT INTO tags (page_key, tag_raw, tag_norm, parent_tag_norm, origin, source_line, block_id, heading_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                                    [(vf.page_key, t.tag_raw, t.tag_norm, t.parent_tag_norm, t.origin, t.line_no, t.block_id, t.heading_path) for t in doc.tags],
+                                    [(vf.page_key, t.tag_raw, t.tag_norm, t.parent_tag_norm, t.origin, t.line_no, t.block_id, t.heading_path if allow_snippets else "") for t in doc.tags],
                                 )
                             if doc.blocks:
                                 conn.executemany(
@@ -837,7 +1163,8 @@ def build_or_update_relation_index(
                                             rf.src_heading_path if allow_snippets else "",
                                             rf.raw_target, rf.target_norm,
                                             rf.display_text if allow_snippets else "",
-                                            rf.sub_target, rf.ref_kind, 1 if rf.is_embed else 0,
+                                            rf.sub_target if allow_snippets else "",
+                                            rf.ref_kind, 1 if rf.is_embed else 0,
                                         )
                                         for rf in doc.refs
                                     ],
@@ -847,7 +1174,7 @@ def build_or_update_relation_index(
                                 if rf.ref_kind in ("image", "attachment"):
                                     rel_att, att_st = _resolve_attachment_path(graph_dir, vf.abs_path, rf.raw_target)
                                     ext = Path(rf.raw_target).suffix.lower()
-                                    att_rows.append((vf.page_key, rf.raw_target, rel_att, ext, 1 if rf.ref_kind == "image" else 0, rf.display_text, rf.src_line, rf.src_block_id, att_st))
+                                    att_rows.append((vf.page_key, rf.raw_target, rel_att, ext, 1 if rf.ref_kind == "image" else 0, rf.display_text if allow_snippets else "", rf.src_line, rf.src_block_id, att_st))
                             if att_rows:
                                 conn.executemany(
                                     "INSERT INTO attachments (page_key, raw_target, rel_posix_path, ext, is_image, display_hint, line_no, block_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -883,7 +1210,7 @@ def build_or_update_relation_index(
             ref_stats: dict[str, int] = {}
             if meta_changed or full_rebuild or _get_meta(conn, "build_state") != "ok":
                 conn.execute("BEGIN")
-                group_count = _rebuild_alias_groups(conn)
+                group_count = _rebuild_alias_groups(conn, rules=rules, policy=eff_policy_for_hash)
                 if mode == "structure":
                     ref_stats = _resolve_all_refs(conn, walk.collisions)
                 conn.commit()
@@ -922,6 +1249,7 @@ def build_or_update_relation_index(
             }
             _set_meta(conn, "build_state", summary["status"])
             _set_meta(conn, "last_build_at", _now_iso())
+            _set_meta(conn, "last_sweep_at", str(time.time()))
             _set_meta(conn, "last_scan_summary_json", json.dumps(summary, ensure_ascii=False))
             conn.commit()
             return summary
@@ -944,35 +1272,66 @@ def build_or_update_relation_index(
             paths, graph_dir, graph_id, rules,
             index_mode=mode, vault_format=vault_format,
             force_recheck=True, full_rebuild=True, batch_size=batch_size,
+            policy=eff_policy_for_hash,
         )
 
 
-def get_relation_index_status(paths: StoragePaths, graph_id: str, rules: ScopeRules | None = None) -> dict[str, object]:
-    """Read-only status check (never creates or scans DB; filters counts against live rules when supplied)."""
+def get_relation_index_status(
+    paths: StoragePaths,
+    graph_id: str,
+    rules: ScopeRules | None = None,
+    *,
+    policy: RelationIndexPolicy | None = None,
+) -> dict[str, object]:
+    """Read-only status check (never creates or scans DB; filters counts against live rules & policy)."""
     db_p = relation_db_path(paths, graph_id)
+    eff_pol = policy if policy is not None else load_relation_policy(paths, graph_id)
     if not db_p.is_file():
-        return {"ok": True, "exists": False, "status": "not_built", "graph_id": graph_id, "index_mode": "catalog"}
+        return {
+            "ok": True,
+            "exists": False,
+            "status": "not_built",
+            "graph_id": graph_id,
+            "index_mode": eff_pol.index_mode,
+            "policy": eff_pol.to_dict(),
+        }
     conn = open_relation_db(db_p, readonly=True)
     if conn is None:
         return {"ok": True, "exists": True, "status": "corrupt", "needs_rebuild": True, "graph_id": graph_id}
     try:
         ver = _get_meta(conn, "index_version")
-        cur_rules_hash = compute_rules_hash(rules) if rules is not None else ""
+        cur_rules_hash = compute_policy_hash(rules, eff_pol) if rules is not None else ""
         saved_rules_hash = _get_meta(conn, "rules_hash")
+        body_pages_n = 0
+        disc_pages_n = 0
+        cat_only_n = 0
         if rules is not None:
+            compiled = _CompiledRules(rules, eff_pol)
             vis_cat: set[str] = set()
-            vis_body: set[str] = set()
-            for pr in conn.execute("SELECT page_key, stem FROM pages").fetchall():
-                pk, st_name = str(pr[0]), str(pr[1])
-                lst = _page_visible_for_rules(pk, st_name, rules)
-                if can_catalog(lst):
-                    vis_cat.add(pk)
+            vis_exp: set[str] = set()
+            for pr in conn.execute("SELECT page_key, stem, indexed_level FROM pages").fetchall():
+                pk, st_name, ilvl = str(pr[0]), str(pr[1]), str(pr[2])
+                lst = compiled.page_visible(pk, st_name)
+                if not can_catalog(lst):
+                    continue
+                vis_cat.add(pk)
                 if can_read_body(lst):
-                    vis_body.add(pk)
+                    body_pages_n += 1
+                    vis_exp.add(pk)
+                elif (
+                    not compiled.is_explicit_catalog_only(pk, st_name)
+                    and eff_pol.allow_non_excluded_index
+                    and eff_pol.expose_indexed_metadata
+                ):
+                    disc_pages_n += 1
+                    if ilvl != "catalog":
+                        vis_exp.add(pk)
+                else:
+                    cat_only_n += 1
             total = len(vis_cat)
-            if vis_body:
-                bph = ",".join("?" for _ in vis_body)
-                bt = tuple(vis_body)
+            if vis_exp:
+                bph = ",".join("?" for _ in vis_exp)
+                bt = tuple(vis_exp)
                 aliases = int(conn.execute(f"SELECT COUNT(*) FROM aliases WHERE page_key IN ({bph})", bt).fetchone()[0])
                 tags = int(conn.execute(f"SELECT COUNT(*) FROM tags WHERE page_key IN ({bph})", bt).fetchone()[0])
                 refs = int(conn.execute(f"SELECT COUNT(*) FROM refs WHERE src_page_key IN ({bph})", bt).fetchone()[0])
@@ -989,6 +1348,13 @@ def get_relation_index_status(paths: StoragePaths, graph_id: str, rules: ScopeRu
             refs = int(conn.execute("SELECT COUNT(*) FROM refs").fetchone()[0])
             unres = int(conn.execute("SELECT COUNT(*) FROM refs WHERE resolved_kind = 'unresolved' AND ref_kind NOT IN ('image','attachment')").fetchone()[0])
             ambig = int(conn.execute("SELECT COUNT(*) FROM refs WHERE resolved_kind IN ('alias_ambiguous','page_ambiguous')").fetchone()[0])
+        last_sweep_raw = _get_meta(conn, "last_sweep_at", "")
+        sweep_age_s: float | None = None
+        if last_sweep_raw:
+            try:
+                sweep_age_s = round(max(0.0, time.time() - float(last_sweep_raw)), 1)
+            except ValueError:
+                sweep_age_s = None
         return {
             "ok": True,
             "exists": True,
@@ -999,8 +1365,17 @@ def get_relation_index_status(paths: StoragePaths, graph_id: str, rules: ScopeRu
             "rules_changed_since_build": bool(cur_rules_hash and saved_rules_hash and cur_rules_hash != saved_rules_hash),
             "vault_format": _get_meta(conn, "vault_format"),
             "index_mode": _get_meta(conn, "index_mode", "catalog"),
+            "policy": eff_pol.to_dict(),
             "last_build_at": _get_meta(conn, "last_build_at"),
+            "freshness": {
+                "last_sweep_age_s": sweep_age_s,
+                "cooldown_s": eff_pol.auto_refresh_cooldown_s,
+                "stale_policy_change": bool(cur_rules_hash and saved_rules_hash and cur_rules_hash != saved_rules_hash),
+            },
             "total_indexed_pages": total,
+            "body_authorized_pages": body_pages_n,
+            "discovery_indexed_pages": disc_pages_n,
+            "catalog_only_pages": cat_only_n,
             "alias_count": aliases,
             "alias_group_count": groups,
             "tag_count": tags,
@@ -1015,12 +1390,33 @@ def get_relation_index_status(paths: StoragePaths, graph_id: str, rules: ScopeRu
         conn.close()
 
 
-def _is_page_allowed(conn: sqlite3.Connection, pk: str, rules: ScopeRules) -> tuple[bool, bool, str]:
+def _is_page_allowed(
+    conn: sqlite3.Connection,
+    pk: str,
+    rules: ScopeRules,
+    policy: RelationIndexPolicy | None = None,
+) -> tuple[bool, bool, str]:
     """Return `(can_catalog_flag, can_read_body_flag, live_scope_state)`."""
     r = conn.execute("SELECT stem FROM pages WHERE page_key = ?", (pk,)).fetchone()
     stem = str(r[0]) if r else pk
     st = _page_visible_for_rules(pk, stem, rules)
     return can_catalog(st), can_read_body(st), st
+
+
+def _is_page_meta_exposed(
+    conn: sqlite3.Connection,
+    pk: str,
+    rules: ScopeRules,
+    policy: RelationIndexPolicy | None = None,
+) -> tuple[bool, bool, bool, str]:
+    """Return `(can_cat, can_body, can_expose_meta, live_scope_state)`."""
+    r = conn.execute("SELECT stem FROM pages WHERE page_key = ?", (pk,)).fetchone()
+    stem = str(r[0]) if r else pk
+    st = _page_visible_for_rules(pk, stem, rules)
+    ok_cat = can_catalog(st)
+    ok_body = can_read_body(st)
+    ok_exp = _page_expose_meta_allowed(pk, stem, st, rules, policy)
+    return ok_cat, ok_body, ok_exp, st
 
 
 def resolve_target_in_index(
@@ -1029,8 +1425,9 @@ def resolve_target_in_index(
     rules: ScopeRules,
     *,
     preferred_pages: dict[str, str] | None = None,
+    policy: RelationIndexPolicy | None = None,
 ) -> dict[str, object]:
-    """Resolve a page name, path, or alias honoring live permissions & alias groups."""
+    """Resolve a page name, path, or alias honoring live body rules AND decoupled discovery policy."""
     raw = (target or "").strip()
     tn = normalize_key(raw)
     if not tn:
@@ -1038,7 +1435,7 @@ def resolve_target_in_index(
 
     def _pack_page(row: sqlite3.Row, basis: str) -> dict[str, object] | None:
         pk = str(row["page_key"])
-        ok_cat, ok_body, live_st = _is_page_allowed(conn, pk, rules)
+        ok_cat, ok_body, ok_exp, live_st = _is_page_meta_exposed(conn, pk, rules, policy)
         if not ok_cat:
             return None
         info: dict[str, object] = {
@@ -1056,6 +1453,17 @@ def resolve_target_in_index(
                 "is_empty": bool(row["is_empty"]),
                 "is_stub": bool(row["is_stub"]),
                 "body_non_meta_chars": int(row["body_non_meta_chars"]),
+            })
+        elif ok_exp:
+            # Explicit discovery-only metadata: NEVER body text, snippets, or custom props!
+            info.update({
+                "discovery_only": True,
+                "title": str(row["title"]),
+                "role_hint": str(row["role_hint"]),
+                "is_empty": bool(row["is_empty"]),
+                "is_stub": bool(row["is_stub"]),
+                "body_non_meta_chars": int(row["body_non_meta_chars"]),
+                "action_hint": "request_body_authorization_to_read",
             })
         return info
 
@@ -1080,7 +1488,7 @@ def resolve_target_in_index(
             direct_matches.append(packed)
             seen_pk.add(pk)
 
-    # 2. Alias declarations matching `tn` (STRICTLY `can_read_body` pages only — never expose `catalog_only` aliases!)
+    # 2. Alias declarations matching `tn` (body-allowed OR explicitly granted discovery-only — NEVER exclude or explicit catalog_only!)
     alias_rows = conn.execute(
         """
         SELECT DISTINCT p.*, a.alias_raw, a.prop_key
@@ -1096,8 +1504,8 @@ def resolve_target_in_index(
         pk = str(ar["page_key"])
         if pk in seen_pk:
             continue
-        ok_cat, ok_body, _ = _is_page_allowed(conn, pk, rules)
-        if not ok_cat or not ok_body:
+        ok_cat, _ok_body, ok_exp, _ = _is_page_meta_exposed(conn, pk, rules, policy)
+        if not ok_cat or not ok_exp:
             continue
         packed = _pack_page(ar, f"alias:{ar['prop_key']}:{ar['alias_raw']}")
         if packed is not None:
@@ -1108,18 +1516,21 @@ def resolve_target_in_index(
     if not all_matches:
         return {"resolution": "not_found", "matches": [], "alias_group_peers": [], "aliases": []}
 
-    # Compute transitive alias-group reachability LIVE strictly over currently `can_read_body` pages
-    # using indexed lookups (O(component size), <15ms on 13k vaults; zero hidden bridging via `exclude`/`catalog_only`).
-    live_body_matches = [str(m["page_key"]) for m in all_matches if m.get("body_allowed")]
+    # Compute transitive alias-group reachability LIVE strictly over currently `ok_exp` pages
+    # using indexed lookups (O(component size), <15ms on 13k vaults; zero hidden bridging via `exclude`/explicit `catalog_only`).
+    live_exp_matches = [
+        str(m["page_key"]) for m in all_matches
+        if m.get("body_allowed") or m.get("discovery_only")
+    ]
     group_aliases: list[str] = []
     group_peers: list[dict[str, object]] = []
     seen_peer = set(seen_pk)
-    if live_body_matches:
-        vis_p: set[str] = set(live_body_matches)
+    if live_exp_matches:
+        vis_p: set[str] = set(live_exp_matches)
         vis_t: set[str] = set()
         page_row_cache: dict[str, sqlite3.Row] = {}
-        perm_cache: dict[str, bool] = {pk_m: True for pk_m in live_body_matches}
-        q: deque[tuple[str, str]] = deque(("p", pk_m) for pk_m in live_body_matches)
+        perm_cache: dict[str, bool] = {pk_m: True for pk_m in live_exp_matches}
+        q: deque[tuple[str, str]] = deque(("p", pk_m) for pk_m in live_exp_matches)
         max_bfs_nodes = 256
         while q and (len(vis_p) + len(vis_t)) < max_bfs_nodes:
             kind, val = q.popleft()
@@ -1156,8 +1567,8 @@ def resolve_target_in_index(
                         continue
                     allowed = perm_cache.get(opk)
                     if allowed is None:
-                        ok_c, ok_b, _ = _is_page_allowed(conn, opk, rules)
-                        allowed = bool(ok_c and ok_b)
+                        ok_c, _ok_b, ok_e, _ = _is_page_meta_exposed(conn, opk, rules, policy)
+                        allowed = bool(ok_c and ok_e)
                         perm_cache[opk] = allowed
                     if allowed:
                         vis_p.add(opk)
@@ -1211,6 +1622,7 @@ def query_target_overview(
     preferred_pages: dict[str, str] | None = None,
     max_chars: int = 1800,
     include_backlinks: bool = False,
+    policy: RelationIndexPolicy | None = None,
 ) -> dict[str, object]:
     """Single low-token L1 overview query (zero LLM, zero BGE-M3, <100ms target)."""
     t0 = time.perf_counter()
@@ -1219,9 +1631,10 @@ def query_target_overview(
     if conn is None:
         return {"ok": False, "status": "relation_index_missing", "error": "run_index_build_first"}
     try:
-        resolved = resolve_target_in_index(conn, target, rules, preferred_pages=preferred_pages)
+        resolved = resolve_target_in_index(conn, target, rules, preferred_pages=preferred_pages, policy=policy)
         matches = resolved["matches"]  # type: ignore[assignment]
         primary_keys = [str(m["page_key"]) for m in matches if m.get("body_allowed")]
+        exp_keys = [str(m["page_key"]) for m in matches if m.get("body_allowed") or m.get("discovery_only")]
         if not matches:
             return {
                 "ok": True,
@@ -1230,16 +1643,31 @@ def query_target_overview(
                 "matches": [],
                 "alias_group_peers": [],
                 "aliases": [],
+                "has_alias_owners": False,
+                "has_group_peers": False,
+                "has_backlinks": False,
+                "has_tagged_blocks": False,
+                "ambiguous": False,
+                "related_unread_count": 0,
                 "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
                 "llm_called": False,
                 "semantic_model_loaded": False,
             }
 
-        # Aggregate visible counts strictly across authorized (`core`/`progressive`/`reference`) sources!
+        # Aggregate visible counts strictly across exposure-allowed sources (NO snippets for body_allowed=False!)
         tn_keys = {normalize_key(str(m["page_key"])) for m in matches}
         tn_keys.add(normalize_key(target))
         pk_list = [str(m["page_key"]) for m in matches]
         ph = ",".join("?" for _ in pk_list)
+        ov_perm_cache: dict[str, tuple[bool, bool, bool, str]] = {}
+
+        def _cached_meta_exp(page_k: str) -> tuple[bool, bool, bool, str]:
+            hit = ov_perm_cache.get(page_k)
+            if hit is not None:
+                return hit
+            val = _is_page_meta_exposed(conn, page_k, rules, policy)
+            ov_perm_cache[page_k] = val
+            return val
 
         backlinks: list[dict[str, object]] = []
         seen_bl: set[tuple[str, int]] = set()
@@ -1255,8 +1683,8 @@ def query_target_overview(
             tuple(pk_list),
         ).fetchall():
             spk = str(br[0])
-            ok_cat, ok_body, _ = _is_page_allowed(conn, spk, rules)
-            if not ok_cat or not ok_body:
+            ok_cat, ok_body, ok_exp, _ = _cached_meta_exp(spk)
+            if not ok_cat or not ok_exp:
                 continue
             key_bl = (spk, int(br[1]))
             if key_bl in seen_bl:
@@ -1266,11 +1694,12 @@ def query_target_overview(
                 "src": spk,
                 "line": int(br[1]),
                 "block_id": str(br[2]),
-                "heading": str(br[3]),
+                "heading": str(br[3]) if ok_body else "",
                 "ref_kind": str(br[4]),
                 "resolved_kind": str(br[5]),
                 "is_journal": bool(br[6]),
                 "date": str(br[7]),
+                "body_allowed": ok_body,
             })
 
         # Tag-linked occurrences (pages/blocks tagged with target name or its aliases)
@@ -1282,8 +1711,8 @@ def query_target_overview(
             tuple(sorted(tn_keys)),
         ).fetchall():
             tpk = str(tr[0])
-            ok_cat, ok_body, _ = _is_page_allowed(conn, tpk, rules)
-            if ok_cat and ok_body:
+            ok_cat, _ok_body, ok_exp, _ = _cached_meta_exp(tpk)
+            if ok_cat and ok_exp:
                 tag_hits_count += 1
                 tag_pages.add(tpk)
 
@@ -1293,23 +1722,32 @@ def query_target_overview(
         img_located = 0
         img_missing = 0
         unres_count = 0
-        if primary_keys:
-            pph = ",".join("?" for _ in primary_keys)
+        linked_related_pks: set[str] = set()
+        if exp_keys:
+            eph = ",".join("?" for _ in exp_keys)
             out_count = int(conn.execute(
-                f"SELECT COUNT(*) FROM refs WHERE src_page_key IN ({pph}) AND ref_kind NOT IN ('image','attachment')",
-                tuple(primary_keys),
+                f"SELECT COUNT(*) FROM refs WHERE src_page_key IN ({eph}) AND ref_kind NOT IN ('image','attachment')",
+                tuple(exp_keys),
             ).fetchone()[0])
             embed_count = int(conn.execute(
-                f"SELECT COUNT(*) FROM refs WHERE src_page_key IN ({pph}) AND is_embed = 1 AND ref_kind != 'image'",
-                tuple(primary_keys),
+                f"SELECT COUNT(*) FROM refs WHERE src_page_key IN ({eph}) AND is_embed = 1 AND ref_kind != 'image'",
+                tuple(exp_keys),
             ).fetchone()[0])
             unres_count = int(conn.execute(
-                f"SELECT COUNT(*) FROM refs WHERE src_page_key IN ({pph}) AND resolved_kind = 'unresolved' AND ref_kind NOT IN ('image','attachment')",
-                tuple(primary_keys),
+                f"SELECT COUNT(*) FROM refs WHERE src_page_key IN ({eph}) AND resolved_kind = 'unresolved' AND ref_kind NOT IN ('image','attachment')",
+                tuple(exp_keys),
             ).fetchone()[0])
+            for rr in conn.execute(
+                f"SELECT DISTINCT resolved_page_key FROM refs WHERE src_page_key IN ({eph}) AND resolved_page_key != '' AND ref_kind NOT IN ('image','attachment')",
+                tuple(exp_keys),
+            ).fetchall():
+                rpk = str(rr[0])
+                ok_c, _ok_b, ok_e, _ = _cached_meta_exp(rpk)
+                if ok_c and ok_e:
+                    linked_related_pks.add(rpk)
             for ar in conn.execute(
-                f"SELECT status FROM attachments WHERE page_key IN ({pph}) AND is_image = 1",
-                tuple(primary_keys),
+                f"SELECT status FROM attachments WHERE page_key IN ({eph}) AND is_image = 1",
+                tuple(exp_keys),
             ).fetchall():
                 img_total += 1
                 if ar[0] == "located":
@@ -1317,39 +1755,80 @@ def query_target_overview(
                 elif ar[0] == "missing":
                     img_missing += 1
 
+        peers_list = resolved["alias_group_peers"]  # type: ignore[assignment]
+        related_pks = set(pk_list) | {str(p["page_key"]) for p in peers_list} | linked_related_pks | tag_pages
+        read_set: set[str] = set()
         # Honest learning coverage (reads `state.db` read-only if supplied — never conflates indexed with learned!)
         coverage: dict[str, object] = {
             "indexed": len(matches),
             "authorized_body": len(primary_keys),
+            "discovery_only": sum(1 for m in matches if m.get("discovery_only")),
             "read": None,
             "distilled_candidate": None,
             "verified_formal": None,
         }
-        if state_conn is not None and primary_keys:
+        if state_conn is not None and related_pks:
             try:
-                pph = ",".join("?" for _ in primary_keys)
-                cand_n = int(state_conn.execute(
-                    f"SELECT COUNT(DISTINCT k.knowledge_id) FROM knowledge_items k JOIN knowledge_sources s ON k.knowledge_id=s.knowledge_id WHERE k.graph_id=? AND s.source_page IN ({pph}) AND k.status='candidate'",
-                    (graph_id, *primary_keys),
-                ).fetchone()[0])
-                act_n = int(state_conn.execute(
-                    f"SELECT COUNT(DISTINCT k.knowledge_id) FROM knowledge_items k JOIN knowledge_sources s ON k.knowledge_id=s.knowledge_id WHERE k.graph_id=? AND s.source_page IN ({pph}) AND k.status='active'",
-                    (graph_id, *primary_keys),
-                ).fetchone()[0])
-                read_n = int(state_conn.execute(
-                    f"SELECT COUNT(*) FROM catalog_state WHERE graph_id=? AND page IN ({pph}) AND status IN ('pending','fresh','reference')",
-                    (graph_id, *primary_keys),
-                ).fetchone()[0])
-                coverage.update({"read": read_n, "distilled_candidate": cand_n, "verified_formal": act_n})
+                rph = ",".join("?" for _ in related_pks)
+                read_set = {
+                    str(r[0])
+                    for r in state_conn.execute(
+                        f"SELECT page FROM catalog_state WHERE graph_id=? AND page IN ({rph}) AND status IN ('pending','fresh','reference')",
+                        (graph_id, *sorted(related_pks)),
+                    ).fetchall()
+                }
+                if primary_keys:
+                    pph = ",".join("?" for _ in primary_keys)
+                    cand_n = int(state_conn.execute(
+                        f"SELECT COUNT(DISTINCT k.knowledge_id) FROM knowledge_items k JOIN knowledge_sources s ON k.knowledge_id=s.knowledge_id WHERE k.graph_id=? AND s.source_page IN ({pph}) AND k.status='candidate'",
+                        (graph_id, *primary_keys),
+                    ).fetchone()[0])
+                    act_n = int(state_conn.execute(
+                        f"SELECT COUNT(DISTINCT k.knowledge_id) FROM knowledge_items k JOIN knowledge_sources s ON k.knowledge_id=s.knowledge_id WHERE k.graph_id=? AND s.source_page IN ({pph}) AND k.status='active'",
+                        (graph_id, *primary_keys),
+                    ).fetchone()[0])
+                    read_n = sum(1 for pk in primary_keys if pk in read_set)
+                    coverage.update({"read": read_n, "distilled_candidate": cand_n, "verified_formal": act_n})
             except sqlite3.Error:
                 pass
+
+        has_alias_owners = any(str(m.get("match_basis", "")).startswith("alias:") for m in matches)
+        group_content_peer_count = sum(1 for p in peers_list if not p.get("is_empty") and not p.get("is_stub"))
+        ambiguous = resolved["resolution"] in ("page_ambiguous", "alias_ambiguous", "direct_and_alias_coexist", "stub_plus_alias_owners")
+        unread_count = len(related_pks - read_set) if state_conn is not None else len(
+            [pk for pk in related_pks if pk not in primary_keys]
+        )
+        next_actions: list[str] = []
+        if any(m.get("discovery_only") for m in matches) or any(p.get("discovery_only") for p in peers_list):
+            next_actions.append("request_body_authorization_for_discovery_only_pages")
+        if primary_keys:
+            next_actions.append("read_authorized_page")
+        if backlinks:
+            next_actions.append("expand_backlinks")
+        if tag_hits_count:
+            next_actions.append("query_tag_blocks")
+
+        last_sweep_raw = _get_meta(conn, "last_sweep_at", "")
+        sweep_age_s: float | None = None
+        if last_sweep_raw:
+            try:
+                sweep_age_s = round(max(0.0, time.time() - float(last_sweep_raw)), 1)
+            except ValueError:
+                sweep_age_s = None
 
         out: dict[str, object] = {
             "ok": True,
             "target": target,
             "resolution": resolved["resolution"],
+            "has_alias_owners": has_alias_owners,
+            "has_group_peers": bool(peers_list),
+            "group_content_peer_count": group_content_peer_count,
+            "has_backlinks": bool(backlinks),
+            "has_tagged_blocks": bool(tag_hits_count),
+            "ambiguous": ambiguous,
+            "related_unread_count": unread_count,
             "matches": matches[:10],
-            "alias_group_peers": resolved["alias_group_peers"][:10],  # type: ignore[index]
+            "alias_group_peers": peers_list[:10],
             "aliases": resolved["aliases"][:20],  # type: ignore[index]
             "counts": {
                 "backlink_refs": len(backlinks),
@@ -1362,6 +1841,14 @@ def query_target_overview(
                 "images": {"total": img_total, "located": img_located, "missing": img_missing, "unread_status": "unknown_until_vision_check"},
             },
             "coverage": coverage,
+            "permission_boundary": {
+                "body_allowed_matches": len(primary_keys),
+                "discovery_only_matches": sum(1 for m in matches if m.get("discovery_only")),
+                "allow_non_excluded_index": bool(policy and policy.allow_non_excluded_index),
+                "expose_indexed_metadata": bool(policy and policy.expose_indexed_metadata),
+            },
+            "next_actions": next_actions,
+            "freshness": {"last_sweep_age_s": sweep_age_s, "index_mode": _get_meta(conn, "index_mode", "catalog")},
             "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
             "llm_called": False,
             "semantic_model_loaded": False,
@@ -1392,8 +1879,9 @@ def query_tag(
     *,
     include_children: bool = False,
     limit: int = 40,
+    policy: RelationIndexPolicy | None = None,
 ) -> dict[str, object]:
-    """Query authorized pages & blocks matching `#tag` / `tags::` / YAML tags (optional nested children)."""
+    """Query authorized (or explicitly discovery-enabled) pages & blocks matching tags."""
     t0 = time.perf_counter()
     tn = normalize_tag(tag)
     if not tn:
@@ -1431,8 +1919,8 @@ def query_tag(
         pages_seen: set[str] = set()
         for r in rows:
             pk = str(r[0])
-            ok_cat, ok_body, _ = _is_page_allowed(conn, pk, rules)
-            if not ok_cat or not ok_body:
+            ok_cat, ok_body, ok_exp, _ = _is_page_meta_exposed(conn, pk, rules, policy)
+            if not ok_cat or not ok_exp:
                 continue
             pages_seen.add(pk)
             hits.append({
@@ -1441,8 +1929,9 @@ def query_tag(
                 "origin": str(r[3]),
                 "line": int(r[4]),
                 "block_id": str(r[5]),
-                "heading": str(r[6]),
-                "snippet": str(r[7]),
+                "heading": str(r[6]) if ok_body else "",
+                "snippet": str(r[7]) if ok_body else "",
+                "body_allowed": ok_body,
             })
             if len(hits) >= limit:
                 break
@@ -1595,8 +2084,9 @@ def query_insights(
     rules: ScopeRules,
     *,
     limit: int = 20,
+    policy: RelationIndexPolicy | None = None,
 ) -> dict[str, object]:
-    """Low-cost structural discovery insights over authorized pages only."""
+    """Low-cost structural discovery insights over body-allowed & explicitly discovery-enabled pages."""
     t0 = time.perf_counter()
     db_p = relation_db_path(paths, graph_id)
     conn = open_relation_db(db_p, readonly=True)
@@ -1614,8 +2104,8 @@ def query_insights(
             """
         ).fetchall():
             dst, src, is_j = str(r[0]), str(r[1]), bool(r[2])
-            ok_cat, ok_body, _ = _is_page_allowed(conn, src, rules)
-            if not ok_cat or not ok_body:
+            ok_cat, _ok_body, ok_exp, _ = _is_page_meta_exposed(conn, src, rules, policy)
+            if not ok_cat or not ok_exp:
                 continue
             in_counts[dst] = in_counts.get(dst, 0) + 1
             in_journal_only[dst] = in_journal_only.get(dst, True) and is_j
@@ -1625,8 +2115,8 @@ def query_insights(
 
         for p in rows:
             pk = str(p["page_key"])
-            ok_cat, ok_body, _ = _is_page_allowed(conn, pk, rules)
-            if not ok_cat or not ok_body:
+            ok_cat, ok_body, ok_exp, _ = _is_page_meta_exposed(conn, pk, rules, policy)
+            if not ok_cat or not ok_exp:
                 continue
             ic = in_counts.get(pk, 0)
             oc = int(p["out_link_count"])
@@ -1634,14 +2124,15 @@ def query_insights(
             if not is_j and ic == 0 and oc == 0 and len(orphans) < limit:
                 orphans.append(pk)
             if not is_j and ic > 0 and in_journal_only.get(pk, False) and len(journal_only) < limit:
-                journal_only.append({"page": pk, "backlinks": ic})
+                journal_only.append({"page": pk, "backlinks": ic, "body_allowed": ok_body})
             if pk in alias_pages and (bool(p["is_empty"]) or bool(p["is_stub"])) and len(alias_only) < limit:
                 alias_only.append(pk)
             if (bool(p["is_empty"]) or bool(p["is_stub"])) and ic >= 2 and len(rich_stubs) < limit:
-                rich_stubs.append({"page": pk, "backlinks": ic, "body_chars": int(p["body_non_meta_chars"])})
+                rich_stubs.append({"page": pk, "backlinks": ic, "body_chars": int(p["body_non_meta_chars"]), "body_allowed": ok_body})
             if (int(p["image_count"]) + int(p["embed_count"])) >= 2 and len(image_heavy) < limit:
-                image_heavy.append({"page": pk, "images": int(p["image_count"]), "embeds": int(p["embed_count"])})
+                image_heavy.append({"page": pk, "images": int(p["image_count"]), "embeds": int(p["embed_count"]), "body_allowed": ok_body})
 
+        compiled_ins = _CompiledRules(rules, policy)
         for ur in conn.execute(
             """
             SELECT src_page_key, raw_target, src_line, ref_kind
@@ -1651,10 +2142,15 @@ def query_insights(
             """
         ).fetchall():
             spk = str(ur[0])
-            ok_cat, ok_body, _ = _is_page_allowed(conn, spk, rules)
+            raw_tgt = str(ur[1])
+            ok_cat, ok_body, _ok_exp, _ = _is_page_meta_exposed(conn, spk, rules, policy)
+            # Only emit raw unresolved target names from body-authorized pages, and NEVER echo excluded targets!
             if not ok_cat or not ok_body:
                 continue
-            unresolved.append({"src": spk, "target": str(ur[1]), "line": int(ur[2]), "kind": str(ur[3])})
+            tgt_stem = Path(raw_tgt.replace("\\", "/")).stem
+            if compiled_ins.classify_one(raw_tgt) == "exclude" or compiled_ins.classify_one(tgt_stem) == "exclude":
+                continue
+            unresolved.append({"src": spk, "target": raw_tgt, "line": int(ur[2]), "kind": str(ur[3]), "body_allowed": True})
             if len(unresolved) >= limit:
                 break
 
@@ -1779,3 +2275,169 @@ def query_block_context(
         return {"ok": False, "status": "corrupt", "error": "relation_index_corrupt"}
     finally:
         conn.close()
+
+
+def build_read_relation_hints(
+    paths: StoragePaths,
+    graph_id: str,
+    page_name: str,
+    rules: ScopeRules,
+    *,
+    policy: RelationIndexPolicy | None = None,
+    state_conn: sqlite3.Connection | None = None,
+) -> dict[str, object] | None:
+    """Compact (<200B typical) proactive relation hints for `read` (zero LLM, zero body leaks).
+
+    Returns None when no relation index exists so unindexed setups incur zero noise or overhead.
+    """
+    db_p = relation_db_path(paths, graph_id)
+    if not db_p.is_file():
+        return None
+    eff_pol = policy if policy is not None else load_relation_policy(paths, graph_id)
+    ov = query_target_overview(
+        paths, graph_id, page_name, rules,
+        state_conn=state_conn,
+        preferred_pages=eff_pol.preferred_pages,
+        max_chars=1200,
+        include_backlinks=False,
+        policy=eff_pol,
+    )
+    if not ov.get("ok") or ov.get("resolution") == "not_found":
+        return None
+    matches = ov.get("matches") or []
+    peers = ov.get("alias_group_peers") or []
+    counts = ov.get("counts") or {}
+    alias_owners = [
+        {
+            "page": str(m["page_key"]),
+            "body_allowed": bool(m.get("body_allowed")),
+            "basis": str(m.get("match_basis", "")),
+        }
+        for m in matches[:5]
+        if str(m.get("match_basis", "")).startswith("alias:")
+    ]
+    primary_direct = next((m for m in matches if not str(m.get("match_basis", "")).startswith("alias:")), None)
+    is_empty = bool(primary_direct.get("is_empty")) if primary_direct else False
+    is_stub = bool(primary_direct.get("is_stub")) if primary_direct else False
+    role_hint = str(primary_direct.get("role_hint") or "") if primary_direct else ""
+    hints_obj: dict[str, object] = {
+        "resolution": ov.get("resolution"),
+        "is_empty": is_empty,
+        "is_stub": is_stub,
+        "role_hint": role_hint,
+        "has_alias_owners": bool(ov.get("has_alias_owners")),
+        "has_group_peers": bool(ov.get("has_group_peers")),
+        "group_content_peer_count": int(ov.get("group_content_peer_count", 0)),
+        "has_backlinks": bool(ov.get("has_backlinks")),
+        "has_tagged_blocks": bool(ov.get("has_tagged_blocks")),
+        "ambiguous": bool(ov.get("ambiguous")),
+        "related_unread_count": int(ov.get("related_unread_count", 0)),
+        "backlink_refs": int(counts.get("backlink_refs", 0)),
+        "tag_hits": int(counts.get("tag_hits", 0)),
+    }
+    if alias_owners:
+        hints_obj["alias_owners"] = alias_owners
+    if peers:
+        hints_obj["group_peers"] = [
+            {"page": str(p["page_key"]), "body_allowed": bool(p.get("body_allowed"))}
+            for p in peers[:5]
+        ]
+    if (is_empty or is_stub) and (alias_owners or peers or hints_obj["has_tagged_blocks"] or hints_obj["has_backlinks"]):
+        hints_obj["hint"] = (
+            "Empty/stub/header-only page with related alias owners, peers, backlinks, or tagged blocks; "
+            "do not assume no content. Request authorization before reading body_allowed=false pages."
+        )
+    elif alias_owners:
+        hints_obj["hint"] = "Matching alias owners exist in the relation index."
+    return hints_obj
+
+
+def maybe_auto_refresh_relation_index(
+    paths: StoragePaths,
+    graph_dir: Path,
+    graph_id: str,
+    rules: ScopeRules,
+    policy: RelationIndexPolicy | None = None,
+    *,
+    target_hint: str | None = None,
+    read_only: bool = False,
+) -> dict[str, object]:
+    """Cooldown-aware, lock-coordinated, stale-policy-safe zero-daemon incremental refresh.
+
+    - Strictly skipped if `read_only=True`.
+    - Strictly skipped if index does not exist (never builds without authorization).
+    - Re-loads persisted `rules` and `policy` before rebuilding so a stale caller can NEVER
+      re-populate a revoked DB back to `structure`.
+    - Catches `LockBusyError` gracefully instead of failing `read` / `index-query`.
+    """
+    from .fsutil import LockBusyError
+    from .scope import load_persisted_rules_checked
+
+    db_p = relation_db_path(paths, graph_id)
+    if read_only:
+        return {"auto_refreshed": False, "reason": "read_only_mode"}
+    if not db_p.is_file():
+        return {"auto_refreshed": False, "reason": "not_built"}
+
+    live_pol = load_relation_policy(paths, graph_id)
+    live_rules, r_st = load_persisted_rules_checked(paths.data_root, graph_id)
+    if r_st == "rules_unreadable" or live_rules is None:
+        return {"auto_refreshed": False, "reason": "rules_unavailable"}
+
+    conn = open_relation_db(db_p, readonly=True)
+    if conn is None:
+        return {"auto_refreshed": False, "reason": "index_corrupt"}
+    try:
+        saved_hash = _get_meta(conn, "rules_hash")
+        saved_mode = _get_meta(conn, "index_mode", "catalog")
+        cur_hash = compute_policy_hash(live_rules, live_pol)
+        last_sweep_raw = _get_meta(conn, "last_sweep_at", "")
+        age_s = 1e9
+        if last_sweep_raw:
+            try:
+                age_s = max(0.0, time.time() - float(last_sweep_raw))
+            except ValueError:
+                age_s = 1e9
+        policy_changed = (saved_hash != cur_hash)
+        if live_pol.index_mode == "catalog" and not (policy_changed and saved_mode != "catalog"):
+            return {"auto_refreshed": False, "reason": "catalog_mode_only"}
+
+        target_missing = False
+        if target_hint and not policy_changed and age_s >= min(live_pol.auto_refresh_cooldown_s, 5.0):
+            tn = normalize_key(target_hint)
+            t_stem = Path(target_hint.replace("\\", "/")).stem
+            compiled_t = _CompiledRules(live_rules, live_pol)
+            if compiled_t.classify_one(target_hint) != "exclude" and compiled_t.classify_one(t_stem) != "exclude":
+                hit = conn.execute(
+                    "SELECT 1 FROM pages WHERE page_key = ? OR stem_norm = ? OR decoded_norm = ? OR rel_noext_norm = ? LIMIT 1",
+                    (target_hint, tn, tn, tn),
+                ).fetchone()
+                if hit is None:
+                    ahit = conn.execute("SELECT 1 FROM aliases WHERE alias_norm = ? LIMIT 1", (tn,)).fetchone()
+                    target_missing = (ahit is None)
+    finally:
+        conn.close()
+
+    if not policy_changed and not target_missing and age_s < live_pol.auto_refresh_cooldown_s:
+        return {
+            "auto_refreshed": False,
+            "reason": "fresh_within_cooldown",
+            "last_sweep_age_s": round(age_s, 1),
+        }
+
+    try:
+        res = build_or_update_relation_index(
+            paths, graph_dir, graph_id, live_rules,
+            index_mode=live_pol.index_mode,
+            vault_format=live_pol.vault_format,
+            policy=live_pol,
+        )
+    except LockBusyError:
+        return {"auto_refreshed": False, "reason": "lock_busy"}
+    return {
+        "auto_refreshed": bool(res.get("ok")),
+        "reason": "policy_changed" if policy_changed else ("target_missing_recheck" if target_missing else "cooldown_expired"),
+        "processed_count": res.get("processed_count", 0),
+        "removed_count": res.get("removed_count", 0),
+        "elapsed_ms": res.get("elapsed_ms", 0.0),
+    }

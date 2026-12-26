@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import stat as _stat_mod
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -265,6 +266,8 @@ class VaultFile:
     section: str           # 'pages' | 'journals' | 'root' | subdir top segment
     is_journal: bool
     journal_date: str      # YYYY-MM-DD if journal filename matches
+    mtime_ns: int = 0
+    size_bytes: int = 0
 
 
 @dataclass
@@ -387,93 +390,99 @@ def walk_vault_files(
         return res
 
     visited_dirs: set[tuple[int, int]] = set()
-    raw_files: list[tuple[str, str, Path, str, bool]] = []  # (section, rel_posix, abs_path, logical_stem, is_journal)
+    raw_files: list[tuple[str, str, Path, str, bool, int, int]] = []  # (section, rel_posix, abs_path, logical_stem, is_journal, mtime_ns, size_bytes)
+    _reparse_flag = getattr(_stat_mod, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
 
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
-        cur = Path(dirpath)
+    def _entry_is_link(st_obj: os.stat_result) -> bool:
+        if _stat_mod.S_ISLNK(st_obj.st_mode):
+            return True
+        if _reparse_flag and (getattr(st_obj, "st_file_attributes", 0) & _reparse_flag):
+            return True
+        return False
+
+    def _scan_dir(cur: Path, rel_dir: str) -> None:
         try:
             cur_res = cur.resolve()
             if not _is_within_root(cur_res, root):
-                dirnames[:] = []
                 res.warnings.append(f"escape_blocked:{cur.name}")
-                continue
-            st = os.stat(cur_res)
-            dk = (st.st_dev, st.st_ino)
+                return
+            st_d = os.stat(cur_res)
+            dk = (st_d.st_dev, st_d.st_ino)
             if dk != (0, 0) and dk in visited_dirs:
-                dirnames[:] = []
                 res.warnings.append(f"dir_cycle_skipped:{cur_res.name}")
-                continue
+                return
             visited_dirs.add(dk)
-            rel_d = str(cur_res.relative_to(root)).replace("\\", "/")
-            res.dir_mtimes[rel_d] = st.st_mtime_ns
+            res.dir_mtimes[rel_dir] = st_d.st_mtime_ns
         except OSError:
-            dirnames[:] = []
-            continue
+            return
 
-        safe_dirs: list[str] = []
-        for d in sorted(dirnames):
-            if d in SKIP_DIR_NAMES or (d.startswith(".") and d != ".well-known"):
-                continue
-            child = cur / d
-            if _is_reparse_or_symlink(child):
-                if is_excluded_fn is None or not is_excluded_fn(d, d):
-                    res.warnings.append(f"link_dir_skipped:{d}")
-                continue
-            safe_dirs.append(d)
-        dirnames[:] = safe_dirs
+        subdirs: list[tuple[str, Path]] = []
+        try:
+            with os.scandir(cur_res) as it:
+                for entry in it:
+                    name = entry.name
+                    try:
+                        st_e = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if _stat_mod.S_ISDIR(st_e.st_mode):
+                        if name in SKIP_DIR_NAMES or (name.startswith(".") and name != ".well-known"):
+                            continue
+                        sub_rel = f"{rel_dir}/{name}" if rel_dir and rel_dir != "." else name
+                        if _entry_is_link(st_e):
+                            if is_excluded_fn is None or not is_excluded_fn(sub_rel, name):
+                                res.warnings.append("link_dir_skipped")
+                            continue
+                        subdirs.append((sub_rel, cur_res / name))
+                        continue
+                    if not name.lower().endswith(".md"):
+                        continue
+                    stem_only = name[:-3]
+                    if _entry_is_link(st_e):
+                        if is_excluded_fn is None or not is_excluded_fn(stem_only, stem_only):
+                            res.warnings.append("link_file_skipped")
+                        continue
+                    # Fast path: zero per-file Path.resolve()! Directory itself is already verified within root & non-link.
+                    rel_posix = f"{rel_dir}/{name}" if rel_dir and rel_dir != "." else name
+                    parts = rel_posix.split("/")
+                    if detected in ("logseq", "mixed") and parts[0] == "journals":
+                        section = "journals"
+                        is_j = True
+                        logical = f"journals/{stem_only}"
+                    elif detected in ("logseq", "mixed") and parts[0] == "pages":
+                        section = "pages"
+                        is_j = False
+                        logical = stem_only
+                    elif detected == "logseq":
+                        continue
+                    else:
+                        section = parts[0] if len(parts) > 1 else "root"
+                        is_j = bool(_JOURNAL_DATE_RE.match(stem_only))
+                        logical = rel_posix[:-3]
+                    if is_excluded_fn is not None:
+                        rel_noext = rel_posix[:-3]
+                        if is_excluded_fn(rel_noext, stem_only) or is_excluded_fn(logical, stem_only):
+                            continue
+                    raw_files.append((section, rel_posix, cur_res / name, logical, is_j, st_e.st_mtime_ns, st_e.st_size))
+        except OSError:
+            return
+        for sub_rel, sub_path in sorted(subdirs, key=lambda x: x[0]):
+            _scan_dir(sub_path, sub_rel)
 
-        for fname in sorted(filenames):
-            if not fname.lower().endswith(".md"):
-                continue
-            fpath = cur / fname
-            stem_only = fname[:-3]
-            if _is_reparse_or_symlink(fpath):
-                if is_excluded_fn is None or not is_excluded_fn(stem_only, stem_only):
-                    res.warnings.append("link_file_skipped")
-                continue
-            try:
-                rf = fpath.resolve()
-            except OSError:
-                continue
-            if not _is_within_root(rf, root):
-                if is_excluded_fn is None or not is_excluded_fn(stem_only, stem_only):
-                    res.warnings.append("escape_file_blocked")
-                continue
-            rel_posix = str(rf.relative_to(root)).replace("\\", "/")
-            parts = rel_posix.split("/")
-            if detected in ("logseq", "mixed") and parts[0] == "journals":
-                section = "journals"
-                is_j = True
-                logical = f"journals/{rf.stem}"
-            elif detected in ("logseq", "mixed") and parts[0] == "pages":
-                section = "pages"
-                is_j = False
-                logical = rf.stem
-            elif detected == "logseq":
-                # Ignore stray top-level non-pages/journals README unless mixed
-                continue
-            else:
-                section = parts[0] if len(parts) > 1 else "root"
-                is_j = bool(_JOURNAL_DATE_RE.match(rf.stem))
-                logical = rel_posix[:-3] if rel_posix.lower().endswith(".md") else rel_posix
-            if is_excluded_fn is not None:
-                rel_noext = rel_posix[:-3] if rel_posix.lower().endswith(".md") else rel_posix
-                if is_excluded_fn(rel_noext, rf.stem) or is_excluded_fn(logical, rf.stem):
-                    continue
-            raw_files.append((section, rel_posix, rf, logical, is_j))
+    _scan_dir(root, ".")
 
     # Track stem collisions explicitly so two same-name files NEVER overwrite each other!
-    stem_groups: dict[str, list[tuple[str, str, Path, str, bool]]] = {}
+    stem_groups: dict[str, list[tuple[str, str, Path, str, bool, int, int]]] = {}
     for entry in raw_files:
-        _, rel_posix, rf, logical, is_j = entry
-        stem_key = normalize_key(f"journals/{rf.stem}" if is_j and entry[0] == "journals" else rf.stem)
+        sec, rel_posix, rf, logical, is_j, m_ns, sz_b = entry
+        stem_only = rf.stem
+        stem_key = normalize_key(f"journals/{stem_only}" if is_j and sec == "journals" else stem_only)
         stem_groups.setdefault(stem_key, []).append(entry)
 
     for stem_key, items in sorted(stem_groups.items()):
         if len(items) > 1 and detected in ("logseq", "mixed"):
-            # Disambiguate colliding keys using rel_path without .md while recording collision explicitly
             res.collisions[stem_key] = [x[1] for x in items]
-            for section, rel_posix, rf, _logical, is_j in items:
+            for section, rel_posix, rf, _logical, is_j, m_ns, sz_b in items:
                 pk = rel_posix[:-3] if rel_posix.lower().endswith(".md") else rel_posix
                 jm = _JOURNAL_DATE_RE.match(rf.stem)
                 jdate = f"{jm.group(1)}-{jm.group(2)}-{jm.group(3)}" if (is_j and jm) else ""
@@ -481,17 +490,19 @@ def walk_vault_files(
                     page_key=pk, rel_path=rel_posix, abs_path=rf,
                     stem=rf.stem, decoded_name=decode_logseq_stem(rf.stem),
                     section=section, is_journal=is_j, journal_date=jdate,
+                    mtime_ns=m_ns, size_bytes=sz_b,
                 ))
         else:
             if len(items) > 1:
                 res.collisions[stem_key] = [x[1] for x in items]
-            for section, rel_posix, rf, logical, is_j in items:
+            for section, rel_posix, rf, logical, is_j, m_ns, sz_b in items:
                 jm = _JOURNAL_DATE_RE.match(rf.stem)
                 jdate = f"{jm.group(1)}-{jm.group(2)}-{jm.group(3)}" if (is_j and jm) else ""
                 res.files.append(VaultFile(
                     page_key=logical, rel_path=rel_posix, abs_path=rf,
                     stem=rf.stem, decoded_name=decode_logseq_stem(rf.stem),
                     section=section, is_journal=is_j, journal_date=jdate,
+                    mtime_ns=m_ns, size_bytes=sz_b,
                 ))
 
     res.files.sort(key=lambda vf: vf.page_key)

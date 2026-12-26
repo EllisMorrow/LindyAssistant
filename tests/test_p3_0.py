@@ -14,6 +14,7 @@ Verifies:
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,9 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+from lindy_assistant import __version__ as LINDY_VERSION
+
 LAUNCHER = REPO_ROOT / "LindyAssistant" / "run_lindy.py"
 SETUP_CHECK = REPO_ROOT / "scripts" / "setup_check.py"
 
@@ -227,7 +231,12 @@ def main() -> None:
             and qkv_info.get("functional") is None
         )
         rc_doc, out_doc = run_cli("doctor", "--data-root", str(data_root), "--json")
-        checks["doctor_ok"] = (rc_doc == 0 and out_doc.get("ok") is True and bool(out_doc.get("version")) and str(out_doc.get("version", "")).startswith(("0.3.", "0.4.", "0.5.")))
+        checks["doctor_ok"] = (
+            rc_doc == 0
+            and out_doc.get("ok") is True
+            and out_doc.get("version") == LINDY_VERSION
+            and bool(re.match(r"^\d+\.\d+\.\d+$", str(out_doc.get("version", ""))))
+        )
 
         # 10. Standalone setup_check.py runs cleanly
         proc_sc = subprocess.run(

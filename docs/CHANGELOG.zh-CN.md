@@ -4,6 +4,18 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.5.1 — 关系索引独立授权、主动 `read` 提示与 40–60 倍增量维护提速（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+### 变更摘要
+
+- **解除 `v0.5.0` 建档权限与 AI 正文权限循环耦合**：新增显式可选 `RelationIndexPolicy` 与 `index-auth` 子命令（CLI 共 `48` 个子命令）。所有新增授权（`allow_non_excluded_index`、`expose_indexed_metadata`）默认 **`false`**。显式启用后，默认未列出的非排除页面可在本地建立 `metadata`/`structure` 关系索引以发现别名、标签、反链与空页真实归属——而 AI 正文阅读（`read`/`ingest`/`query_block_context`/`query_unlinked_mentions`）仍严格锁定在 `ScopeRules` 内，`exclude` 绝对优先，显式 `rules.catalog_only_pages` 绝不被覆盖。
+- **元数据最小化与独立审计修复**：`body_allowed=false` 页面不存储或返回摘要、`heading_path`、`display_text`、`sub_target` 或自定义 `page_props`。修复独立审计全部 4 项 `MEDIUM` 缺陷：`query_insights.unresolved_refs` 过滤未授权及 `exclude` 目标；`index-auth --mode catalog` 立即剥离并 `VACUUM` 派生库且阻断元数据暴露；`maybe_auto_refresh_relation_index` 重载实时持久化策略/规则（防陈旧快照回填）并捕获 `LockBusyError`；`index-auth --show` 在 `rules_unreadable` 下 fail-closed。同步加固严格布尔解析、`vault_format` 策略哈希、锁保护 `purge_relation_index`、防抖冷却、软链目录 `exclude_prefixes` 告警过滤及 `query_target_overview` N+1 权限缓存。
+- **主动 `read` 关系提示**：`read` 在命中（含空页/短桩/仅属性页）与 `not_found` 时自动附带紧凑 `relation_hints`（`is_empty`、`is_stub`、`has_alias_owners`、`has_group_peers`、`has_backlinks`、`has_tagged_blocks`、`ambiguous`、`related_unread_count`、`alias_owners`），不擅自读取未授权正文或合并身份。
+- **增量维护提速 40–60 倍**：以递归 `os.scandir()` + 缓存 `stat()` 替换逐文件 `Path.resolve()`/`stat()`（保留 NTFS Junction/软链拦截），引入 `O(1)` `_CompiledRules` 集合消除 `O(N²)` 列表扫描，无变化快路径跳过全局重算。新增带冷却期的 `maybe_auto_refresh_relation_index`（`--read-only`、CLI `--rules` 收窄及未建档/`catalog` 模式下严格跳过）。
+- **根治版本断言硬编码**：`tests/test_p3_0.py` 改为直接校验 `doctor.version == __version__`（SemVer 格式）。
+- **13,000 页分层合成基准**（`tests/test_v051_decoupled_index.py`，50 篇正文授权 / 12,950 篇发现级索引，Windows，零 LLM/语义）：`first_build_ms=21760.2`、`noop_scan_ms=439.8`（较 `17630.0` 快 **~40 倍**；空闲复测 `298.9 ms`）、`single_edit_ms=637.8`（较 `17767.6` 快 **~28 倍**）、`query_alias_ms=16.95`、`query_tag_ms=8.72`、`db_mb=7.62`。
+- **新增验收测试**：新增 `tests/test_v051_decoupled_index.py`（`21/21` 项通过；全量共 **`53`** 套合成隔离测试）。`state.db` schema 保持 `v11` 无需迁移。
+
 ## v0.5.0 — 多格式知识库原生理解与本地可重建关系索引（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
 
 ### 变更摘要

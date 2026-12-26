@@ -59,9 +59,14 @@ from .locator import PageIndex, build_page_index, resolve_with_cache, save_page_
 from .md_parse import VAULT_FORMATS, normalize_key
 from .relation_index import (
     INDEX_MODES,
+    RelationIndexPolicy,
     build_or_update_relation_index,
+    build_read_relation_hints,
     get_relation_index_status,
+    load_relation_policy,
+    maybe_auto_refresh_relation_index,
     open_relation_db,
+    purge_relation_index,
     query_block_context,
     query_insights,
     query_tag,
@@ -69,6 +74,7 @@ from .relation_index import (
     query_unlinked_mentions,
     relation_db_path,
     resolve_target_in_index,
+    save_relation_policy,
 )
 from .parser import (
     BLOCK_EMBED_RE,
@@ -619,6 +625,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_read.add_argument("--no-expand", action="store_true")
     p_read.add_argument("--outline", action="store_true")
     p_read.add_argument("--fresh-index", action="store_true")
+    p_read.add_argument("--read-only", action="store_true", help="Disable auto incremental relation-index refresh on this read.")
     p_read.add_argument("--offset", type=int, default=0)
     p_read.add_argument("--limit-chars", type=int, default=0)
     p_read.add_argument("--json", action="store_true")
@@ -859,8 +866,24 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_iqry.add_argument("--max-chars", type=int, default=1800)
     p_iqry.add_argument("--limit", type=int, default=30)
     p_iqry.add_argument("--rules", default=None)
+    p_iqry.add_argument("--read-only", action="store_true", help="Disable auto incremental refresh on this query.")
     _add_data_args(p_iqry)
     p_iqry.add_argument("--json", action="store_true")
+
+    p_iauth = sub.add_parser("index-auth")
+    p_iauth.add_argument("--graph", default=None)
+    p_iauth.add_argument("--show", action="store_true", help="Read-only display of current relation-index authorization.")
+    p_iauth.add_argument("--mode", choices=INDEX_MODES, default=None, help="Set index_mode: catalog | metadata | structure.")
+    p_iauth.add_argument("--allow-non-excluded-index", action="store_true", help="Opt-in: allow local indexing of default-unlisted non-excluded pages (never widens AI body reads or explicit catalog_only_pages).")
+    p_iauth.add_argument("--expose-metadata", action="store_true", help="Opt-in: expose title/aliases/tags/link counts (NO body/snippets) for discovery-indexed pages.")
+    p_iauth.add_argument("--hide-metadata", action="store_true", help="Stop exposing metadata for discovery-indexed pages immediately.")
+    p_iauth.add_argument("--revoke", action="store_true", help="Revoke non-excluded local indexing and metadata exposure immediately, downgrading to catalog.")
+    p_iauth.add_argument("--purge", action="store_true", help="Delete derived relations_<graph_id>.sqlite cache files immediately.")
+    p_iauth.add_argument("--rebuild", action="store_true", help="Immediately rebuild/re-strip the derived relation index after policy change.")
+    p_iauth.add_argument("--vault-format", choices=VAULT_FORMATS, default=None)
+    p_iauth.add_argument("--cooldown-seconds", type=float, default=None, help="Auto-refresh sweep cooldown seconds (default 10).")
+    _add_data_args(p_iauth)
+    p_iauth.add_argument("--json", action="store_true")
 
     p_iprf = sub.add_parser("index-prefer")
     p_iprf.add_argument("--graph", default=None)
@@ -984,12 +1007,15 @@ def _main_impl(argv: list[str] | None = None) -> int:
                     "needs_rebuild": False,
                 }
             else:
-                rel_st = get_relation_index_status(paths, dgid, rules=rel_rules)
+                rel_pol = load_relation_policy(paths, dgid)
+                rel_st = get_relation_index_status(paths, dgid, rules=rel_rules, policy=rel_pol)
                 out_st["relation_index"] = {
                     "exists": rel_st.get("exists", False),
                     "status": rel_st.get("status"),
                     "index_mode": rel_st.get("index_mode"),
                     "total_indexed_pages": rel_st.get("total_indexed_pages", 0),
+                    "body_authorized_pages": rel_st.get("body_authorized_pages", 0),
+                    "discovery_indexed_pages": rel_st.get("discovery_indexed_pages", 0),
                     "needs_rebuild": rel_st.get("needs_rebuild", False),
                     "rules_changed_since_build": rel_st.get("rules_changed_since_build", False),
                 }
@@ -1795,11 +1821,15 @@ def _main_impl(argv: list[str] | None = None) -> int:
             print(json.dumps({"ok": False, "status": "invalid_graph", "error": str(exc)}, ensure_ascii=False))
             return 2
 
-        rules, _, _ = _load_effective_rules(paths, gid, args.rules)
+        rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
+        rel_pol = load_relation_policy(paths, gid)
         state = classify_page(args.page, rules)
         if not can_read_body(state):
             print(json.dumps({"ok": False, "status": "denied", "page": args.page, "scope_state": state, "completeness": "restricted", "error": "body_access_denied"}, ensure_ascii=False))
             return 2
+
+        if not args.read_only and cli_r is None and persisted_r is not None:
+            maybe_auto_refresh_relation_index(paths, graph_dir, gid, persisted_r, rel_pol, target_hint=args.page, read_only=False)
 
         cache_file = paths.cache_root / f"page_index_{gid}.json"
         page_index, index_source = resolve_with_cache(
@@ -1862,16 +1892,13 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 return 2
             if md_err is not None or md_path is None:
                 nf_payload: dict[str, object] = {"ok": False, "status": "not_found", "page": args.page, "error": "page_not_found"}
-                rconn = open_relation_db(relation_db_path(paths, gid), readonly=True)
-                if rconn is not None:
-                    try:
-                        ares = resolve_target_in_index(rconn, args.page, rules)
-                        if ares.get("matches"):
-                            nf_payload["resolution"] = ares["resolution"]
-                            nf_payload["alias_matches"] = ares["matches"][:10]  # type: ignore[index]
-                            nf_payload["hint"] = "Target not found by exact filename, but matching alias/group entries exist in relation index."
-                    finally:
-                        rconn.close()
+                rh_nf = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
+                if rh_nf is not None:
+                    nf_payload["relation_hints"] = rh_nf
+                    if rh_nf.get("alias_owners"):
+                        nf_payload["resolution"] = rh_nf["resolution"]
+                        nf_payload["alias_matches"] = rh_nf["alias_owners"]
+                        nf_payload["hint"] = "Target not found by exact filename, but matching alias/group entries exist in relation index."
                 print(json.dumps(nf_payload, ensure_ascii=False))
                 return 4
             try:
@@ -1901,6 +1928,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
             }
             if tine_meta is not None:
                 outline_payload["tine_meta"] = tine_meta
+            rh_out = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
+            if rh_out is not None:
+                outline_payload["relation_hints"] = rh_out
             print(json.dumps(outline_payload, ensure_ascii=False))
             return 0
 
@@ -1944,6 +1974,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 out_payload["chunk"] = chunk_info
             if tine_meta is not None:
                 out_payload["tine_meta"] = tine_meta
+            rh_ne = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
+            if rh_ne is not None:
+                out_payload["relation_hints"] = rh_ne
             print(json.dumps(out_payload, ensure_ascii=False))
             return 0
 
@@ -1987,6 +2020,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
         }
         if tine_meta is not None:
             out_payload["tine_meta"] = tine_meta
+        rh_ex = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
+        if rh_ex is not None:
+            out_payload["relation_hints"] = rh_ex
         print(json.dumps(out_payload, ensure_ascii=False))
         return 0
 
@@ -2635,42 +2671,103 @@ def _main_impl(argv: list[str] | None = None) -> int:
         print(json.dumps({"ok": True, "graph_id": target_gid, **res}, ensure_ascii=False, indent=2))
         return 0
 
-    if args.cmd == "index-build":
-        from .fsutil import atomic_write_json, file_lock
-        from .tools import load_raw_config
+    if args.cmd == "index-auth":
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
+        if gerr or graph_dir is None or gid is None:
+            return _print_graph_error(gerr or "invalid_graph", paths)
+        pol = load_relation_policy(paths, gid)
+        mutating = any([
+            args.mode is not None,
+            args.allow_non_excluded_index,
+            args.expose_metadata,
+            args.hide_metadata,
+            args.revoke,
+            args.purge,
+            args.rebuild,
+            args.vault_format is not None,
+            args.cooldown_seconds is not None,
+        ])
+        if args.show or not mutating:
+            rules_ro, r_st = load_persisted_rules_checked(paths.data_root, gid)
+            if r_st == "rules_unreadable":
+                st_ro = {
+                    "ok": False,
+                    "exists": relation_db_path(paths, gid).is_file(),
+                    "status": "rules_unreadable",
+                    "index_mode": "unknown",
+                    "total_indexed_pages": 0,
+                }
+                print(json.dumps({"ok": False, "graph_id": gid, "policy": pol.to_dict(), "index_status": st_ro}, ensure_ascii=False, indent=2))
+                return 2
+            st_ro = get_relation_index_status(paths, gid, rules=rules_ro, policy=pol)
+            print(json.dumps({"ok": True, "graph_id": gid, "policy": pol.to_dict(), "index_status": st_ro}, ensure_ascii=False, indent=2))
+            return 0
+        if args.revoke or args.mode == "catalog":
+            pol.index_mode = "catalog"
+            pol.allow_non_excluded_index = False
+            pol.expose_indexed_metadata = False
+        else:
+            if args.mode is not None:
+                pol.index_mode = args.mode
+            if args.allow_non_excluded_index:
+                pol.allow_non_excluded_index = True
+            if args.expose_metadata:
+                pol.expose_indexed_metadata = True
+            if args.hide_metadata:
+                pol.expose_indexed_metadata = False
+            if args.vault_format is not None:
+                pol.vault_format = args.vault_format
+            if args.cooldown_seconds is not None:
+                pol.auto_refresh_cooldown_s = max(0.0, float(args.cooldown_seconds))
+        save_relation_policy(paths, gid, pol)
+        out_auth: dict[str, object] = {"ok": True, "graph_id": gid, "policy": pol.to_dict()}
+        if args.purge:
+            out_auth["purge"] = purge_relation_index(paths, gid)
+        elif args.revoke or args.mode == "catalog" or args.rebuild or args.hide_metadata:
+            rules_eff, _, _ = _load_effective_rules(paths, gid, None)
+            if args.rebuild or relation_db_path(paths, gid).is_file():
+                out_auth["rebuild"] = build_or_update_relation_index(
+                    paths, graph_dir, gid, rules_eff,
+                    index_mode=pol.index_mode,
+                    vault_format=pol.vault_format,
+                    policy=pol,
+                )
+                if args.revoke or args.mode == "catalog":
+                    vconn = open_relation_db(relation_db_path(paths, gid), readonly=False)
+                    if vconn is not None:
+                        try:
+                            vconn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                            vconn.execute("VACUUM")
+                        except Exception:
+                            pass
+                        finally:
+                            vconn.close()
+        print(json.dumps(out_auth, ensure_ascii=False, indent=2))
+        return 0
 
+    if args.cmd == "index-build":
         paths = resolve_paths(args.data_root, trial=args.trial)
         ensure_dirs(paths)
         graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
         if gerr or graph_dir is None or gid is None:
             return _print_graph_error(gerr or "invalid_graph", paths)
         rules, _, _ = _load_effective_rules(paths, gid, None)
-        raw_cfg = load_raw_config(paths)
-        rel_prefs = raw_cfg.get("relation_index_prefs") if isinstance(raw_cfg.get("relation_index_prefs"), dict) else {}
-        g_pref = rel_prefs.get(gid) if isinstance(rel_prefs.get(gid), dict) else {}
-        eff_mode = args.mode or str(g_pref.get("index_mode") or "catalog")
+        pol = load_relation_policy(paths, gid)
+        eff_mode = args.mode or pol.index_mode or "catalog"
         if eff_mode not in INDEX_MODES:
             eff_mode = "catalog"
         if args.set_mode and args.mode:
-            with file_lock(paths.data_root / "config.lock"):
-                latest_cfg = load_raw_config(paths)
-                lp = latest_cfg.get("relation_index_prefs")
-                if not isinstance(lp, dict):
-                    lp = {}
-                gp = lp.get(gid)
-                if not isinstance(gp, dict):
-                    gp = {}
-                gp["index_mode"] = args.mode
-                gp["vault_format"] = args.vault_format
-                lp[gid] = gp
-                latest_cfg["relation_index_prefs"] = lp
-                atomic_write_json(paths.config_file, latest_cfg)
+            pol.index_mode = args.mode
+            pol.vault_format = args.vault_format
+            save_relation_policy(paths, gid, pol)
         res = build_or_update_relation_index(
             paths, graph_dir, gid, rules,
             index_mode=eff_mode,
             vault_format=args.vault_format,
             force_recheck=args.force_recheck,
             full_rebuild=args.full_rebuild,
+            policy=pol,
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res.get("ok") else 2
@@ -2681,22 +2778,30 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if gerr or graph_dir is None or gid is None:
             return _print_graph_error(gerr or "invalid_graph", paths)
         rules, _, _ = _load_effective_rules(paths, gid, None)
-        st = get_relation_index_status(paths, gid, rules=rules)
+        pol = load_relation_policy(paths, gid)
+        st = get_relation_index_status(paths, gid, rules=rules, policy=pol)
         print(json.dumps(st, ensure_ascii=False, indent=2))
         return 0
 
     if args.cmd == "index-query":
-        from .tools import load_raw_config
-
         paths = resolve_paths(args.data_root, trial=args.trial)
         graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
         if gerr or graph_dir is None or gid is None:
             return _print_graph_error(gerr or "invalid_graph", paths)
-        rules, _, _ = _load_effective_rules(paths, gid, args.rules)
-        raw_cfg = load_raw_config(paths)
-        rel_prefs = raw_cfg.get("relation_index_prefs") if isinstance(raw_cfg.get("relation_index_prefs"), dict) else {}
-        g_pref = rel_prefs.get(gid) if isinstance(rel_prefs.get(gid), dict) else {}
-        pref_pages = g_pref.get("preferred_pages") if isinstance(g_pref.get("preferred_pages"), dict) else {}
+        rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
+        pol = load_relation_policy(paths, gid)
+        pref_pages = pol.preferred_pages
+        if not args.read_only and cli_r is None and persisted_r is not None:
+            refresh_info = maybe_auto_refresh_relation_index(
+                paths, graph_dir, gid, persisted_r, pol,
+                target_hint=args.target or args.page,
+                read_only=False,
+            )
+        else:
+            refresh_info = {
+                "auto_refreshed": False,
+                "reason": "read_only_mode" if args.read_only else "cli_rules_narrowing",
+            }
 
         if args.context:
             if not args.page:
@@ -2708,11 +2813,11 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 include_neighbors=args.include_neighbors,
             )
         elif args.tag:
-            res = query_tag(paths, gid, args.tag, rules, include_children=args.include_children, limit=args.limit)
+            res = query_tag(paths, gid, args.tag, rules, include_children=args.include_children, limit=args.limit, policy=pol)
         elif args.mentions:
             res = query_unlinked_mentions(paths, graph_dir, gid, args.mentions, rules, limit=args.limit)
         elif args.insights:
-            res = query_insights(paths, gid, rules, limit=args.limit)
+            res = query_insights(paths, gid, rules, limit=args.limit, policy=pol)
         elif args.target:
             sconn = None
             if paths.state_db.is_file():
@@ -2728,6 +2833,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                     preferred_pages=pref_pages,
                     max_chars=args.max_chars,
                     include_backlinks=args.include_backlinks,
+                    policy=pol,
                 )
             finally:
                 if sconn is not None:
@@ -2735,6 +2841,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         else:
             print(json.dumps({"ok": False, "error": "specify_one_of_target_tag_mentions_insights_context"}, ensure_ascii=False))
             return 2
+        res["auto_refresh"] = refresh_info
         print(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
         return 0 if res.get("ok") else 2
 

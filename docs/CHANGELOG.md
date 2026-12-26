@@ -4,6 +4,18 @@
 
 > Clean open-source baseline and concise release summary with SQLite schema compatibility notes.
 
+## v0.5.1 — Decoupled Relation-Index Authorization, Proactive `read` Hints & 40–60× Faster Incremental Maintenance (schema `v11` / `REL_INDEX_VERSION=1`)
+
+### Summary
+
+- **Fixed `v0.5.0` coupling between relation indexing and AI body-reading permission**: Added explicit opt-in `RelationIndexPolicy` and `index-auth` subcommand (`48` CLI subcommands total). All new grants (`allow_non_excluded_index`, `expose_indexed_metadata`) default to **`false`**. When explicitly enabled, default-unlisted non-excluded pages can be indexed locally at `metadata`/`structure` level to discover aliases, tags, backlinks, and empty/stub targets — while AI body reading (`read`/`ingest`/`query_block_context`/`query_unlinked_mentions`) remains strictly locked to `ScopeRules`, `exclude` always wins, and explicit `rules.catalog_only_pages` are never overridden.
+- **Strict metadata-only minimization & audit fixes**: For `body_allowed=false` pages, snippets, `heading_path`, `display_text`, `sub_target`, and arbitrary custom `page_props` are never stored or returned. Fixed all 4 MEDIUM independent-audit findings: `query_insights.unresolved_refs` omits unauthorized/excluded targets; `index-auth --mode catalog` strips & `VACUUM`s the derived DB and blocks metadata immediately; `maybe_auto_refresh_relation_index` reloads persisted policy/rules (preventing stale-policy re-population) and catches `LockBusyError`; `index-auth --show` fails closed on `rules_unreadable`. Also tightened strict boolean parsing, `vault_format` hashing, locked `purge_relation_index`, anti-thrash missing-target cooldown, symlink-dir `exclude_prefixes` warning checks, and N+1 permission caching in `query_target_overview`.
+- **Proactive `read` relation hints**: `read` attaches compact `relation_hints` (`is_empty`, `is_stub`, `has_alias_owners`, `has_group_peers`, `has_backlinks`, `has_tagged_blocks`, `ambiguous`, `related_unread_count`, `alias_owners`) on hits (including empty/stub/header-only pages) and `not_found` — without auto-reading unauthorized bodies or merging identities.
+- **40–60× faster incremental maintenance**: Replaced `os.walk` + per-file `Path.resolve()`/`stat()` with recursive `os.scandir()` cached stats (keeping NTFS junction/reparse-point blocking), added O(1) `_CompiledRules` sets (replacing O(N²) list scans), and skipped global rebuilds on pure no-op scans. Added cooldown-aware `maybe_auto_refresh_relation_index` (strictly skipped on `--read-only`, CLI `--rules` narrowing, or unbuilt/`catalog` indexes).
+- **Permanent version test fix**: Updated `tests/test_p3_0.py` to assert `doctor.version == __version__` (SemVer) instead of hardcoded major/minor prefixes.
+- **13,000-page split synthetic benchmark** (`tests/test_v051_decoupled_index.py`, 50 body-authorized / 12,950 discovery-indexed, Windows, zero LLM/semantic): `first_build_ms=21760.2`, `noop_scan_ms=439.8` (down from `17630.0`, **~40× faster**; ~`299 ms` quiescent), `single_edit_ms=637.8` (down from `17767.6`, **~28× faster**), `query_alias_ms=16.95`, `query_tag_ms=8.72`, `db_mb=7.62`.
+- **Tests**: Added `tests/test_v051_decoupled_index.py` (`21/21` checks; **`53`** synthetic suites total). Zero `state.db` schema migration (`v11`).
+
 ## v0.5.0 — Multi-Format Markdown Native Understanding & Local Rebuildable Relation Index (schema `v11` / `REL_INDEX_VERSION=1`)
 
 ### Summary

@@ -62,19 +62,20 @@ When an AI agent uses any external tool alongside Lindy Assistant:
 
 ---
 
-## 5. Relation Index Authorization Modes (`v0.5.0`)
+## 5. Relation Index Authorization Modes (`v0.5.0` / `v0.5.1`)
 
-The optional local rebuildable relation index (`<CACHE_ROOT>/relations_<graph_id>.sqlite`, `REL_INDEX_VERSION=1`) separates **indexing breadth** from **AI body-reading permission** through three explicit modes:
+The optional local rebuildable relation index (`<CACHE_ROOT>/relations_<graph_id>.sqlite`, `REL_INDEX_VERSION=1`) strictly separates **4 independent layers** via `index-auth`:
 
-| Mode | What it reads on disk | What it stores locally | Default? |
+| Layer | Controlled by | Default | Notes |
 |---|---|---|---|
-| **`catalog`** | Filenames, paths, `mtime`, `size` only (never file bodies) | Catalog entries | **Yes** |
-| **`metadata`** | Header metadata / properties (`alias`/`aliases`, `tags`, YAML frontmatter) — **no body links or snippets** | Pages & header declarations (never `exclude`) | Opt-in only |
-| **`structure`** | Full Markdown syntax (aliases, tags, wiki/MD links, block IDs, embeds, image paths) — **zero LLM / zero semantic model** | Structural graph edges, headings, block bounds (no snippets or headings for `catalog_only`) | Opt-in only |
+| **A. File catalog (`catalog`)** | `ScopeRules` (`exclude` excluded) | On when built | Filenames, paths, `mtime`, `size` only |
+| **B. Header metadata index (`metadata`)** | `index-auth --mode metadata --allow-non-excluded-index` | **Off** | Only `title`/`aliases`/`tags` for default-unlisted non-excluded pages |
+| **C. Local structure graph (`structure`)** | `index-auth --mode structure --allow-non-excluded-index` | **Off** | Links, backlinks, tags, block bounds (NO snippets, heading anchors, or custom props for `body_allowed=false`) |
+| **D. AI body reading & learning** | `ScopeRules` (`core`/`progressive`/`reference`) | **Unchanged** | **Never widened** by `index-auth`; optional `--expose-metadata` exposes discovery metadata only |
 
-- **`exclude` always wins**: Excluded files are never read, parsed, stored, or echoed in any mode.
-- **`catalog_only` stays protected**: Under `metadata`/`structure`, `catalog_only` pages never store body snippets or headings and are never surfaced as hidden bridges across unauthorized pages.
-- **Live revocation**: `index-query` re-checks live persisted rules on every query, so revoking access blocks results immediately without rebuilding the index.
+- **`exclude` always wins** and is never read, indexed, counted, echoed, or bridged.
+- **Explicit `rules.catalog_only_pages`** (and `index_catalog_only_pages`) are **never** overridden by global `--allow-non-excluded-index`.
+- **Instant revocation & cleanup**: `index-auth --revoke` or `--mode catalog` blocks live exposure immediately, strips the derived DB, and runs `VACUUM` (never touches `state.db` or invalidates existing knowledge); `--purge` deletes the derived DB under lock.
 
 ---
 

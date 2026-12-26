@@ -1,5 +1,5 @@
 """Lindy Assistant core package (Python stdlib only)."""
 from __future__ import annotations
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 __schema_version__ = 11

@@ -1,6 +1,6 @@
 [English](ARCHITECTURE.md) · [简体中文](ARCHITECTURE.zh-CN.md)
 
-# Architecture, Module Boundaries & Tool Orchestration (`v0.5.0` / schema `v11` / `REL_INDEX_VERSION=1`)
+# Architecture, Module Boundaries & Tool Orchestration (`v0.5.1` / schema `v11` / `REL_INDEX_VERSION=1`)
 
 > **Separation of responsibilities**: `LindyAssistant/SKILL.md` provides the AI workflow contract; the host AI agent handles reasoning and (when capable) vision; the local `lindy_assistant/` Python stdlib package handles storage, permissions, retrieval, provenance, and handoff; SQLite and derived Markdown persist long-term assets; optional external CLIs/MCPs (Tine, Caelune, QuickKV, and the `lindy_engine` compatibility slot) plug in on demand.
 

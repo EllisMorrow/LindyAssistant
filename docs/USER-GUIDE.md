@@ -179,7 +179,7 @@ You don't need to feed hundreds of notes in at once. Build gradually:
 
 ## Further Reading
 
-- All **47 CLI commands** (including optional `v0.5.0` relation index commands `index-build` / `index-status` / `index-query` / `index-prefer`): [CLI-REFERENCE.md](CLI-REFERENCE.md)
+- All **48 CLI commands** (including optional `v0.5.x` relation index commands `index-auth` / `index-build` / `index-status` / `index-query` / `index-prefer`): [CLI-REFERENCE.md](CLI-REFERENCE.md)
 - Optional external tools (Tine, Caelune, QuickKV, custom MCP/CLI): [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md) · [EXTENDING-TOOLS.md](EXTENDING-TOOLS.md)
 - Multi-machine migration & multi-agent workflows: [MULTI-AGENT-AND-MIGRATION.md](MULTI-AGENT-AND-MIGRATION.md)
 - Optional offline semantic search: [SEMANTIC-MODELS.md](SEMANTIC-MODELS.md)
