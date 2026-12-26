@@ -13,8 +13,11 @@
 - **Python 3.10+** (3.11–3.13 recommended; verify with `python --version` or `python3 --version`). Built-in `sqlite3` is included.
 - **Git** *(optional)* — only needed to clone or pull updates; a downloaded ZIP archive works directly.
 - **Platform support status**:
-  - **Windows 10/11**: Fully verified on the development host (directory junctions, `AF_PIPE` IPC, CLI, and test suite).
-  - **macOS / Linux**: Core engine uses Python stdlib only (symlinks in `scripts/install.py`, `AF_UNIX` IPC in `semantic_worker.py`). **Desktop client Skill links and external Windows-only tools are unverified on macOS/Linux hosts.** When `APPDATA` is unset, pass `--data-root <DIR>` explicitly (cache defaults to `<DIR>/cache`); otherwise commands exit with an error instead of writing to an unexpected location.
+  - **Windows 10/11 (x64)**: Fully verified on maintainer host + CI automated (`Python 3.10`, `3.13`, `56/56` suites).
+  - **Linux (Ubuntu x64)**: CI automated (`Python 3.10`, `3.13`, `56/56` suites, XDG dirs, symlink installer tested). Desktop client apps and real `bge-m3` model remain untested in CI.
+  - **macOS (Apple Silicon `arm64`)**: CI automated (`Python 3.12`, `56/56` suites, `~/Library/` dirs, symlink installer tested). Desktop client apps and real `bge-m3` model remain untested in CI.
+  - **macOS (Intel `x86_64`)**: Theoretically compatible, untested.
+  - **Default directories (`v0.7.1+`)**: No need to pass `--data-root` on macOS/Linux anymore! Lindy automatically resolves Windows `%APPDATA%`/`%LOCALAPPDATA%`, macOS `~/Library/Application Support`/`~/Library/Caches`, and Linux `$XDG_DATA_HOME`/`$XDG_CACHE_HOME`/`$XDG_CONFIG_HOME` (keeping any existing legacy `APPDATA` store untouched on upgrade).
 - **Note folder layout**: The scanner recursively indexes `.md` files inside `<GRAPH_DIR>/pages/` and `<GRAPH_DIR>/journals/` only (loose root `.md` files and arbitrary folder names are ignored). For `v0.5.0` multi-format relation indexing (`index-build`), Logseq file-based, Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults are supported natively; **Logseq DB-only (`db.sqlite`) vaults are explicitly rejected (`logseq_db_unsupported`)**. Tine is optional — see [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md).
 
 ---

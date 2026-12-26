@@ -25,5 +25,5 @@
    - *"Save what we learned as candidate knowledge with conditions and exceptions."*
    - Open a different AI agent and say: *"Use Lindy Assistant to pick up where we left off."*
 
-   - On macOS/Linux (where `APPDATA` is unset), pass `--data-root <DIR>` to store your knowledge base outside the repository.
+   - Default stores follow OS conventions automatically (Windows `%APPDATA%`/`%LOCALAPPDATA%`, macOS `~/Library/`, Linux XDG dirs), or pass `--data-root <DIR>` for a portable custom store outside the repository.
 Next: [Research Prompts](PROMPTS.md) · [User Guide](USER-GUIDE.md) · [Optional Semantic Search](SEMANTIC-MODELS.md) · [Permissions](PERMISSIONS.md) · [Official Website](https://ellismorrow.github.io/LindyAssistant/en/)

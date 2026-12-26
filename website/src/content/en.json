@@ -2,7 +2,7 @@
   "lang": "en",
   "other_lang": "zh-CN",
   "repo": {
-    "version": "v0.7.0",
+    "version": "v0.7.1",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -12,7 +12,7 @@
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.md",
     "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
-    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.1",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -55,7 +55,7 @@
     "title_line2": "Now let AI learn from you.",
     "desc": "Works with Codex, Gemini, Claude Code and other agents that run local commands (not a standalone LLM). Start with a question and a few Markdown notes, check conditions and exceptions in batches, and grow a personal research assistant.",
     "cta_primary": "Explore a case",
-    "cta_secondary": "Run 10s demo",
+    "cta_secondary": "Try the free demo",
     "meta_docs": "Docs",
     "meta_license": "GPL-3.0-only",
     "meta_note": "Python 3.10+ stdlib · Local storage; cloud AI hosts follow their own terms",
@@ -448,7 +448,7 @@
     "footnote": "Many workflows benefit from combining general memory with a note-grounded specialist store."
   },
   "capabilities": {
-    "eyebrow": "Core Capabilities (v0.7.0)",
+    "eyebrow": "Core Capabilities (v0.7.1)",
     "title": "Built to stay small, transparent, and durable.",
     "lead": "Pure Python 3.10+ standard library and built-in SQLite at the core — zero mandatory cloud services, background daemons, or heavy databases.",
     "groups": [
@@ -490,7 +490,7 @@
       "Not offline cloud AI — local storage stays on your disk, but excerpts sent to a cloud AI follow that host’s terms.",
       "Not a built-in PDF/web engine — optional external tools can read PDFs/web pages; storage still needs a valid graph source page.",
       "Not a background daemon — no auto-scanning of private notes or automatic model downloads without consent.",
-      "Not Logseq DB-only — rejects db.sqlite vaults; desktop Skill links are fully verified on Windows 10/11 (not yet tested on maintainer's macOS/Linux machine)."
+      "Not Logseq DB-only — rejects db.sqlite vaults; Windows 10/11 desktop integration is fully verified, while Ubuntu/macOS (arm64) pass 56/56 automated CI suites (desktop clients & Intel Mac remain untested)."
     ]
   },
   "roadmap": {
@@ -510,7 +510,7 @@
   },
   "quickstart": {
     "eyebrow": "Quick Start",
-    "title": "Try it in 10 seconds — zero personal notes required.",
+    "title": "Try the free sample demo — zero personal notes required.",
     "lead": "Start with fictional gardening notes inside a disposable temp folder, or link the full repository into your local-capable AI client.",
     "tabs": {
       "demo": "1. Sample demo",
@@ -541,7 +541,7 @@
       },
       "install": {
         "win": "# PowerShell (inside the cloned repo from step 1)\ncd LindyAssistant\n.\\install.ps1\npython scripts/setup_check.py",
-        "unix": "# macOS / Linux (links not yet tested on maintainer's machine)\ncd LindyAssistant\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
+        "unix": "# macOS / Linux (CI passes 56/56 suites; desktop apps untested)\ncd LindyAssistant\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
       }
     },
     "links": {
@@ -549,7 +549,7 @@
       "agent_setup": "Agent setup guide",
       "prompts": "Research prompts",
       "source": "GitHub source",
-      "release": "Latest release (v0.7.0)"
+      "release": "Latest release (v0.7.1)"
     }
   },
   "faq": {

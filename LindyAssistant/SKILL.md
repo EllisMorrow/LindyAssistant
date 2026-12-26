@@ -5,7 +5,7 @@ license: GPL-3.0-only
 compatibility: Requires Python 3.10+ (stdlib + built-in sqlite3) and the companion run_lindy.py + lindy_assistant/ package in the same repository.
 metadata:
   author: EllisMorrow
-  version: "0.7.0"
+  version: "0.7.1"
   homepage: https://github.com/EllisMorrow/LindyAssistant
 ---
 

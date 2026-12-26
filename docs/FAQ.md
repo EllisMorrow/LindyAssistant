@@ -24,4 +24,4 @@ No. Reading requires explicit scope rules (`core` / `progressive` / `reference` 
 No. Dense embeddings score negated opposites highly (~0.73 on `bge-m3`). Semantic search only retrieves candidates; always verify negations, conditions, exceptions, and manual corrections.
 
 **Q: Does it support macOS and Linux?**  
-Core logic uses portable Python stdlib and POSIX symlinks. Windows 10/11 is thoroughly verified; macOS/Linux desktop agent integration has not been fully verified on this maintainer's host.
+Yes for the Python core (`v0.7.1+`): Ubuntu Linux (`3.10`, `3.13`) and macOS Apple Silicon (`3.12`) pass `56/56` automated GitHub Actions CI suites using native XDG / `~/Library/` paths and symlink installers. Windows 10/11 desktop integration is fully verified on the maintainer's host; macOS/Linux desktop agent clients, Intel Mac, and real `bge-m3` model runs on macOS/Linux remain untested.

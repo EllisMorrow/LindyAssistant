@@ -2,7 +2,7 @@
   "lang": "zh-CN",
   "other_lang": "en",
   "repo": {
-    "version": "v0.7.0",
+    "version": "v0.7.1",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -12,7 +12,7 @@
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md",
     "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.zh-CN.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
-    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.1",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -55,7 +55,7 @@
     "title_line2": "现在，让 AI 向你学习。",
     "desc": "配合 Codex、Gemini、Claude Code 等支持本地命令的 AI 客户端使用（非独立大模型）。从几篇 Markdown 笔记和一个问题开始，分批查阅、比较案例与例外，逐渐成为你的个人研究助手。",
     "cta_primary": "看看它如何判断",
-    "cta_secondary": "运行 10 秒示例",
+    "cta_secondary": "免费试用示例",
     "meta_docs": "文档",
     "meta_license": "GPL-3.0-only",
     "meta_note": "Python 3.10+ 标准库 · 本地存储，云端 AI 按各自条款处理摘录",
@@ -448,7 +448,7 @@
     "footnote": "实际使用中，很多工作流也可以将通用记忆与基于笔记的个人专家库互补使用。"
   },
   "capabilities": {
-    "eyebrow": "产品核心能力（v0.7.0）",
+    "eyebrow": "产品核心能力（v0.7.1）",
     "title": "轻量、透明、可长期信赖。",
     "lead": "核心仅依赖 Python 3.10+ 标准库与内置 SQLite —— 无需云端托管、常驻后台或重型数据库。",
     "groups": [
@@ -490,7 +490,7 @@
       "不等于所有 AI 推理都离线 —— 存储与索引在本机，但发给云端 AI 客户端的片段受该服务商政策约束。",
       "未内置通用 PDF / 网页阅读引擎 —— 可搭配外部工具读取，但知识存储仍需绑定有效图谱来源页。",
       "不是后台常驻服务 —— 不会未经授权自动扫描私人笔记或自动下载模型。",
-      "不支持纯数据库版 Logseq（db.sqlite）；Windows 10/11 联接已实测，macOS/Linux 联接尚未在维护者本机实测。"
+      "不支持纯数据库版 Logseq（db.sqlite）；Windows 10/11 桌面联接已完整实测，Ubuntu 与 macOS（Apple Silicon）已通过 56/56 自动化 CI（桌面客户端与 Intel Mac 尚未实测）。"
     ]
   },
   "roadmap": {
@@ -510,7 +510,7 @@
   },
   "quickstart": {
     "eyebrow": "快速开始",
-    "title": "10 秒跑通示例，无需交出任何私人笔记。",
+    "title": "免费试用虚构示例，无需交出任何私人笔记。",
     "lead": "先在自动清理的临时目录体验虚构园艺笔记，再按需将完整仓库联接到你的 AI 客户端。",
     "tabs": {
       "demo": "1. 示例体验",
@@ -541,7 +541,7 @@
       },
       "install": {
         "win": "# PowerShell（在步骤 1 克隆目录内运行）\ncd LindyAssistant\n.\\install.ps1\npython scripts/setup_check.py",
-        "unix": "# macOS / Linux（联接未在维护者本机实测）\ncd LindyAssistant\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
+        "unix": "# macOS / Linux（CI 已通过 56/56 套测试；桌面客户端未实测）\ncd LindyAssistant\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
       }
     },
     "links": {
@@ -549,7 +549,7 @@
       "agent_setup": "AI 部署指南",
       "prompts": "研究提示词",
       "source": "GitHub 源码",
-      "release": "最新 Release (v0.7.0)"
+      "release": "最新 Release (v0.7.1)"
     }
   },
   "faq": {

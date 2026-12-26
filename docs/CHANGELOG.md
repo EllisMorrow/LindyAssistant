@@ -4,6 +4,15 @@
 
 > Clean open-source baseline and concise release summary with SQLite schema compatibility notes.
 
+## v0.7.1 — Cross-Platform Native Paths, Unicode Normalization & 3-OS Automated CI (schema `v11` / `REL_INDEX_VERSION=1`)
+
+### Summary
+
+- **Native OS standard directories (`lindy_assistant/paths.py`, `lindy_assistant/semantic.py`)**: Keeps Windows `%APPDATA%` / `%LOCALAPPDATA%` unchanged while adding native macOS (`~/Library/Application Support`, `~/Library/Caches`) and Linux XDG (`$XDG_DATA_HOME`, `$XDG_CACHE_HOME`, `$XDG_CONFIG_HOME`) defaults for data, cache, bootstrap, `--trial`, and optional models. Preserves any existing legacy `APPDATA` store on upgrade so users never split stores accidentally.
+- **POSIX hardening (`lindy_assistant/locator.py`, `lindy_assistant/semantic_worker.py`, `scripts/setup_check.py`)**: Added NFC normalization fallback in `PageIndex.resolve()` for macOS NFD filenames, case-sensitive `os.path.normcase` worker keys and `0o600` Unix socket permissions, and 4-client detection (`codex`, `antigravity`, `gemini`, `claude`) with OS-accurate repair hints in `setup_check.py`.
+- **Cross-platform CI & test hygiene**: Added `.github/workflows/ci.yml` (Ubuntu `3.10`/`3.13`, Windows `3.10`/`3.13`, macOS Apple Silicon `3.12` — **56/56 PASS on all 5 runners**) and opt-in `workflow_dispatch` `.github/workflows/semantic-verify-manual.yml` (regular CI downloads zero large models). Added `tests/test_cross_platform_v071.py`, fixed `check_i18n_docs.py` inline-code link stripping, and normalized LF fixtures in `tests/test_final_patch_v0334.py`.
+- **Copy polish**: Replaced `"10 seconds"` promises with honest `"Try the free demo"` wording across website and READMEs; updated OS support matrices and CI badge. Zero `state.db` schema migration (`v11`).
+
 ## v0.7.0 — Unified Filesystem Admission, Tine/Obsidian/Logseq Hygiene & `evidence_pack` (schema `v11` / `REL_INDEX_VERSION=1`)
 
 ### Summary

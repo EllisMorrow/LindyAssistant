@@ -15,7 +15,8 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.7.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0)
+[![版本](https://img.shields.io/badge/version-v0.7.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.1)
+[![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
 
@@ -29,7 +30,7 @@
 
 ## 快速开始
 
-### 1. 十秒零配置体验
+### 1. 免费试用示例（临时目录，不碰私人笔记）
 
 ```bash
 git clone https://github.com/EllisMorrow/LindyAssistant.git
@@ -145,7 +146,7 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.7.0`）与适用场景
+## 核心能力（`v0.7.1`）与适用场景
 
 适用于所有“**换个条件，答案就会变**”的长期实践：专业研究、软件故障复盘、长期项目管理、个人学习、摄影、烘焙与园艺等。
 
@@ -219,6 +220,19 @@ flowchart TD
 - **本地知识存储 ≠ 云端 AI 完全离线**：SQLite、向量与索引留在你本机，但发给云端 AI 客户端的分析内容仍受该客户端隐私政策约束。
 - **外部工具能力 ≠ 项目原生能力**：可选外部 MCP/CLI 工具（见 [docs/EXTERNAL-TOOLS.zh-CN.md](docs/EXTERNAL-TOOLS.zh-CN.md)）不属于本项目内置功能；PDF、网页等外部资料的存储仍须绑定有效图谱来源页。
 - 五类权限（`core` / `progressive` / `reference` / `catalog_only` / `exclude`）确保排除页面不读、不存、不计数、不回显。
+
+---
+
+## 操作系统支持矩阵
+
+| 平台 | Python CI（`56/56` 回归） | 桌面端 Skill 联接 | 可选真实 `bge-m3` 模型 |
+|---|---|---|---|
+| **Windows 10/11（x64）** | CI 自动验证（`3.10` / `3.13`） | 完整实测（Codex / Antigravity） | 已在维护者本机实测 |
+| **Linux（Ubuntu x64）** | CI 自动验证（`3.10` / `3.13`，XDG 路径） | 符号链接脚本已 CI 测试；桌面客户端未实测 | 常规 CI 不下载模型（提供手动验证工作流） |
+| **macOS（Apple Silicon `arm64`）** | CI 自动验证（`3.12`，`Library/` 原生路径） | 符号链接脚本已 CI 测试；桌面客户端未实测 | 常规 CI 不下载模型（提供手动验证工作流） |
+| **macOS（Intel `x86_64`）** | 理论兼容（尚未实测） | 尚未实测 | 尚未实测 |
+
+> 默认数据目录自动遵循系统规范（Windows 保持 `%APPDATA%` / `%LOCALAPPDATA%`；macOS 使用 `~/Library/Application Support` 与 `~/Library/Caches`；Linux 使用 XDG 目录），且自动兼容保留已有旧 `APPDATA` 数据目录。详见 [docs/INSTALLATION.zh-CN.md](docs/INSTALLATION.zh-CN.md)。
 
 ---
 

@@ -21,4 +21,4 @@
 不是。嵌入模型会把相反的否定句也判成高度相似（`bge-m3` 实测约 `0.73`）。语义检索仅用于召回候选，必须核对原文否定词、条件、例外与人工纠正。
 
 **问：支持 macOS 和 Linux 吗？**  
-核心使用可移植标准库和 POSIX 符号链接；Windows 10/11 已充分实测，macOS / Linux 桌面端全流程尚未在维护者本机完整实测。
+支持 Python 核心与标准系统目录（`v0.7.1+`）：Ubuntu Linux（`3.10` / `3.13`）与 macOS Apple Silicon（`3.12`）均已通过 GitHub Actions `56/56` 自动化回归 CI（原生 XDG / `~/Library/` 路径与符号链接安装脚本）。Windows 10/11 桌面端已完整实测；macOS / Linux 桌面客户端、Intel Mac 与 POSIX 端真实 `bge-m3` 模型仍未实测。

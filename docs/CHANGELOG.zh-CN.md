@@ -4,6 +4,15 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.7.1 — 跨平台原生目录、Unicode 归一化与三平台自动化 CI（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+### 变更摘要
+
+- **原生系统标准目录（`lindy_assistant/paths.py`、`lindy_assistant/semantic.py`）**：Windows 100% 保持 `%APPDATA%` / `%LOCALAPPDATA%` 不变；macOS 自动使用 `~/Library/Application Support` 与 `~/Library/Caches`，Linux 自动遵循 XDG 规范（数据、缓存、配置、`--trial` 与可选模型目录）。若 POSIX 上显式存在旧 `APPDATA` 知识库则优先沿用，避免升级误建空库。
+- **POSIX 加固（`lindy_assistant/locator.py`、`lindy_assistant/semantic_worker.py`、`scripts/setup_check.py`）**：`PageIndex.resolve()` 补齐 macOS NFD 文件名的 NFC 归一化回退；语义 Worker key 改为 `os.path.normcase`（保留 POSIX 大小写敏感）并在 `AF_UNIX` 绑定后加 `0o600` 权限；`setup_check.py` 扩展检测全部 4 个客户端并提供平台化修复提示。
+- **三平台自动化 CI 与测试卫生**：新增 `.github/workflows/ci.yml`（Ubuntu `3.10`/`3.13`、Windows `3.10`/`3.13`、macOS Apple Silicon `3.12` — **5 个 runner 全部 `56/56 PASS`**）与仅手动触发的 `.github/workflows/semantic-verify-manual.yml`（常规 CI 绝不下载大模型）。新增 `tests/test_cross_platform_v071.py`，修复 `check_i18n_docs.py` 行内代码扫链误报，统一 `test_final_patch_v0334.py` LF 测试夹具与精确标题断言。
+- **文案同步**：去掉中英文官网与 README 中的“10 秒”时间承诺，改为“免费试用示例”/“Try the free demo”；补充诚实 OS 支持矩阵与 CI 状态徽章。`state.db` schema 保持 `v11` 无需迁移。
+
 ## v0.7.0 — 统一文件准入、多软件目录卫生治理与 `evidence_pack`（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
 
 ### 变更摘要

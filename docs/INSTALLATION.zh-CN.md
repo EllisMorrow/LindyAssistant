@@ -9,9 +9,12 @@
 
 ## 1. 环境要求
 
-- **已充分实测平台**：Windows 10/11 + Python 3.10+（推荐 3.11–3.13，确认 `python --version` 可用；如未安装，请引导用户从 Python 官方渠道安装或说明限制，勿未经授权修改系统级设置）
-- **Git（可选）**：仅在使用仓库克隆/更新方式时需要；若用户提供项目压缩包，解压即可直接运行
-- **其他平台（Linux/macOS）**：核心逻辑使用标准库；**本机实测验证范围仅限 Windows**（缺少 `APPDATA` 环境变量时，未指定 `--data-root` 或使用 `--trial` 会直接报错退出，**必须**显式传入 `--data-root <DIR>`，缓存自动落于 `<DIR>/cache`）。桌面端 Skill 联接与外部 Windows 工具在 Linux/macOS 尚未实测。
+- **平台支持状态**：
+  - **Windows 10/11（x64）**：完整实测（Codex / Antigravity 联接、`AF_PIPE` IPC、真实 `bge-m3`）+ CI 自动验证（Python `3.10` / `3.13`，`56/56` 回归）。
+  - **Linux（Ubuntu x64）**：CI 自动验证（Python `3.10` / `3.13`，`56/56` 回归，XDG 目录与符号链接安装脚本）；桌面客户端与真实模型未实测。
+  - **macOS（Apple Silicon `arm64`）**：CI 自动验证（Python `3.12`，`56/56` 回归，`~/Library/` 目录与符号链接安装脚本）；桌面客户端与真实模型未实测。
+  - **macOS（Intel `x86_64`）**：理论兼容，尚未实测。
+  - **原生默认目录（`v0.7.1+`）**：macOS / Linux 无需再强制设置 `APPDATA` 或手动传 `--data-root`（自动遵循系统规范，并兼容保留已有旧 `APPDATA` 数据目录防误建空库）。
 - **笔记目录结构边界**：仅递归扫描 `<GRAPH_DIR>/pages/` 与 `<GRAPH_DIR>/journals/` 内的 `.md` 文件（不扫描散装根目录或其他目录名）。`v0.5.0` 可选关系索引（`index-build`）原生支持 Logseq 文件版、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合知识库；**纯数据库版 Logseq（`db.sqlite`）会被显式拒绝（`logseq_db_unsupported`）**。Tine 非必需，详见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md)。
 - **可选外部工具**：`Tine Beta`、`Caelune-MCP`、`QuickKV` 等（缺失时自动降级，官方入口与作者私人扩展说明统一见 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md)）
 
@@ -51,11 +54,11 @@ cmd /c mklink /J "%USERPROFILE%\.gemini\config\skills\LindyAssistant" "<PROJECT_
 
 ## 4. 数据与配置文件位置（仓库外）
 
-| 环境 | 数据目录（`data_root`） | 缓存与日志（`cache_root`） |
-|---|---|---|
-| 试用（`--trial`） | `<APPDATA>\LindyAssistant-Trial` | `<LOCALAPPDATA>\LindyAssistant-Trial` |
-| 自定义（`--data-root <DIR>`） | `<DIR>` | `<DIR>\cache`（除非 `config.json` 另行指定） |
-| 正式（默认） | `<APPDATA>\LindyAssistant` | `<LOCALAPPDATA>\LindyAssistant` |
+| 环境 | Windows 默认 | macOS 默认 | Linux 默认 |
+|---|---|---|---|
+| 试用（`--trial`） | `%APPDATA%\LindyAssistant-Trial` / `%LOCALAPPDATA%\LindyAssistant-Trial` | `~/Library/Application Support/LindyAssistant-Trial` / `~/Library/Caches/LindyAssistant-Trial` | `$XDG_DATA_HOME/LindyAssistant-Trial` / `$XDG_CACHE_HOME/LindyAssistant-Trial` |
+| 自定义（`--data-root <DIR>`） | `<DIR>` / `<DIR>\cache` | `<DIR>` / `<DIR>/cache` | `<DIR>` / `<DIR>/cache` |
+| 正式（默认） | `%APPDATA%\LindyAssistant` / `%LOCALAPPDATA%\LindyAssistant` | `~/Library/Application Support/LindyAssistant` / `~/Library/Caches/LindyAssistant` | `$XDG_DATA_HOME/LindyAssistant` / `$XDG_CACHE_HOME/LindyAssistant` |
 
 可复制 `config.example.json` 至 `<data_root>\config.json` 并填入实际路径（含外部工具路径与可选 `query_aliases`）。**切勿**将真实路径或配置提交到代码仓库。
 

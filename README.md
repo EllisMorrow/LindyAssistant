@@ -15,7 +15,8 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.7.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0)
+[![Version](https://img.shields.io/badge/version-v0.7.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.1)
+[![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
 
@@ -29,7 +30,7 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 ## Quick Start
 
-### 1. Try it in 10 seconds (disposable sandbox, zero personal notes)
+### 1. Try the free demo (disposable sandbox, zero personal notes)
 
 ```bash
 git clone https://github.com/EllisMorrow/LindyAssistant.git
@@ -145,7 +146,7 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.7.0`) & Use Cases
+## Core Capabilities (`v0.7.1`) & Use Cases
 
 Useful anywhere **context flips the right answer** — professional research, software outage postmortems, long-term project decisions, personal study, photography, baking, or gardening.
 
@@ -219,6 +220,19 @@ flowchart TD
 - **Local storage ≠ offline cloud AI**: SQLite, vector embeddings, and indexing stay on your machine, but text sent to a cloud AI host follows that host’s privacy terms.
 - **External tools stay external**: optional companion MCP/CLI tools (see [docs/EXTERNAL-TOOLS.md](docs/EXTERNAL-TOOLS.md)) are not built-in features of Lindy Assistant, and PDF/web storage still requires a valid graph source page.
 - Five strict scopes (`core`, `progressive`, `reference`, `catalog_only`, `exclude`) keep excluded files unread, unstored, never counted, and never echoed.
+
+---
+
+## Platform Support Matrix
+
+| Platform | Python CI (`56/56` suites) | Local desktop Skill links | Optional real `bge-m3` model |
+|---|---|---|---|
+| **Windows 10/11 (x64)** | CI automated (`3.10`, `3.13`) | Fully verified (Codex / Antigravity) | Verified on maintainer host |
+| **Linux (Ubuntu x64)** | CI automated (`3.10`, `3.13`, XDG paths) | Symlink installer CI-tested; desktop apps untested | Runtime deps unverified in CI *(manual workflow)* |
+| **macOS (Apple Silicon `arm64`)** | CI automated (`3.12`, native `Library/` paths) | Symlink installer CI-tested; desktop apps untested | Runtime deps unverified in CI *(manual workflow)* |
+| **macOS (Intel `x86_64`)** | Theoretically compatible (untested) | Untested | Untested |
+
+> Default data directories follow OS conventions automatically (`%APPDATA%` / `%LOCALAPPDATA%` on Windows; `~/Library/Application Support` & `~/Library/Caches` on macOS; `$XDG_DATA_HOME` / `$XDG_CACHE_HOME` / `$XDG_CONFIG_HOME` on Linux). Existing legacy `APPDATA` stores are preserved automatically. Regular CI uses zero large model downloads; see [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ---
 
