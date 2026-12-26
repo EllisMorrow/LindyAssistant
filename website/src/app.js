@@ -107,16 +107,20 @@
     sections.forEach(function (s) { observer.observe(s); });
   }
 
-  // Interactive Case Explorer (3 domains × 3 conditions)
+  // Interactive Case Explorer (3 domains × 3 conditions + inline save/resume flow)
   var cases = DATA.cases.items;
   var caseUI = DATA.cases.ui;
   var activeCaseIdx = 0;
   var activeOptIdx = cases[0].default_option || 1;
+  var savedState = false;
+  var sourceChecked = true;
+  var activeMedia = "illustration";
 
   var elHistSummary = document.getElementById("case-history-summary");
   var elQuestion = document.getElementById("case-question");
   var elConds = document.getElementById("case-conditions");
   var elNotes = document.getElementById("case-notes");
+  var elSourceDrawer = document.getElementById("case-source-drawer");
   var elVerdictCard = document.getElementById("case-verdict-card");
   var elVerdictTag = document.getElementById("case-verdict-tag");
   var elHeadline = document.getElementById("case-headline");
@@ -124,10 +128,98 @@
   var elDiffs = document.getElementById("case-diffs");
   var elAction = document.getElementById("case-action");
   var elOpenQ = document.getElementById("case-open-q");
-  var elComicDrawer = document.getElementById("case-comic-drawer");
+  var elSaveBtn = document.getElementById("case-save-btn");
+  var elResetBtn = document.getElementById("case-reset-btn");
+  var elResumePanel = document.getElementById("case-resume-panel");
+  var elResumeBody = document.getElementById("case-resume-body");
+  var elMediaWrap = document.getElementById("case-media");
+  var elMediaImg = document.getElementById("case-media-img");
+  var elMediaCap = document.getElementById("case-media-cap");
+  var elStepper = document.getElementById("study-stepper");
 
   function clearEl(el) {
     while (el && el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function updateStepper() {
+    if (!elStepper) return;
+    var activeStep = savedState ? 6 : (sourceChecked ? 4 : 3);
+    elStepper.querySelectorAll(".step-chip").forEach(function (li) {
+      var n = parseInt(li.getAttribute("data-step") || "1", 10);
+      li.classList.toggle("is-done", n < activeStep);
+      li.classList.toggle("is-active", n === activeStep);
+      if (n === activeStep) {
+        li.setAttribute("aria-current", "step");
+      } else {
+        li.removeAttribute("aria-current");
+      }
+    });
+  }
+
+  function syncMedia() {
+    var c = cases[activeCaseIdx];
+    if (!elMediaWrap || !elMediaImg) return;
+    if (!c.has_comic) {
+      elMediaWrap.hidden = true;
+      return;
+    }
+    elMediaWrap.hidden = false;
+    elMediaWrap.querySelectorAll(".media-btn").forEach(function (b) {
+      var isAct = b.getAttribute("data-media") === activeMedia;
+      b.classList.toggle("is-active", isAct);
+      b.setAttribute("aria-pressed", String(isAct));
+    });
+    if (activeMedia === "comic") {
+      elMediaImg.src = elMediaImg.getAttribute("data-comic-src");
+      elMediaImg.alt = elMediaImg.getAttribute("data-comic-alt");
+      if (elMediaCap) elMediaCap.textContent = caseUI.comic_caption;
+    } else {
+      elMediaImg.src = elMediaImg.getAttribute("data-illust-src");
+      elMediaImg.alt = elMediaImg.getAttribute("data-illust-alt");
+      if (elMediaCap) elMediaCap.textContent = caseUI.evidence_caption;
+    }
+  }
+
+  function renderResumePanel() {
+    if (!elResumePanel || !elResumeBody) return;
+    elResumePanel.hidden = !savedState;
+    if (!savedState) {
+      clearEl(elResumeBody);
+      if (elSaveBtn) {
+        elSaveBtn.disabled = false;
+        elSaveBtn.textContent = caseUI.save_btn;
+      }
+      return;
+    }
+    var c = cases[activeCaseIdx];
+    var opt = c.options[activeOptIdx] || c.options[0];
+    var hlNotes = (opt.notes || []).filter(function (n) { return n.highlight; });
+    var chosenNotes = hlNotes.length ? hlNotes : (opt.notes && opt.notes.length ? [opt.notes[0]] : []);
+    var sourceText = chosenNotes.length
+      ? chosenNotes.map(function (n) { return n.kind + " · " + n.ref + ": " + n.excerpt; }).join(" | ")
+      : c.history_summary;
+    clearEl(elResumeBody);
+    var fields = [
+      { k: caseUI.resume_finding_label, v: opt.verdict_tag + " — " + opt.headline },
+      { k: caseUI.resume_source_label, v: sourceText },
+      { k: caseUI.resume_open_label, v: opt.open_question },
+      { k: caseUI.resume_excluded_label, v: caseUI.resume_excluded_value }
+    ];
+    fields.forEach(function (f) {
+      var box = document.createElement("div");
+      box.className = "kv";
+      var k = document.createElement("strong");
+      k.textContent = f.k;
+      var v = document.createElement("span");
+      v.textContent = f.v;
+      box.appendChild(k);
+      box.appendChild(v);
+      elResumeBody.appendChild(box);
+    });
+    if (elSaveBtn) {
+      elSaveBtn.disabled = true;
+      elSaveBtn.textContent = caseUI.saved_btn;
+    }
   }
 
   function renderCase(animate) {
@@ -160,6 +252,8 @@
         btn.addEventListener("click", function () {
           if (activeOptIdx === i) return;
           activeOptIdx = i;
+          // Clear any saved resume state that no longer matches the newly selected condition!
+          savedState = false;
           renderCase(true);
         });
         elConds.appendChild(btn);
@@ -212,15 +306,14 @@
       elAction.textContent = opt.action;
       elOpenQ.textContent = opt.open_question;
 
-      if (elComicDrawer) {
-        elComicDrawer.style.display = c.has_comic ? "" : "none";
-      }
-
+      renderResumePanel();
+      syncMedia();
+      updateStepper();
       elVerdictCard.classList.remove("is-updating");
     };
 
     if (animate) {
-      setTimeout(applyUpdate, 90);
+      setTimeout(applyUpdate, 80);
     } else {
       applyUpdate();
     }
@@ -231,6 +324,7 @@
       if (activeCaseIdx === idx) return;
       activeCaseIdx = idx;
       activeOptIdx = cases[idx].default_option || 0;
+      savedState = false;
       renderCase(true);
     });
   });
@@ -239,72 +333,53 @@
   if (elConds) {
     elConds.querySelectorAll(".cond-btn").forEach(function (btn, idx) {
       btn.addEventListener("click", function () {
+        if (activeOptIdx === idx) return;
         activeOptIdx = idx;
+        savedState = false;
         renderCase(true);
       });
     });
   }
 
-  // Interactive Cross-AI Handoff Demo
-  var hSave = document.getElementById("handoff-save");
-  var hSwitch = document.getElementById("handoff-switch");
-  var hReset = document.getElementById("handoff-reset");
-  var laneA = document.getElementById("lane-a");
-  var laneStore = document.getElementById("lane-store");
-  var laneB = document.getElementById("lane-b");
-  var storeBody = document.getElementById("lane-store-body");
-  var laneABody = document.getElementById("lane-a-body");
-  var laneBBody = document.getElementById("lane-b-body");
-  var H = DATA.handoff;
-
-  function renderSavedStore() {
-    clearEl(storeBody);
-    var wrap = document.createElement("div");
-    wrap.className = "store-card";
-    H.store.saved_fields.forEach(function (f) {
-      var box = document.createElement("div");
-      box.className = "kv";
-      var k = document.createElement("strong");
-      k.textContent = f.k;
-      var v = document.createElement("span");
-      v.textContent = f.v;
-      box.appendChild(k);
-      box.appendChild(v);
-      wrap.appendChild(box);
-    });
-    storeBody.appendChild(wrap);
-  }
-
-  if (hSave && hSwitch && hReset) {
-    hSave.addEventListener("click", function () {
-      laneA.classList.remove("is-active");
-      laneStore.classList.add("is-saved");
-      laneABody.textContent = H.agent_a.saved_text;
-      renderSavedStore();
-      hSave.disabled = true;
-      hSwitch.disabled = false;
-      hSwitch.focus();
-      showToast(H.toast_saved);
-    });
-
-    hSwitch.addEventListener("click", function () {
-      laneB.classList.add("is-active");
-      laneBBody.textContent = H.agent_b.resumed_text;
-      hSwitch.disabled = true;
-      showToast(H.toast_resumed);
-    });
-
-    hReset.addEventListener("click", function () {
-      laneA.classList.add("is-active");
-      laneStore.classList.remove("is-saved");
-      laneB.classList.remove("is-active");
-      laneABody.textContent = H.agent_a.text;
-      storeBody.textContent = H.store.empty;
-      laneBBody.textContent = H.agent_b.waiting;
-      hSave.disabled = false;
-      hSwitch.disabled = true;
+  if (elSourceDrawer) {
+    elSourceDrawer.addEventListener("toggle", function () {
+      if (elSourceDrawer.open) sourceChecked = true;
+      updateStepper();
     });
   }
+
+  if (elMediaWrap) {
+    elMediaWrap.querySelectorAll(".media-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activeMedia = btn.getAttribute("data-media") === "comic" ? "comic" : "illustration";
+        syncMedia();
+      });
+    });
+  }
+
+  if (elSaveBtn) {
+    elSaveBtn.addEventListener("click", function () {
+      savedState = true;
+      renderResumePanel();
+      updateStepper();
+      showToast(caseUI.toast_saved);
+      if (elResumePanel) {
+        elResumePanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  }
+
+  if (elResetBtn) {
+    elResetBtn.addEventListener("click", function () {
+      savedState = false;
+      activeOptIdx = cases[activeCaseIdx].default_option || 0;
+      renderCase(true);
+      showToast(caseUI.toast_reset);
+    });
+  }
+
+  updateStepper();
+  syncMedia();
 
   // Quick Start tabs + OS toggle
   var activeOS = /win/i.test(navigator.platform || navigator.userAgent) ? "win" : "unix";

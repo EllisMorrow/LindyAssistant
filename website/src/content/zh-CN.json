@@ -10,6 +10,7 @@
     "install": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/INSTALLATION.zh-CN.md",
     "agent_setup": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/AGENT-SETUP.zh-CN.md",
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md",
+    "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.zh-CN.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
     "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
@@ -49,22 +50,22 @@
     "theme_label": "切换浅色或深色主题"
   },
   "hero": {
-    "eyebrow": "开源 · 本地优先 · GPL-3.0-only",
+    "eyebrow": "AI Skill · 本地优先 · 开源",
     "title_line1": "你花了多年积累专业经验。",
     "title_line2": "现在，让 AI 向你学习。",
-    "desc": "配合 Codex、Gemini、Claude Code 等支持本地命令的 AI 客户端使用。从少量核心笔记开始，保留判断条件、证据与纠正，换新窗口或换一个 AI 也能接续研究进度。",
-    "cta_primary": "体验实际案例",
-    "cta_secondary": "快速开始",
+    "desc": "配合 Codex、Gemini、Claude Code 等支持本地命令的 AI 客户端使用（非独立大模型）。从几篇 Markdown 笔记和一个问题开始，分批查阅、比较案例与例外，逐渐成为你的个人研究助手。",
+    "cta_primary": "看看它如何判断",
+    "cta_secondary": "运行 10 秒示例",
     "meta_docs": "文档",
     "meta_license": "GPL-3.0-only",
-    "meta_note": "Python 3.10+ 标准库 · 无需云端服务",
+    "meta_note": "Python 3.10+ 标准库 · 本地存储，云端 AI 按各自条款处理摘录",
     "image": "hero-clean.webp",
     "image_alt": "穿着黄色卫衣的用户和蓝色 AI 机器人一起翻看画有橙色纸飞机对比图的笔记本，旁边站着微笑的薄荷绿知识柜"
   },
   "why": {
     "eyebrow": "为什么需要林迪助手",
-    "title": "多年积累的上万篇笔记，装不进一个聊天窗口。",
-    "lead": "一个专业问题的关键线索往往散落在数百篇笔记、图片、引用、标签和过往纠正里，而 AI 的单次上下文总是很快用完。",
+    "title": "资料太多，从哪里找起？",
+    "lead": "把研究问题交给 AI，不用先把几百篇笔记整理给它。林迪助手在本地沿别名、标签和引用找线索，合并重复材料。AI 对照原文，你决定哪些发现值得保留。",
     "without_tag": "没有林迪助手",
     "without_title": "你不得不亲自充当搬运工",
     "without_items": [
@@ -83,29 +84,44 @@
       "渐进式阅读并保留结论、适用条件、例外与待核问题。",
       "未来按需召回，在另一个窗口或另一个 AI 里继续研究。"
     ],
-    "pillars": [
-      "1. 学习你的笔记",
-      "2. 对比案例与条件",
-      "3. 跨 AI 接续进度"
-    ],
-    "image_alt": "三个核心图标：打开的笔记本、放大镜对比纸飞机卡片、蓝色与紫色两个微笑的 AI 机器人",
-    "image_caption": "原始笔记始终只读，沉淀下来的知识属于你本机，不锁定任何单一 AI。"
+    "image_alt": "从翻找成堆的笔记到和 AI 一起查看三张相关卡片",
+    "image_caption": "AI 生成的概念插画，非产品截图。原始笔记始终只读留在你的设备上。"
   },
   "cases": {
-    "eyebrow": "互动式实际案例",
-    "title": "相似的症状，不一定适用同一个答案。",
-    "lead": "切换领域并改变一个关键条件，看看林迪助手如何调出历史记录、标出关键差异，避免把昨天的经验盲目照搬到今天。",
-    "notice": "预设场景演示 · 不调用 AI · 不收集你的任何输入",
+    "eyebrow": "完整研究过程演示",
+    "title": "同样是叶子蔫了，条件变了，结论就相反。",
+    "lead": "切换领域与关键条件，展开原始笔记，模拟保存并在新窗口接续研究进度。",
+    "notice": "虚构案例 · 仅页面模拟，不调用 AI，不写入知识库",
+    "stepper_label": "研究流程步骤",
+    "steps": ["提出问题", "发现笔记", "核对条件", "查看出处", "模拟保存", "新窗口接续"],
     "principle": "相似不等于适用。过去的经验必须结合今天的条件、例外与人工纠正，才能决定是否复用。",
-    "comic_toggle": "查看 3 格园艺漫画图解",
+    "evidence_alt": "机器人和用户对照两盆叶子萎蔫但土壤湿度不同的植物",
     "comic_image": "case-zh-CN.jpg",
     "comic_alt": "三格漫画：同样是叶子打蔫，上次土壤干裂，这次土还湿，林迪助手提醒先核对条件再用过去的经验",
     "ui": {
       "condition_prompt": "改变一个关键条件：",
-      "evidence_heading": "从笔记中检索到的线索",
+      "evidence_heading": "查看原始笔记",
       "diff_heading": "条件核对",
       "next_step_label": "建议下一步",
-      "open_question_label": "待核问题："
+      "open_question_label": "待核问题：",
+      "save_btn": "模拟保存，换窗口继续",
+      "saved_btn": "已保存 · 已在新窗口接续",
+      "reset_btn": "重来",
+      "resume_title": "新窗口接续",
+      "resume_sub": "预设预览 · 仅携带已保存成果",
+      "resume_boundary": "接续的是已保存的判断、出处和待核问题，完整聊天记录不会自动迁移。",
+      "resume_finding_label": "候选判断",
+      "resume_source_label": "原始出处",
+      "resume_open_label": "待核实",
+      "resume_excluded_label": "不会迁移的内容",
+      "resume_excluded_value": "仅携带已保存的判断、出处和待核问题，上一窗口的完整聊天全文不会自动迁移。",
+      "media_switch_label": "配图视图切换",
+      "media_illust_btn": "概念插画",
+      "media_comic_btn": "三格漫画",
+      "evidence_caption": "AI 生成的概念插画，非产品截图。",
+      "comic_caption": "三格园艺漫画图解（演示同一条件核对原则）。",
+      "toast_saved": "已模拟保存并在新窗口接续",
+      "toast_reset": "已重置当前案例"
     },
     "items": [
       {
@@ -397,7 +413,7 @@
     "eyebrow": "跨 AI · 跨窗口 · 知识自主权",
     "title": "换一个 AI，不用丢掉多年积累。",
     "lead": "原始笔记始终保持只读。提炼后的知识保存在你本机的 SQLite（WAL）与派生 Markdown 里，可随时备份、核验与迁移。",
-    "flow_sources": "Markdown · Logseq · Tine · Obsidian",
+    "flow_sources": "Markdown · Logseq（文件版）· Tine · Obsidian",
     "flow_store": "本地知识库（SQLite + MD）",
     "flow_agents": "Codex · Gemini · Claude Code · CLI Agent",
     "image": "icon-handoff.png",
@@ -405,42 +421,12 @@
     "image_caption": "不同 AI 客户端，共享同一份属于你的本地知识库。",
     "points": [
       { "title": "不锁定单一 AI 服务商", "desc": "你可以随时更换模型客户端，无需把多年研究困在某个平台的聊天历史里。" },
-      { "title": "用户掌控阅读权限", "desc": "五类权限（core / progressive / reference / catalog_only / exclude）严格隔离。排除内容不读、不存、不计数、不回显。" },
-      { "title": "随时备份与迁移", "desc": "WAL 安全备份压缩包与位移不变签名，让换机和恢复更安心。" },
-      { "title": "可核验的修订与纠正", "desc": "乐观锁（--expected-rev）与非破坏性撤回，保护历史经验不被静默覆盖。" }
-    ]
-  },
-  "handoff": {
-    "title": "交互演示：AI A 保存 → 本地知识库 → AI B 接续",
-    "notice": "模拟预设流程 · 非实时调用 AI",
-    "step1_btn": "1. 让 AI A 保存经验",
-    "step2_btn": "2. 切换到 AI B 接续",
-    "reset_btn": "重置",
-    "toast_saved": "经验与检查点已保存至本地知识库",
-    "toast_resumed": "AI B 已从检查点恢复研究成果",
-    "agent_a": {
-      "name": "AI A",
-      "role": "研究会话 #1",
-      "text": "正在整理接口故障笔记… 发现关键区别：HTTP 503 可以退避重试，但 HTTP 400 参数校验错误不要盲目重试。尚有待核问题：确认批写入接口是否幂等。",
-      "saved_text": "已将结论、条件、人工纠正标记与待核问题写入本地知识库，当前窗口已关闭。"
-    },
-    "store": {
-      "name": "本地知识库",
-      "empty": "等待 AI A 保存提炼后的经验与任务检查点…",
-      "saved_fields": [
-        { "k": "研究结论（候选 / rev 1）", "v": "仅对 HTTP 503 做有限重试；遇到 400/422 立即停止。" },
-        { "k": "适用条件 / 例外", "v": "503 = 临时超时 · 400 = 确定性参数错误。" },
-        { "k": "待核问题", "v": "确认批写入接口是否满足幂等性。" },
-        { "k": "原始聊天记录", "v": "不自动搬运 —— 仅保存结构化成果与来源。" }
-      ]
-    },
-    "agent_b": {
-      "name": "AI B",
-      "role": "全新窗口 · 另一家 AI 客户端",
-      "waiting": "全新会话，完全没有 AI A 刚才的聊天上下文。",
-      "resumed_text": "执行只读 resume --mode daily --with-handoff，成功找回 HTTP 503 vs 400 规则、适用条件与待核幂等问题 —— 无需用户从头再解释背景。"
-    },
-    "limit_note": "边界说明：跨 AI 接续的是已保存的知识、证据链接和任务检查点；完整聊天记录不会自动迁移。"
+      { "title": "用户掌控阅读权限", "desc": "五级权限严格隔离；排除内容不读、不存、不计数、不回显。" },
+      { "title": "随时备份与迁移", "desc": "WAL 安全备份压缩包，支持跨电脑平滑迁移与恢复。" },
+      { "title": "可核验的修订与纠正", "desc": "修订保护与非破坏性撤回，防止历史经验被静默覆盖。" }
+    ],
+    "privacy_note": "连接同一本地知识库即可接续已保存的成果、出处和进度。完整聊天不会自动迁移。云端 AI 可能处理你提供的摘录。",
+    "try_handoff_link": "回到上方案例体验保存与接续"
   },
   "comparison": {
     "eyebrow": "定位对比",
@@ -471,9 +457,9 @@
         "title": "让散落多年的笔记稳步派上用场",
         "items": [
           { "title": "个人领域专家助手", "desc": "围绕你的专业方法、案例与权衡取舍开展持续学习。" },
-          { "title": "渐进式知识学习", "desc": "支持 overview / focused / deep / incremental 分批准备，不必整库粘贴。" },
-          { "title": "多格式适配与智能排除", "desc": "支持 Logseq（文件版）、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合库；自动跳过备份/回收/内部目录（logseq/bak、.tine-trash、.obsidian、.git、.sync）且不误删正常归档笔记，支持只读 scan --preview --details 预览。" },
-          { "title": "本地关系建档", "desc": "可选 index-auth 独立授权，仅建立链接/别名/标签结构，不等于读正文。" }
+          { "title": "渐进式知识学习", "desc": "支持按大纲、重点、精读或增量分批准备，不必整库粘贴。" },
+          { "title": "多格式适配与智能排除", "desc": "支持 Logseq（文件版）、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合库；自动跳过备份/回收/内部目录且不误删正常归档笔记，支持只读预览检查。" },
+          { "title": "本地关系建档", "desc": "可选独立授权，仅建立链接/别名/标签结构，不等于读正文。" }
         ]
       },
       {
@@ -481,8 +467,8 @@
         "title": "让经验的细微边界经得起时间检验",
         "items": [
           { "title": "混合检索与可选离线模型", "desc": "内置 SQLite FTS5 + 稀疏线索；可选离线 bge-m3 INT8 ONNX（需同意，闲置 30 分钟自动释放）。" },
-          { "title": "证据、来源、条件与例外", "desc": "一等字段绑定主来源、多角色补充证据与块 UUID。" },
-          { "title": "人工纠正与历史修订", "desc": "强制乐观锁（--expected-rev）与非破坏性 retract，防止旧经验被误覆盖。" },
+          { "title": "证据、来源、条件与例外", "desc": "一等字段绑定主来源、多角色补充证据与块定位。" },
+          { "title": "人工纠正与历史修订", "desc": "版本锁保护与非破坏性撤回，防止旧经验被误覆盖。" },
           { "title": "图片变更提醒", "desc": "通过 SHA-256 指纹追踪已学习图片变化，必要时提醒人工复核。" }
         ]
       },
@@ -491,8 +477,8 @@
         "title": "数据始终在你手里",
         "items": [
           { "title": "五级权限管理", "desc": "排除页面不读、不存、不计数、不回显，撤权即时隔离。" },
-          { "title": "低开销研究准备与证据汇总", "desc": "批量读取自动去重共享块、边界分页并仅保存纯哈希覆盖缓存；同时附带紧凑 evidence_pack，一次区分已有条目、人工纠正与待复核失效项。" },
-          { "title": "研究进度接续", "desc": "单次 resume --with-handoff 恢复环境状态、检查点与相关召回。" },
+          { "title": "低开销研究准备与证据汇总", "desc": "批量读取自动去重共享块、分页并仅存纯哈希覆盖缓存；同时汇总已有条目、人工纠正与待复核失效项。" },
+          { "title": "研究进度接续", "desc": "单次只读恢复即可带回环境状态、检查点与相关召回。" },
           { "title": "备份与迁移", "desc": "WAL 安全 ZIP 导出/恢复，支持跨机器平滑迁移。" }
         ]
       }
@@ -504,22 +490,22 @@
       "不等于所有 AI 推理都离线 —— 存储与索引在本机，但发给云端 AI 客户端的片段受该服务商政策约束。",
       "未内置通用 PDF / 网页阅读引擎 —— 可搭配外部工具读取，但知识存储仍需绑定有效图谱来源页。",
       "不是后台常驻服务 —— 不会未经授权自动扫描私人笔记或自动下载模型。",
-      "不支持纯数据库版 Logseq（db.sqlite）；桌面 Skill 联接已在 Windows 10/11 充分实测（macOS/Linux 核心为纯标准库）。"
+      "不支持纯数据库版 Logseq（db.sqlite）；Windows 10/11 联接已实测，macOS/Linux 联接尚未在维护者本机实测。"
     ]
   },
   "roadmap": {
     "eyebrow": "长期能力成长路线",
     "title": "Level 1–6 能力演进旅程。",
     "lead": "沿纸飞机轨迹看清：哪些能力已经可用，哪些仍是长期核心研究目标。",
-    "note": "概念区分：Level 1–6 是产品长期能力路线，不同于日常召回时的 L0–L3 检索层级。",
+    "note": "概念区分：Level 1–6 是产品长期能力路线，不同于日常召回时的 L0–L3 检索层级（目录 → 摘要 → 详情 → 原文）。",
     "link_label": "查看 GitHub 完整路线图 ROADMAP.zh-CN.md",
     "levels": [
-      { "code": "LEVEL 1", "tier": "done", "status": "基础已实现", "title": "知识保存", "summary": "长期保存知识、经验、决定、人工纠正与来源证据，真实效果持续验证中。" },
-      { "code": "LEVEL 2", "tier": "done", "status": "基础已实现", "title": "知识检索", "summary": "随着库变大，借助 FTS5、稀疏线索、分层召回与可选离线 BGE-M3 低成本找回相关经验。" },
-      { "code": "LEVEL 3", "tier": "done", "status": "基础已实现", "title": "知识继承与关联", "summary": "跨聊天窗口与不同 AI 共享已沉淀成果、结构关联与任务检查点。" },
-      { "code": "LEVEL 4", "tier": "foundation", "status": "基础就绪", "title": "个人知识研究与应用", "summary": "结合适用条件、例外、反例与原文辅助解决新问题；最终质量依赖资料和你选用的 AI。" },
-      { "code": "LEVEL 5", "tier": "goal", "status": "长期目标", "title": "主动认知辅助", "summary": "在合适时机提醒遗漏的反例、新旧笔记矛盾与认知盲区，同时避免无关打扰。" },
-      { "code": "LEVEL 6", "tier": "goal", "status": "长期目标", "title": "持续反馈与认知进化", "summary": "由人工主导，靠真实结果、新证据与纠正持续校准认知、减少错误复发 —— 非全自动训练。" }
+      { "code": "LEVEL 1", "tier": "done", "status": "已有基础", "title": "保存", "summary": "长期保存知识、经验、决定、人工纠正与来源证据（持续验证）。" },
+      { "code": "LEVEL 2", "tier": "done", "status": "已有基础", "title": "找回", "summary": "借助 FTS5、稀疏线索、分层召回与可选离线 BGE-M3 低成本找回（持续验证）。" },
+      { "code": "LEVEL 3", "tier": "done", "status": "已有基础", "title": "串联", "summary": "跨聊天窗口与不同 AI 共享已保存成果、结构关联与任务检查点（持续验证）。" },
+      { "code": "LEVEL 4", "tier": "foundation", "status": "依赖宿主 AI", "title": "应用", "summary": "结合适用条件、例外、反例与原文辅助解决新问题；质量依赖资料与宿主 AI。" },
+      { "code": "LEVEL 5", "tier": "goal", "status": "未来愿景", "title": "发现盲点", "summary": "在合适时机提醒遗漏的反例、新旧笔记矛盾与盲区，同时避免无关打扰。" },
+      { "code": "LEVEL 6", "tier": "goal", "status": "未来愿景", "title": "反馈修正", "summary": "由人工主导，靠真实结果、新证据与纠正持续校准认知 —— 非全自动训练。" }
     ]
   },
   "quickstart": {
@@ -529,7 +515,7 @@
     "tabs": {
       "demo": "1. 示例体验",
       "install": "2. 安装 Skill",
-      "ai": "3. 让你的 AI 帮你安装"
+      "ai": "3. AI 安装与提示词"
     },
     "os_win": "Windows",
     "os_unix": "macOS / Linux",
@@ -541,6 +527,12 @@
     "ai_title": "把这段提示词交给能执行本地命令的 AI 客户端",
     "ai_desc": "适用于能读文件并运行终端命令的 AI。提示词明确限定了授权边界，安装验证期间不会碰你的私人资料。",
     "ai_prompt": "请从 https://github.com/EllisMorrow/LindyAssistant 安装并验证林迪助手：先阅读 docs/AGENT-SETUP.zh-CN.md 和 docs/INSTALLATION.zh-CN.md，克隆完整仓库（切勿只复制 SKILL.md），用 scripts/install.py 建立联接，再在临时目录跑通 scripts/demo.py --lang zh-CN。未经我明确许可，不要扫描我的私人笔记、不要下载任何语义模型，也不要扩大权限。",
+    "prompts_title": "接入后，可以直接这样向 AI 提问：",
+    "prompts_examples": [
+      "“使用林迪助手，概括目前已保存的知识，区分我确认的结论、候选和待复核项。”",
+      "“用我过去的经验分析这次问题。先列相同点，再找一个足以改变结论的差异并给出原文位置。”",
+      "“请把本轮发现连同出处、适用条件与例外保存为候选，留一个待核问题并保存进度。”"
+    ],
     "ai_boundary": "授权边界：执行前请先审阅 AI 给出的命令；首次体验与安装阶段无需授予私人笔记目录权限。",
     "commands": {
       "demo": {
@@ -548,13 +540,14 @@
         "unix": "git clone https://github.com/EllisMorrow/LindyAssistant.git\ncd LindyAssistant\npython3 scripts/demo.py --lang zh-CN"
       },
       "install": {
-        "win": "# PowerShell（自动探测已支持的客户端）\n.\\install.ps1\n# 只读核验安装状态\npython scripts/setup_check.py",
-        "unix": "# macOS / Linux（核心纯标准库；桌面端联接未在维护者本机实测）\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
+        "win": "# PowerShell（在步骤 1 克隆目录内运行）\ncd LindyAssistant\n.\\install.ps1\npython scripts/setup_check.py",
+        "unix": "# macOS / Linux（联接未在维护者本机实测）\ncd LindyAssistant\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
       }
     },
     "links": {
       "install": "完整安装指南",
       "agent_setup": "AI 部署指南",
+      "prompts": "研究提示词",
       "source": "GitHub 源码",
       "release": "最新 Release (v0.7.0)"
     }

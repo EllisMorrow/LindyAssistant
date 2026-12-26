@@ -26,4 +26,4 @@
    - Open a different AI agent and say: *"Use Lindy Assistant to pick up where we left off."*
 
    - On macOS/Linux (where `APPDATA` is unset), pass `--data-root <DIR>` to store your knowledge base outside the repository.
-Next: [User Guide](USER-GUIDE.md) · [Optional Semantic Search](SEMANTIC-MODELS.md) · [Permissions](PERMISSIONS.md)
+Next: [Research Prompts](PROMPTS.md) · [User Guide](USER-GUIDE.md) · [Optional Semantic Search](SEMANTIC-MODELS.md) · [Permissions](PERMISSIONS.md) · [Official Website](https://ellismorrow.github.io/LindyAssistant/en/)

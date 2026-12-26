@@ -10,6 +10,7 @@
     "install": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/INSTALLATION.md",
     "agent_setup": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/AGENT-SETUP.md",
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.md",
+    "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
     "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
@@ -49,22 +50,22 @@
     "theme_label": "Switch light or dark theme"
   },
   "hero": {
-    "eyebrow": "Open source · Local-first · GPL-3.0-only",
+    "eyebrow": "AI Skill · Local-first · Open source",
     "title_line1": "You’ve spent years building your expertise.",
-    "title_line2": "Let your AI learn from it.",
-    "desc": "Works with Codex, Gemini, Claude Code, and other CLI agents — pairing an AI Skill with a lightweight local Python runtime. Keep conditions, evidence, and corrections across fresh chats and different AI hosts.",
-    "cta_primary": "Try an example",
-    "cta_secondary": "Quick start",
+    "title_line2": "Now let AI learn from you.",
+    "desc": "Works with Codex, Gemini, Claude Code and other agents that run local commands (not a standalone LLM). Start with a question and a few Markdown notes, check conditions and exceptions in batches, and grow a personal research assistant.",
+    "cta_primary": "Explore a case",
+    "cta_secondary": "Run 10s demo",
     "meta_docs": "Docs",
     "meta_license": "GPL-3.0-only",
-    "meta_note": "Python 3.10+ stdlib · Zero required cloud",
+    "meta_note": "Python 3.10+ stdlib · Local storage; cloud AI hosts follow their own terms",
     "image": "hero-clean.webp",
     "image_alt": "A person in a yellow hoodie and a friendly blue AI robot studying paper-plane diagrams in an open notebook beside a smiling mint-green knowledge cabinet"
   },
   "why": {
     "eyebrow": "Why Lindy Assistant",
-    "title": "Years of notes outgrow a single chat window.",
-    "lead": "The clues behind a complex question rarely sit in one file. They’re scattered across hundreds of notes, references, tags, images, and past corrections — while every chat window runs out of room fast.",
+    "title": "Where do you start with years of notes?",
+    "lead": "Start with the question. Lindy follows aliases, tags and references locally and removes duplicate material. Your AI checks the sources. You decide what to keep.",
     "without_tag": "Without Lindy",
     "without_title": "You become the manual retrieval loop",
     "without_items": [
@@ -83,29 +84,44 @@
       "Study progressively and save findings, conditions, exceptions, and open questions.",
       "Recall verified lessons and resume checkpoints in another window or AI agent."
     ],
-    "pillars": [
-      "1. Learn from your notes",
-      "2. Compare cases & conditions",
-      "3. Switch AI agents anytime"
-    ],
-    "image_alt": "Three core icons showing open notes, comparing paper-plane cases with a magnifying glass, and two smiling AI robots sharing knowledge",
-    "image_caption": "Local knowledge stays read-only at the source and portable across agents."
+    "image_alt": "A researcher moves from piles of notes to three relevant cards with AI",
+    "image_caption": "AI-generated concept illustration, not a product screenshot. Original notes stay read-only on your device."
   },
   "cases": {
-    "eyebrow": "Interactive Example",
-    "title": "Similar symptoms don’t guarantee the same answer.",
-    "lead": "Switch domains and change one key condition to see how Lindy surfaces past evidence, highlights what changed, and keeps you from applying yesterday’s fix to today’s problem.",
-    "notice": "Scripted preset demo · No AI calls · No data collected",
+    "eyebrow": "Interactive Study Flow",
+    "title": "Same symptom. Opposite advice when a condition flips.",
+    "lead": "Switch domains, change a key condition, inspect the source notes, and simulate saving into a new chat window.",
+    "notice": "Fictional example · Preset simulation, no AI calls or saved data",
+    "stepper_label": "Study workflow steps",
+    "steps": ["Ask", "Find notes", "Check conditions", "Verify sources", "Simulate save", "Resume"],
     "principle": "Similarity isn’t applicability. Past lessons only hold when current conditions, exceptions, and manual corrections agree.",
-    "comic_toggle": "View the 3-panel gardening comic illustration",
+    "evidence_alt": "A robot and a researcher compare wilted plants in dry and wet soil",
     "comic_image": "case-en.jpg",
     "comic_alt": "Three-panel comic: same wilted-leaves symptom, last time dry soil vs this time wet soil, reminding you to check what changed before reusing past experience",
     "ui": {
       "condition_prompt": "Change one condition:",
-      "evidence_heading": "Retrieved note excerpts",
+      "evidence_heading": "See the original notes",
       "diff_heading": "Condition check",
       "next_step_label": "Suggested next step",
-      "open_question_label": "Open question:"
+      "open_question_label": "Open question:",
+      "save_btn": "Simulate saving and switching chats",
+      "saved_btn": "Saved · Resumed in new chat",
+      "reset_btn": "Start over",
+      "resume_title": "A new chat picks up",
+      "resume_sub": "Preset preview · Saved artifacts only",
+      "resume_boundary": "Saved findings, sources and open questions carry over — full chat transcripts do NOT automatically transfer.",
+      "resume_finding_label": "Tentative finding",
+      "resume_source_label": "Original source",
+      "resume_open_label": "Open question",
+      "resume_excluded_label": "What is NOT migrated",
+      "resume_excluded_value": "Only saved findings, sources and open questions carry over — raw chat history stays behind.",
+      "media_switch_label": "Illustration view",
+      "media_illust_btn": "Concept illustration",
+      "media_comic_btn": "3-panel comic",
+      "evidence_caption": "AI-generated concept illustration, not a product screenshot.",
+      "comic_caption": "3-panel gardening comic illustrating the same condition check.",
+      "toast_saved": "Simulated saving and resuming in a new chat",
+      "toast_reset": "Case reset"
     },
     "items": [
       {
@@ -397,7 +413,7 @@
     "eyebrow": "Portability & Ownership",
     "title": "Switch AI agents. Keep everything you built.",
     "lead": "Your notes stay untouched and read-only. Distilled knowledge lives locally in SQLite (WAL) plus derived Markdown — free to back up, inspect, and move across AI clients.",
-    "flow_sources": "Markdown · Logseq · Tine · Obsidian",
+    "flow_sources": "Markdown · Logseq (file-based) · Tine · Obsidian",
     "flow_store": "Local Knowledge Store (SQLite + MD)",
     "flow_agents": "Codex · Gemini · Claude Code · CLI Agents",
     "image": "icon-handoff.png",
@@ -405,42 +421,12 @@
     "image_caption": "Different AI hosts, one local store you own.",
     "points": [
       { "title": "No vendor lock-in", "desc": "Stop tying years of research to a single model provider or chat interface." },
-      { "title": "Permission-first reading", "desc": "Five scopes (core, progressive, reference, catalog_only, exclude) decide what can be seen. Excluded pages stay unread, unstored, and never echoed." },
-      { "title": "Backup & move anytime", "desc": "WAL-safe ZIP export/restore and shift-invariant migration signatures let you move machines cleanly." },
-      { "title": "Human-controlled revisions", "desc": "Optimistic locks (--expected-rev) and non-destructive retractions protect earlier lessons from silent overwrites." }
-    ]
-  },
-  "handoff": {
-    "title": "Interactive handoff: Agent A → Local Store → Agent B",
-    "notice": "Simulated preset flow · Not live AI",
-    "step1_btn": "1. Agent A saves checkpoint",
-    "step2_btn": "2. Switch to Agent B & resume",
-    "reset_btn": "Reset",
-    "toast_saved": "Saved finding & checkpoint to local store",
-    "toast_resumed": "Agent B resumed from the saved checkpoint",
-    "agent_a": {
-      "name": "Agent A",
-      "role": "Research session #1",
-      "text": "Reviewing API outage notes… Found a key distinction: retry HTTP 503 with backoff, but do NOT retry HTTP 400 validation failures. One open question remains: confirm idempotency on batch-write endpoints.",
-      "saved_text": "Written to local store with source link, condition, correction tag, and open question. Window closed."
-    },
-    "store": {
-      "name": "Local Knowledge Store",
-      "empty": "Waiting for Agent A to save a distilled finding and task checkpoint…",
-      "saved_fields": [
-        { "k": "Finding (candidate / rev 1)", "v": "Retry HTTP 503 only; stop on HTTP 400/422 validation errors." },
-        { "k": "Condition / Exception", "v": "503 = transient timeout · 400 = deterministic payload issue." },
-        { "k": "Open question", "v": "Confirm whether batch-write endpoints are idempotent." },
-        { "k": "Raw chat transcript", "v": "Not copied — only structured artifacts & sources." }
-      ]
-    },
-    "agent_b": {
-      "name": "Agent B",
-      "role": "Fresh window · Different AI client",
-      "waiting": "Fresh session. Has zero memory of Agent A’s chat window.",
-      "resumed_text": "Ran read-only resume --mode daily --with-handoff. Restored the HTTP 503 vs 400 rule, its source condition, and the open idempotency question — ready to continue without re-explaining your background."
-    },
-    "limit_note": "Important boundary: saved knowledge, evidence links, and task checkpoints transfer cleanly across agents — raw chat transcripts do NOT automatically migrate."
+      { "title": "Permission-first reading", "desc": "Five strict scopes control what can be seen. Excluded pages stay unread, unstored, and never echoed." },
+      { "title": "Backup & move anytime", "desc": "WAL-safe ZIP export/restore helps you back up and move machines cleanly." },
+      { "title": "Human-controlled revisions", "desc": "Version locking and non-destructive retractions protect earlier lessons from silent overwrites." }
+    ],
+    "privacy_note": "Connect to the same local store to resume saved findings, sources and progress. Full chats stay behind. Cloud AI may process the excerpts you share.",
+    "try_handoff_link": "Try the save-and-resume flow above"
   },
   "comparison": {
     "eyebrow": "Design Focus",
@@ -459,7 +445,7 @@
       { "dim": "Cross-agent handoff", "general": "Recalling prior chat facts", "lindy": "Task checkpoints, hash-only coverage tracking & compact resume" },
       { "dim": "Long-term arc", "general": "Stronger everyday agent recall", "lindy": "Domain research, contradiction checks & human-led calibration (Levels 4–6)" }
     ],
-    "footnote": "Many workflows benefit from combining general memory with a note-grounded specialist store. No unverified benchmarks or exclusivity claims are made here."
+    "footnote": "Many workflows benefit from combining general memory with a note-grounded specialist store."
   },
   "capabilities": {
     "eyebrow": "Core Capabilities (v0.7.0)",
@@ -471,9 +457,9 @@
         "title": "From scattered vaults to steady progress",
         "items": [
           { "title": "Personal specialist framing", "desc": "Focus AI study on your own domain methods, cases, and hard-won tradeoffs." },
-          { "title": "Goal-driven progressive study", "desc": "Batch reading (overview, focused, deep, incremental) without dumping entire vaults." },
-          { "title": "Multi-format Markdown & smart filtering", "desc": "Supports Logseq (file-based), Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults. Automatically skips backup/trash/internal dirs (logseq/bak, .tine-trash, .obsidian, .git, .sync) without dropping real archive notes, plus read-only scan --preview --details." },
-          { "title": "Local relation indexing", "desc": "Opt-in index-auth maps links, aliases, tags, and backlinks separately from body access." }
+          { "title": "Goal-driven progressive study", "desc": "Read in outline, focused, deep, or incremental batches without dumping entire vaults." },
+          { "title": "Multi-format Markdown & smart filtering", "desc": "Supports Logseq (file-based), Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults. Automatically skips backup/trash/internal dirs without dropping real archive notes, plus read-only preview." },
+          { "title": "Local relation indexing", "desc": "Opt-in indexing maps links, aliases, tags, and backlinks separately from body access." }
         ]
       },
       {
@@ -481,8 +467,8 @@
         "title": "Keep nuance intact over time",
         "items": [
           { "title": "Hybrid search & optional BGE-M3", "desc": "Built-in SQLite FTS5 + sparse cues, plus optional offline INT8 ONNX model (explicit consent, 30-min idle release)." },
-          { "title": "Sources, conditions & exceptions", "desc": "Structured fields tie claims to primary pages, multi-role evidence, and block UUIDs." },
-          { "title": "Manual corrections & revisions", "desc": "Optimistic locking (--expected-rev) and non-destructive retract protect prior records." },
+          { "title": "Sources, conditions & exceptions", "desc": "Structured fields tie claims to primary pages, multi-role evidence, and exact block locations." },
+          { "title": "Manual corrections & revisions", "desc": "Version locking and non-destructive retractions protect prior records from silent overwrites." },
           { "title": "Image change tracking", "desc": "SHA-256 verification reminds you to re-check linked images when files or captions change." }
         ]
       },
@@ -491,8 +477,8 @@
         "title": "Local ownership without lock-in",
         "items": [
           { "title": "Strict five-level permissions", "desc": "Excluded pages stay unread, unstored, uncounted, and never echoed across commands." },
-          { "title": "Low-overhead research prep", "desc": "Batch reads deduplicate shared blocks, paginate cleanly, keep a hash-only coverage cache, and bundle a compact evidence_pack separating existing items, manual corrections, and stale flags." },
-          { "title": "Cross-agent handoff", "desc": "Single-call resume --with-handoff restores environment state, checkpoints, and relevant recall." },
+          { "title": "Low-overhead research prep", "desc": "Batch reads deduplicate shared blocks, paginate cleanly, keep a hash-only coverage cache, and summarize existing items, corrections, and stale flags." },
+          { "title": "Cross-agent handoff", "desc": "One read-only resume call restores environment state, checkpoints, and relevant recall." },
           { "title": "WAL-safe backup & migration", "desc": "Export/restore archives and move stores cleanly between machines." }
         ]
       }
@@ -504,22 +490,22 @@
       "Not offline cloud AI — local storage stays on your disk, but excerpts sent to a cloud AI follow that host’s terms.",
       "Not a built-in PDF/web engine — optional external tools can read PDFs/web pages; storage still needs a valid graph source page.",
       "Not a background daemon — no auto-scanning of private notes or automatic model downloads without consent.",
-      "Not Logseq DB-only — rejects db.sqlite vaults; desktop Skill links are fully verified on Windows 10/11 (macOS/Linux core stdlib only)."
+      "Not Logseq DB-only — rejects db.sqlite vaults; desktop Skill links are fully verified on Windows 10/11 (not yet tested on maintainer's macOS/Linux machine)."
     ]
   },
   "roadmap": {
     "eyebrow": "Long-Term Roadmap",
     "title": "Level 1–6 capability growth path.",
     "lead": "The paper plane shows where we are today — and what remains a long-term research goal.",
-    "note": "Concept check: Level 1–6 is the product capability roadmap below, distinct from L0–L3 retrieval layers used during recall.",
+    "note": "Concept check: Level 1–6 is the product capability roadmap below, distinct from L0–L3 retrieval layers (index → summary → detail → source).",
     "link_label": "Read full ROADMAP.md on GitHub",
     "levels": [
-      { "code": "LEVEL 1", "tier": "done", "status": "Basic implemented", "title": "Preserve Knowledge", "summary": "Durably save experience, decisions, manual corrections, revisions, and source provenance. Ongoing real-world validation." },
-      { "code": "LEVEL 2", "tier": "done", "status": "Basic implemented", "title": "Retrieve Knowledge", "summary": "Find relevant items cheaply as the store grows using FTS5, sparse cues, layered recall, and optional offline BGE-M3." },
-      { "code": "LEVEL 3", "tier": "done", "status": "Basic implemented", "title": "Inherit & Connect", "summary": "Share knowledge, structural links, and task checkpoints across chats and AI agents without re-explaining everything." },
-      { "code": "LEVEL 4", "tier": "foundation", "status": "Foundation ready", "title": "Research & Apply", "summary": "Compare new questions against past cases, conditions, exceptions, and raw evidence. Final quality depends on your notes and chosen AI." },
-      { "code": "LEVEL 5", "tier": "goal", "status": "Long-term goal", "title": "Proactive Assistance", "summary": "Timely reminders of overlooked counterexamples, contradictions between old and new notes, and blind spots without noise." },
-      { "code": "LEVEL 6", "tier": "goal", "status": "Long-term goal", "title": "Continuous Calibration", "summary": "Human-led calibration from real outcomes, new evidence, and corrections to reduce repeated mistakes — not autonomous self-training." }
+      { "code": "LEVEL 1", "tier": "done", "status": "Basic ready", "title": "Preserve", "summary": "Durably save experience, decisions, manual corrections, revisions, and source provenance (ongoing validation)." },
+      { "code": "LEVEL 2", "tier": "done", "status": "Basic ready", "title": "Find", "summary": "Find relevant items cheaply as the store grows using FTS5, sparse cues, layered recall, and optional offline BGE-M3 (ongoing validation)." },
+      { "code": "LEVEL 3", "tier": "done", "status": "Basic ready", "title": "Connect", "summary": "Share knowledge, structural links, and task checkpoints across chats and AI agents without re-explaining everything (ongoing validation)." },
+      { "code": "LEVEL 4", "tier": "foundation", "status": "Relies on host AI", "title": "Apply", "summary": "Compare new questions against past cases, conditions, exceptions, and raw evidence. Final quality depends on your notes and chosen AI." },
+      { "code": "LEVEL 5", "tier": "goal", "status": "Vision", "title": "Spot gaps", "summary": "Timely reminders of overlooked counterexamples, contradictions between old and new notes, and blind spots without noise." },
+      { "code": "LEVEL 6", "tier": "goal", "status": "Vision", "title": "Calibrate", "summary": "Human-led calibration from real outcomes, new evidence, and corrections to reduce repeated mistakes — not autonomous self-training." }
     ]
   },
   "quickstart": {
@@ -529,7 +515,7 @@
     "tabs": {
       "demo": "1. Sample demo",
       "install": "2. Install Skill",
-      "ai": "3. Let your AI install it"
+      "ai": "3. AI setup & prompts"
     },
     "os_win": "Windows",
     "os_unix": "macOS / Linux",
@@ -541,6 +527,12 @@
     "ai_title": "Hand this prompt to a local-capable AI client",
     "ai_desc": "Works with agents that can read files and run terminal commands. It instructs the agent to verify setup strictly without touching your personal notes.",
     "ai_prompt": "Install and verify Lindy Assistant from https://github.com/EllisMorrow/LindyAssistant: read docs/AGENT-SETUP.md and docs/INSTALLATION.md first, clone the full repo (do NOT copy SKILL.md alone), link the Skill with scripts/install.py, and run scripts/demo.py --lang en inside its temporary sandbox. Do NOT scan my personal notes, download any semantic model, or modify permissions without asking me first.",
+    "prompts_title": "Once connected, try natural-language research prompts:",
+    "prompts_examples": [
+      "“Use Lindy Assistant to separate confirmed findings, candidates, and items due for review.”",
+      "“Compare this case with past notes. Name one difference that could change the conclusion and cite the original passage.”",
+      "“Save candidate findings with sources, conditions, and one open question, then save progress.”"
+    ],
     "ai_boundary": "Authorization boundary: Always review commands before allowing your AI to run them. Never grant access to private folders during initial setup.",
     "commands": {
       "demo": {
@@ -548,13 +540,14 @@
         "unix": "git clone https://github.com/EllisMorrow/LindyAssistant.git\ncd LindyAssistant\npython3 scripts/demo.py --lang en"
       },
       "install": {
-        "win": "# PowerShell (auto-detects supported clients)\n.\\install.ps1\n# Verify read-only setup\npython scripts/setup_check.py",
-        "unix": "# macOS / Linux (core stdlib; desktop links unverified on host)\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
+        "win": "# PowerShell (inside the cloned repo from step 1)\ncd LindyAssistant\n.\\install.ps1\npython scripts/setup_check.py",
+        "unix": "# macOS / Linux (links not yet tested on maintainer's machine)\ncd LindyAssistant\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
       }
     },
     "links": {
       "install": "Installation guide",
       "agent_setup": "Agent setup guide",
+      "prompts": "Research prompts",
       "source": "GitHub source",
       "release": "Latest release (v0.7.0)"
     }

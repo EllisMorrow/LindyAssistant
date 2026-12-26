@@ -10,61 +10,26 @@
 
 # Lindy Assistant
 
-**You’ve spent years building your expertise. Let your AI learn from it.**  
-*Your knowledge stays local, reviewable, and portable across AI agents.*
+**You’ve spent years building your expertise. Now let AI learn from you.**  
+Start with a question and a few notes. Lindy follows aliases, tags and references to prepare approved material in batches. Your AI can compare cases, check the originals and save findings with sources for the next session.
 
-[![Version](https://img.shields.io/badge/version-v0.7.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
+> Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
+
+[![Version](https://img.shields.io/badge/version-v0.7.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.0)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
-[![Privacy](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.md)
 
-[Official Website](https://ellismorrow.github.io/LindyAssistant/en/) · [Why It Matters](#why-your-notes-outgrow-a-chat-window) · [See It in Action](#see-it-in-action) · [Quick Start](#quick-start) · [Level 1–6 Roadmap](#long-term-capability-roadmap-level-16) · [How It Works](#how-it-works-and-what-it-is-not) · [Docs](#documentation) · [中文](README.zh-CN.md)
+[Official Website](https://ellismorrow.github.io/LindyAssistant/en/) · [Quick Start](#quick-start) · [See It in Action](#see-it-in-action) · [Research Prompts](docs/PROMPTS.md) · [Level 1–6 Roadmap](#long-term-capability-roadmap-level-16) · [Docs](#documentation) · [中文](README.zh-CN.md)
+
+*Requires Python 3.10+. Run the demo on its own. For research, use an AI client that can run local commands. Findings stay on your device; a cloud model may process excerpts you share. A new chat picks up saved work, not the entire conversation.*
 
 </div>
 
 ---
 
-## Why Your Notes Outgrow a Chat Window
-
-Imagine you’ve built **thousands or tens of thousands of personal notes** over years — and you want AI to truly understand one complex topic. The answers aren’t in a single file; they’re scattered across **hundreds of related notes, block references, aliases, tags, images, and past revisions**.
-
-- **Without Lindy Assistant**: AI’s context window runs out fast. You spend hours hunting, filtering, copying files one by one — and every time a chat fills up or you switch AI tools, you repeat the background from scratch.
-- **With Lindy Assistant**: You give your AI a **research goal**, **a few starter notes**, and an **allowed reading scope**. Local code handles deterministic discovery, alias resolution, deduplication, and incremental tracking — while your AI progressively reads, checks conditions and exceptions, saves evidence-backed findings, and picks up cleanly in the next window or agent.
-
-> **Illustrative scale** *(fictional scenario)*: Start from 2–3 core notes and expand safely across hundreds of related records over multiple chats — without dumping your entire vault into context or building your own knowledge app.
-
----
-
-## Goal-Driven Progressive Learning
-
-| Local Python Core (deterministic) | Host AI Agent (reasoning) |
-|---|---|
-| Discovers links, aliases, tags, backlinks & stubs | Understands meaning, nuance & domain tradeoffs |
-| Deduplicates shared block UUIDs & multi-alias requests | Compares conditions, exceptions & counterexamples |
-| Tracks reading coverage (hash-only) & file changes | Raises new questions & synthesizes insights |
-| Stores knowledge, revisions, evidence & checkpoints | Applies past lessons carefully to new problems |
-
-<!-- Reserved slot: future EN illustration — Massive Notes & Finite Context -->
-
-You reuse the AI client you already have (Codex, Gemini / Antigravity, Claude Code, or any CLI-capable agent) paired with a lightweight local Python runtime.
-
----
-
-## See It in Action
-
-**“Watering fixed the wilted leaves last time. Should I do it again?”**
-
-<p align="center">
-  <img src="docs/assets/case-en.jpg" alt="Case comic: same wilted-leaves symptom, last time dry soil vs this time wet soil — Lindy reminds you to check conditions before reusing past experience" width="90%">
-</p>
-
-*Fictional gardening scenario (`examples/demo_garden_en/`). Run the 10-second demo below to try permissions, saving a finding, and fresh-process recall.*
-
----
-
 ## Quick Start
 
-### 1. Try it in 10 seconds (disposable sandbox, zero config)
+### 1. Try it in 10 seconds (disposable sandbox, zero personal notes)
 
 ```bash
 git clone https://github.com/EllisMorrow/LindyAssistant.git
@@ -86,17 +51,70 @@ python3 scripts/install.py --client auto
 
 Or hand this URL to your local-capable AI agent:
 
-> "Install and verify Lindy Assistant from `https://github.com/EllisMorrow/LindyAssistant`: read `docs/AGENT-SETUP.md` and `docs/INSTALLATION.md`, link the Skill with `scripts/install.py` (do not copy `SKILL.md` alone), and run `scripts/demo.py --lang en`. Do not touch my personal files."
+> "Install and verify Lindy Assistant from `https://github.com/EllisMorrow/LindyAssistant`: read `docs/AGENT-SETUP.md` and `docs/INSTALLATION.md`, clone the full repository (do not copy `SKILL.md` alone), link the Skill with `scripts/install.py`, and run `scripts/demo.py --lang en` inside its temporary sandbox. Do not scan my personal notes, download any semantic model, or widen permissions without my explicit approval."
 
 > **Note on `npx skills add`**: Generic skill installers copy only `LindyAssistant/` without the companion `lindy_assistant/` Python package. Always clone/extract the full repo and run `scripts/install.py`.
 
 ### 3. Talk naturally
 
 - *"Use Lindy Assistant to connect my notes folder, and allow only these 2 starter notes for now."*
-- *"Study this topic step by step — keep conditions, exceptions, and open questions."*
+- *"Compare this case with past notes — name one difference that could change the conclusion and cite the original passage."*
 - *"Remember this correction: never over-expose highlights in harsh midday sun."*
 - *"Continue where the previous AI agent left off."*
 - *"Do not save anything from this chat."* / *"Analyze independently without my history."*
+
+More copy-ready examples: [docs/PROMPTS.md](docs/PROMPTS.md).
+
+---
+
+<a id="why-your-notes-outgrow-a-chat-window"></a>
+
+## Why Your Notes Outgrow a Chat Window
+
+<p align="center">
+  <img src="docs/assets/research.webp" alt="A researcher moves from piles of notes to three relevant cards with AI" width="88%">
+</p>
+<p align="center"><em>AI-generated concept illustration, not a product screenshot. Original notes stay read-only on your device.</em></p>
+
+Imagine you’ve built **thousands or tens of thousands of personal notes** over years — and you want AI to truly understand one complex topic. The answers aren’t in a single file; they’re scattered across **hundreds of related notes, block references, aliases, tags, images, and past revisions**.
+
+- **Without Lindy Assistant**: AI’s context window runs out fast. You spend hours hunting, filtering, copying files one by one — and every time a chat fills up or you switch AI tools, you repeat the background from scratch.
+- **With Lindy Assistant**: You give your AI a **research goal**, **a few starter notes**, and an **allowed reading scope**. Local code handles deterministic discovery, alias resolution, deduplication, and incremental tracking — while your AI progressively reads, checks conditions and exceptions, saves evidence-backed findings, and picks up cleanly in the next window or agent.
+
+---
+
+## Goal-Driven Progressive Learning
+
+| Local Python Core (deterministic) | Host AI Agent (reasoning) |
+|---|---|
+| Discovers links, aliases, tags, backlinks & stubs | Understands meaning, nuance & domain tradeoffs |
+| Deduplicates shared block UUIDs & multi-alias requests | Compares conditions, exceptions & counterexamples |
+| Tracks reading coverage (hash-only) & file changes | Raises new questions & synthesizes insights |
+| Stores knowledge, revisions, evidence & checkpoints | Applies past lessons carefully to new problems |
+
+You reuse the AI client you already have (Codex, Gemini / Antigravity, Claude Code, or any CLI-capable agent) paired with a lightweight local Python runtime.
+
+---
+
+<a id="see-it-in-action"></a>
+
+## See It in Action
+
+**“Watering fixed the wilted leaves last time. Should I do it again?”**
+
+<p align="center">
+  <img src="docs/assets/evidence.webp" alt="A robot and a researcher compare wilted plants in dry and wet soil" width="82%">
+</p>
+<p align="center"><em>AI-generated concept illustration, not a product screenshot. Try the full interactive walkthrough on the <a href="https://ellismorrow.github.io/LindyAssistant/en/#demo">official website</a>.</em></p>
+
+<details>
+<summary><strong>View the 3-panel gardening comic illustration</strong></summary>
+<p align="center">
+  <img src="docs/assets/case-en.jpg" alt="Case comic: same wilted-leaves symptom, last time dry soil vs this time wet soil — Lindy reminds you to check conditions before reusing past experience" width="90%">
+</p>
+</details>
+
+*Fictional gardening scenario (`examples/demo_garden_en/`). Run `python3 scripts/demo.py --lang en` above to try permissions, saving a finding, and fresh-process recall.*
 
 ---
 
@@ -107,8 +125,6 @@ One long research project can span **hundreds of notes, many conversations, fres
 1. **Today’s research becomes tomorrow’s reusable asset** — distilled findings, conditions, counterexamples, and manual corrections stay structured and traceable.
 2. **Switch windows or agents without restarting** — `resume --mode daily --with-handoff` restores environment state, overview, active task checkpoint, and targeted recall in one read-only call *(saved artifacts carry over; raw chat logs do not auto-transfer)*.
 3. **No platform lock-in** — pure Python stdlib + local SQLite (WAL) + derived Markdown. Back up and move between machines anytime.
-
-<!-- Reserved slot: future EN illustration — Progressive Learning, Cross-Window Handoff & Local Ownership -->
 
 ---
 
@@ -133,13 +149,14 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 Useful anywhere **context flips the right answer** — professional research, software outage postmortems, long-term project decisions, personal study, photography, baking, or gardening.
 
-- **Unified file admission & multi-format vaults**: A single pure-stdlib `admission.py` governs `scan` (plus read-only `scan --preview --details`), `read`, `read-batch`, `discover`, `index-build`, and Tine fallback — supporting **Logseq (file-based)**, **Tine** (verified `logseq/.tine-trash`), **Obsidian (v1.9+ YAML & custom config dirs)**, generic **Markdown**, and **mixed** vaults *(rejects Logseq DB-only `db.sqlite`; skips `.git`, `.obsidian`, `.trash`, `.sync`, `.stfolder`, `.stversions`, `.vscode`, `.idea`, `.venv`, `__pycache__`, `node_modules`, `$RECYCLE.BIN`, `System Volume Information`, `logseq/bak`, `logseq/recycle`, `logseq/.recycle`, `logseq/version-files`, `logseq/.tine-trash`, and dot-dirs/dot-files below vault root; never auto-drops `archive/` or legitimate backup-themed notes)*. Suspect backup dirs, nested vaults, conflict copies, temp files, cloud placeholders, hardlinks, and binary-disguised `.md` files are cleanly surfaced for review.
-- **Token-efficient batch prep & `evidence_pack`**: `read-batch` (`overview` / `focused` / `deep` / `incremental`, `--expand`, `--resolve-aliases`, `--goal`, `--force-full`, `--coverage-status`, `--max-chars`/`--cursor`, `--compact`) deduplicates shared blocks (preserving `usage_contexts`), emits a compact `evidence_pack` separating manual corrections, existing items, and stale items, warns on sensitive edits, reminds you to re-check image-text links when captions change, and uses a **hash-only** rebuildable coverage cache.
+- **Unified smart file admission & multi-format vaults**: Supports **Logseq (file-based)**, **Tine**, **Obsidian (v1.9+ YAML)**, generic **Markdown**, and **mixed** vaults *(rejects Logseq DB-only `db.sqlite`)*. Automatically skips software/backup/trash internal dirs without dropping legitimate `archive/` notes, and surfaces suspect backup or nested-vault folders via read-only `scan --preview --details`.
+- **Token-efficient batch prep & evidence summaries**: `read-batch` deduplicates shared blocks, uses a hash-only coverage cache, and bundles a compact `evidence_pack` separating manual corrections, existing items, and stale items — plus warnings on sensitive edits or caption changes.
 - **Active memory, recall-first retrieval & safety**: Layered L0–L3 recall, dialogue memory (`--dialogue-source`), optional offline `bge-m3` INT8 ONNX hybrid search *(explicit consent before download, auto-unloads after 30 min idle)*, optimistic-locked revisions (`--expected-rev`), non-destructive `retract`, SHA-256 image tracking, and WAL-safe ZIP backup/restore.
 
 <details>
-<summary><strong>Technical note: why we avoid false claims about Token savings & indexing</strong></summary>
+<summary><strong>Technical note: token estimates, indexing boundaries & external sources</strong></summary>
 
+- Full technical skip lists (`logseq/bak`, `logseq/.tine-trash`, `.obsidian`, `.git`, `.sync`, dot-entries below vault root, etc.), `admission.py`, and all CLI flags are documented in [docs/CLI-REFERENCE.md](docs/CLI-REFERENCE.md) and [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 - Benchmark comparisons in [CHANGELOG.md](docs/CHANGELOG.md) use a transparent character heuristic — **not** billed provider API tokens. Actual subscription/API savings depend on your host client, model tokenizer, and prompt caching.
 - Full-vault relation indexing only maps structure (links, aliases, tags, block ranges); it does **not** read or summarize unauthorized note bodies, and returning text does **not** prove the host AI understood it.
 - External PDFs, papers, and web pages can be read by optional external tools (e.g., MCP/CLI tools you connect), **not** by a built-in PDF/web engine inside Lindy Assistant; knowledge storage still requires a valid graph source page.
@@ -154,21 +171,19 @@ Useful anywhere **context flips the right answer** — professional research, so
 
 | Level | Capability | In plain English | Current status |
 |---|---|---|---|
-| **Level 1** | **Preserve Knowledge** | Durably save knowledge, experience, corrections & provenance | ✅ Basic implemented *(ongoing validation)* |
-| **Level 2** | **Retrieve Knowledge** | Find relevant items cheaply as your store grows | ✅ Basic implemented *(ongoing validation)* |
-| **Level 3** | **Inherit & Connect** | Carry progress, context & structural links across chats and AIs | ✅ Basic implemented *(ongoing validation)* |
-| **Level 4** | **Research & Apply** | Solve new problems using conditions, exceptions & raw evidence | 🟡 Foundation ready *(quality relies on host AI)* |
-| **Level 5** | **Proactive Assistance** | Surface relevant experience, contradictions & blind spots timely | 🎯 Long-term core goal *(vision / Skill rules)* |
-| **Level 6** | **Continuous Evolution** | Calibrate cognition via real outcomes, feedback & corrections | 🎯 Long-term core goal *(human-led, not autonomous)* |
+| **Level 1** | **Preserve** | Durably save knowledge, experience, corrections & provenance | Basic ready *(ongoing validation)* |
+| **Level 2** | **Find** | Locate relevant items cheaply as your store grows | Basic ready *(ongoing validation)* |
+| **Level 3** | **Connect** | Carry progress, context & structural links across chats and AIs | Basic ready *(ongoing validation)* |
+| **Level 4** | **Apply** | Solve new problems using conditions, exceptions & raw evidence | Relies on host AI |
+| **Level 5** | **Spot gaps** | Surface relevant experience, contradictions & blind spots timely | Vision *(prompt guidelines only)* |
+| **Level 6** | **Calibrate** | Calibrate cognition via real outcomes, feedback & corrections | Vision *(human-led, not autonomous)* |
 
-**Future directions explored under Levels 5–6** *(roadmap only — not built in this release)*:
+**Future directions explored under Levels 5–6** *(planned direction — not yet implemented)*:
 - Goal-driven knowledge linking & long-running open research question lists
 - Proactively spotting contradictions between old and new notes
 - Surfacing easily overlooked counterexamples from past cases
 - Highlighting candidate patterns worth verifying based on real feedback
 - Identifying blind spots and promising next research directions
-
-<!-- Reserved slot: future EN illustration — Level 1–6 Capability Growth Roadmap -->
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for full milestones and explicit non-goals.
 
@@ -202,7 +217,7 @@ flowchart TD
 - **Cross-window handoff ≠ infinite context or zero forgetting.**
 - **Does not** bundle an LLM, train model weights, clone your personality, or guarantee 100% recall/accuracy.
 - **Local storage ≠ offline cloud AI**: SQLite, vector embeddings, and indexing stay on your machine, but text sent to a cloud AI host follows that host’s privacy terms.
-- **External tools stay external**: optional Tine/QuickKV/Caelune/MCP tools are not built-in features of Lindy Assistant, and PDF/web storage still requires a valid graph source page.
+- **External tools stay external**: optional companion MCP/CLI tools (see [docs/EXTERNAL-TOOLS.md](docs/EXTERNAL-TOOLS.md)) are not built-in features of Lindy Assistant, and PDF/web storage still requires a valid graph source page.
 - Five strict scopes (`core`, `progressive`, `reference`, `catalog_only`, `exclude`) keep excluded files unread, unstored, never counted, and never echoed.
 
 ---
@@ -211,8 +226,8 @@ flowchart TD
 
 | Start here | Guides & reference |
 |---|---|
-| [Quick Start](docs/QUICK-START.md) · [User Guide](docs/USER-GUIDE.md) · [Trial Guide](docs/TRIAL-GUIDE.md) | [CLI Reference](docs/CLI-REFERENCE.md) · [Architecture](docs/ARCHITECTURE.md) · [Permissions](docs/PERMISSIONS.md) |
-| [Installation](docs/INSTALLATION.md) · [Agent Setup](docs/AGENT-SETUP.md) · [Onboarding](docs/AGENT-ONBOARDING.md) | [Semantic Models](docs/SEMANTIC-MODELS.md) · [Privacy & Security](docs/PRIVACY-AND-SECURITY.md) · [Multi-Agent & Migration](docs/MULTI-AGENT-AND-MIGRATION.md) |
-| [FAQ](docs/FAQ.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [External Tools](docs/EXTERNAL-TOOLS.md) | [Roadmap](docs/ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) |
+| [Quick Start](docs/QUICK-START.md) · [User Guide](docs/USER-GUIDE.md) · [Research Prompts](docs/PROMPTS.md) | [CLI Reference](docs/CLI-REFERENCE.md) · [Architecture](docs/ARCHITECTURE.md) · [Permissions](docs/PERMISSIONS.md) |
+| [Trial Guide](docs/TRIAL-GUIDE.md) · [Installation](docs/INSTALLATION.md) · [Agent Setup](docs/AGENT-SETUP.md) | [Onboarding](docs/AGENT-ONBOARDING.md) · [Semantic Models](docs/SEMANTIC-MODELS.md) · [Privacy & Security](docs/PRIVACY-AND-SECURITY.md) |
+| [Multi-Agent & Migration](docs/MULTI-AGENT-AND-MIGRATION.md) · [FAQ](docs/FAQ.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) | [External Tools](docs/EXTERNAL-TOOLS.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) |
 
 **License**: [GNU GPL v3.0 only (`GPL-3.0-only`)](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

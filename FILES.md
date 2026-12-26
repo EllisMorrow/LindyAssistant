@@ -17,8 +17,8 @@
 | LindyAssistant/run_lindy.py | 551 | 673fccb3939b4bc3 |
 | PROGRESS.md | 2757 | a657b98955063296 |
 | PROJECT_CHARTER.md | 8064 | da42e23f0cd2b78f |
-| README.md | 15025 | be5cba3031b8ca9f |
-| README.zh-CN.md | 14695 | 468e25ec41d63614 |
+| README.md | 15388 | c5a4f495f83c3926 |
+| README.zh-CN.md | 14988 | 5cd56c243e8c72e8 |
 | SECURITY.md | 1800 | 34ca95748c6b5000 |
 | THIRD_PARTY_NOTICES.md | 2773 | 60ea3523a9065cfd |
 | config.example.json | 309 | a28499c0092e23d3 |
@@ -51,8 +51,10 @@
 | docs/PERMISSIONS.zh-CN.md | 6925 | 2be6ef23f7393c84 |
 | docs/PRIVACY-AND-SECURITY.md | 4659 | 78b20bfb923ed910 |
 | docs/PRIVACY-AND-SECURITY.zh-CN.md | 4396 | 8c3c0f7025cd1e4f |
-| docs/QUICK-START.md | 1337 | 46bc6fa30b392d11 |
-| docs/QUICK-START.zh-CN.md | 1124 | ed7a87d219759bf0 |
+| docs/PROMPTS.md | 1712 | f009d4e4b1533901 |
+| docs/PROMPTS.zh-CN.md | 1600 | 333a8ca2881db219 |
+| docs/QUICK-START.md | 1443 | e5f0599474b056b4 |
+| docs/QUICK-START.zh-CN.md | 1234 | 0240bcc015c9c924 |
 | docs/ROADMAP.md | 8420 | 25dfc43404db439b |
 | docs/ROADMAP.zh-CN.md | 9840 | 0182d88033120fba |
 | docs/SEMANTIC-MODELS.md | 6884 | f4bfada3f8163489 |
@@ -66,8 +68,10 @@
 | docs/assets/banner.jpg | 239087 | 7888c3626af45e85 |
 | docs/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
 | docs/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
+| docs/assets/evidence.webp | 62438 | 84724817304f6689 |
 | docs/assets/expert-en.jpg | 147274 | a66e56e0767f4308 |
 | docs/assets/expert-zh-CN.jpg | 138985 | aac2815926175f07 |
+| docs/assets/research.webp | 80122 | 3c187815c6b41c74 |
 | docs/assets/social-preview.jpg | 143859 | 1995aafffb55cd13 |
 | examples/USER_TOOLS.example.md | 3824 | dbb80442a22375bd |
 | examples/demo_garden/graph/pages/季节养护备忘.md | 201 | c341dd4b78dc9477 |
@@ -179,6 +183,7 @@
 | website/README.md | 2346 | 8ddccb76c01d8dcd |
 | website/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
 | website/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
+| website/assets/evidence.webp | 62438 | 84724817304f6689 |
 | website/assets/favicon.svg | 583 | 1ddcdcf30a7c6e99 |
 | website/assets/hero-clean.webp | 80074 | 2420ba53bea724ca |
 | website/assets/icon-compare.png | 45662 | 75d4bd234ff77be7 |
@@ -186,11 +191,12 @@
 | website/assets/icon-notes.png | 38907 | f7adfd8dc17a4ca5 |
 | website/assets/og-en.jpg | 143859 | 1995aafffb55cd13 |
 | website/assets/og-zh-CN.jpg | 150931 | 28941fe4f7c674b8 |
-| website/build.py | 31789 | bc668ff0c47a0375 |
-| website/src/app.js | 13159 | af293967a3c2b707 |
-| website/src/content/en.json | 40202 | c28347403bcbad71 |
-| website/src/content/zh-CN.json | 38609 | 5c477b5ffca435b0 |
-| website/src/styles.css | 40210 | 58c2a29c15519105 |
-| website/src/template.html | 23938 | 8a77b01ad8708429 |
+| website/assets/research.webp | 80122 | 3c187815c6b41c74 |
+| website/build.py | 32042 | 24b6dcb56f935a85 |
+| website/src/app.js | 15913 | 2e0564c52c2c2042 |
+| website/src/content/en.json | 39836 | f6d83cebce94dc3f |
+| website/src/content/zh-CN.json | 38347 | a09da6a34b42fc30 |
+| website/src/styles.css | 46627 | d99e8bdf4811a679 |
+| website/src/template.html | 23945 | 1759c2eba2e27d89 |
 
-Total tracked entries (excluding `FILES.md`): **188**
+Total tracked entries (excluding `FILES.md`): **194**

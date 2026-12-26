@@ -25,4 +25,4 @@
    - “把刚才总结的经验连同条件和例外存成候选知识。”
    - 换另一个 AI 客户端说：“使用林迪助手，接续刚才的进度。”
 
-延伸：[零基础教程](USER-GUIDE.zh-CN.md) · [可选语义模型](SEMANTIC-MODELS.zh-CN.md) · [权限说明](PERMISSIONS.zh-CN.md)
+延伸：[研究提示词](PROMPTS.zh-CN.md) · [零基础教程](USER-GUIDE.zh-CN.md) · [可选语义模型](SEMANTIC-MODELS.zh-CN.md) · [权限说明](PERMISSIONS.zh-CN.md) · [官方网站](https://ellismorrow.github.io/LindyAssistant/zh-CN/)

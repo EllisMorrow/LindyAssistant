@@ -101,9 +101,8 @@
             <a href="{{LICENSE_URL}}" target="_blank" rel="noopener noreferrer">{{HERO_META_LICENSE}}</a>
             <span class="meta-sep" aria-hidden="true">·</span>
             <a href="{{NAV_DOCS_URL}}" target="_blank" rel="noopener noreferrer">{{HERO_META_DOCS}} ↗</a>
-            <span class="meta-sep hide-xs" aria-hidden="true">·</span>
-            <span class="meta-note hide-xs">{{HERO_META_NOTE}}</span>
           </div>
+          <p class="hero-runtime-note">{{HERO_META_NOTE}}</p>
         </div>
 
         <figure class="hero-art">
@@ -117,13 +116,21 @@
     <!-- 2. Why Lindy Assistant -->
     <section class="section section-alt" id="why">
       <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">{{WHY_EYEBROW}}</span>
-          <h2>{{WHY_TITLE}}</h2>
-          <p class="section-lead">{{WHY_LEAD}}</p>
+        <div class="why-hero-split">
+          <div class="why-hero-copy">
+            <span class="eyebrow">{{WHY_EYEBROW}}</span>
+            <h2>{{WHY_TITLE}}</h2>
+            <p class="section-lead">{{WHY_LEAD}}</p>
+          </div>
+          <figure class="why-art">
+            <div class="art-plate art-plate-concept">
+              <img src="../assets/research.webp" alt="{{WHY_IMG_ALT}}" width="1200" height="676" loading="lazy" decoding="async">
+            </div>
+            <figcaption class="art-caption">{{WHY_IMG_CAPTION}}</figcaption>
+          </figure>
         </div>
 
-        <div class="why-grid">
+        <div class="why-grid why-grid-clean">
           <div class="why-col why-without">
             <div class="why-tag">{{WHY_WITHOUT_TAG}}</div>
             <h3>{{WHY_WITHOUT_TITLE}}</h3>
@@ -136,28 +143,10 @@
             <ul class="why-list">{{WHY_WITH_LIST}}</ul>
           </div>
         </div>
-
-        <figure class="why-pillars" aria-label="{{WHY_IMG_ALT}}">
-          <div class="why-pillar">
-            <img src="../assets/icon-notes.png" alt="" width="234" height="214" loading="lazy" decoding="async">
-            <span>{{WHY_PILLAR_1}}</span>
-          </div>
-          <span class="why-pillar-arrow" aria-hidden="true">→</span>
-          <div class="why-pillar">
-            <img src="../assets/icon-compare.png" alt="" width="246" height="226" loading="lazy" decoding="async">
-            <span>{{WHY_PILLAR_2}}</span>
-          </div>
-          <span class="why-pillar-arrow" aria-hidden="true">→</span>
-          <div class="why-pillar">
-            <img src="../assets/icon-handoff.png" alt="" width="324" height="220" loading="lazy" decoding="async">
-            <span>{{WHY_PILLAR_3}}</span>
-          </div>
-        </figure>
-        <p class="why-pillars-cap">{{WHY_IMG_CAPTION}}</p>
       </div>
     </section>
 
-    <!-- 3. Interactive Real-World Cases -->
+    <!-- 3. Interactive Real-World Study Flow -->
     <section class="section" id="demo">
       <div class="container">
         <div class="section-head section-head-row">
@@ -168,6 +157,15 @@
           </div>
           <div class="demo-badge">{{CASE_NOTICE}}</div>
         </div>
+
+        <ol class="study-stepper" id="study-stepper" aria-label="{{CASE_STEPPER_LABEL}}">
+          <li class="step-chip is-done" data-step="1"><span>1</span>{{STEP_1}}</li>
+          <li class="step-chip is-done" data-step="2"><span>2</span>{{STEP_2}}</li>
+          <li class="step-chip is-active" data-step="3"><span>3</span>{{STEP_3}}</li>
+          <li class="step-chip" data-step="4"><span>4</span>{{STEP_4}}</li>
+          <li class="step-chip" data-step="5"><span>5</span>{{STEP_5}}</li>
+          <li class="step-chip" data-step="6"><span>6</span>{{STEP_6}}</li>
+        </ol>
 
         <div class="case-shell">
           <div class="domain-tabs" role="tablist" aria-label="{{CASE_EYEBROW}}">
@@ -190,12 +188,23 @@
                 </div>
               </div>
 
-              <div class="evidence-stack">
-                <div class="mini-label">{{CASE_EVIDENCE_HEADING}}</div>
+              <details class="source-drawer" id="case-source-drawer" open>
+                <summary>{{CASE_EVIDENCE_HEADING}}</summary>
                 <div class="mini-notes" id="case-notes">
                   {{CASE_NOTES_HTML}}
                 </div>
-              </div>
+              </details>
+
+              <figure class="case-media" id="case-media">
+                <div class="case-media-switch" role="group" aria-label="{{CASE_MEDIA_SWITCH_LABEL}}">
+                  <button type="button" class="media-btn is-active" data-media="illustration" aria-pressed="true">{{CASE_MEDIA_ILLUST_BTN}}</button>
+                  <button type="button" class="media-btn" data-media="comic" aria-pressed="false">{{CASE_MEDIA_COMIC_BTN}}</button>
+                </div>
+                <div class="art-plate art-plate-concept" id="case-media-frame">
+                  <img id="case-media-img" src="../assets/evidence.webp" data-illust-src="../assets/evidence.webp" data-illust-alt="{{CASE_EVIDENCE_ALT}}" data-comic-src="{{CASE_COMIC_SRC}}" data-comic-alt="{{CASE_COMIC_ALT}}" alt="{{CASE_EVIDENCE_ALT}}" width="1200" height="676" loading="lazy" decoding="async">
+                </div>
+                <figcaption class="art-caption" id="case-media-cap">{{CASE_EVIDENCE_CAPTION}}</figcaption>
+              </figure>
             </div>
 
             <div class="case-right">
@@ -222,6 +231,20 @@
                   <span class="open-q-label">{{CASE_OPEN_Q_LABEL}}</span>
                   <span id="case-open-q">{{CASE_OPEN_Q}}</span>
                 </div>
+
+                <div class="case-save-bar">
+                  <button type="button" class="btn btn-primary btn-sm" id="case-save-btn">{{CASE_SAVE_BTN}}</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="case-reset-btn">{{CASE_RESET_BTN}}</button>
+                </div>
+              </div>
+
+              <div class="case-resume-panel" id="case-resume-panel" aria-live="polite" hidden>
+                <div class="resume-head">
+                  <span class="resume-dot" aria-hidden="true"></span>
+                  <strong>{{CASE_RESUME_TITLE}}</strong>
+                  <small>{{CASE_RESUME_SUB}}</small>
+                </div>
+                <div class="resume-grid" id="case-resume-body"></div>
               </div>
             </div>
           </div>
@@ -233,13 +256,6 @@
             </svg>
             <span>{{CASE_PRINCIPLE}}</span>
           </div>
-
-          <details class="comic-drawer" id="case-comic-drawer">
-            <summary>{{CASE_COMIC_SUMMARY}}</summary>
-            <div class="comic-frame">
-              <img src="{{CASE_COMIC_SRC}}" alt="{{CASE_COMIC_ALT}}" width="1280" height="720" loading="lazy" decoding="async">
-            </div>
-          </details>
         </div>
       </div>
     </section>
@@ -252,10 +268,6 @@
           <h2>{{HOW_TITLE}}</h2>
           <p class="section-lead">{{HOW_LEAD}}</p>
         </div>
-
-        <ol class="flow-grid">
-          {{HOW_STEPS}}
-        </ol>
 
         <div class="split-roles">
           <div class="role-box role-local">
@@ -307,52 +319,9 @@
           </ul>
         </div>
 
-        <!-- Interactive Cross-AI Handoff Simulator -->
-        <div class="handoff-box" id="handoff-demo">
-          <div class="handoff-head">
-            <h3>{{HANDOFF_TITLE}}</h3>
-            <span class="demo-badge">{{HANDOFF_NOTICE}}</span>
-          </div>
-
-          <div class="handoff-controls">
-            <button type="button" class="btn btn-primary btn-sm" id="handoff-save">{{HANDOFF_STEP1_BTN}}</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="handoff-switch" disabled>{{HANDOFF_STEP2_BTN}}</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="handoff-reset">{{HANDOFF_RESET_BTN}}</button>
-          </div>
-
-          <div class="handoff-lanes" aria-live="polite">
-            <div class="agent-lane is-active" id="lane-a">
-              <div class="lane-head">
-                <span class="agent-avatar avatar-a" aria-hidden="true">A</span>
-                <div>
-                  <strong>{{HANDOFF_AGENT_A_NAME}}</strong>
-                  <small>{{HANDOFF_AGENT_A_ROLE}}</small>
-                </div>
-              </div>
-              <p id="lane-a-body">{{HANDOFF_AGENT_A_TEXT}}</p>
-            </div>
-
-            <div class="store-lane" id="lane-store">
-              <div class="store-head">
-                <span class="cabinet-icon" aria-hidden="true">▤</span>
-                <strong>{{HANDOFF_STORE_NAME}}</strong>
-              </div>
-              <div id="lane-store-body" class="store-body">{{HANDOFF_STORE_EMPTY}}</div>
-            </div>
-
-            <div class="agent-lane" id="lane-b">
-              <div class="lane-head">
-                <span class="agent-avatar avatar-b" aria-hidden="true">B</span>
-                <div>
-                  <strong>{{HANDOFF_AGENT_B_NAME}}</strong>
-                  <small>{{HANDOFF_AGENT_B_ROLE}}</small>
-                </div>
-              </div>
-              <p id="lane-b-body">{{HANDOFF_AGENT_B_WAITING}}</p>
-            </div>
-          </div>
-
-          <p class="handoff-limit">{{HANDOFF_LIMIT_NOTE}}</p>
+        <div class="own-privacy-bar">
+          <p>{{OWN_PRIVACY_NOTE}}</p>
+          <a href="#demo" class="text-link">{{OWN_TRY_HANDOFF_LINK}} ↑</a>
         </div>
       </div>
     </section>
@@ -480,12 +449,20 @@
               <blockquote id="prompt-ai">{{START_AI_PROMPT}}</blockquote>
               <button type="button" class="copy-btn" data-copy-target="prompt-ai">{{START_COPY_PROMPT}}</button>
             </div>
+            <div class="study-prompts-box">
+              <div class="study-prompts-head">
+                <strong>{{START_PROMPTS_TITLE}}</strong>
+                <a href="{{START_LINK_PROMPTS_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_PROMPTS}} ↗</a>
+              </div>
+              <ul class="study-prompts-list">{{START_PROMPTS_LIST}}</ul>
+            </div>
             <p class="pane-warn">{{START_AI_BOUNDARY}}</p>
           </div>
 
           <div class="start-links">
             <a href="{{START_LINK_INSTALL_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_INSTALL}} ↗</a>
             <a href="{{START_LINK_AGENT_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_AGENT}} ↗</a>
+            <a href="{{START_LINK_PROMPTS_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_PROMPTS}} ↗</a>
             <a href="{{START_LINK_SOURCE_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_SOURCE}} ↗</a>
             <a href="{{START_LINK_RELEASE_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_RELEASE}} ↗</a>
           </div>
