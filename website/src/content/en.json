@@ -1,0 +1,599 @@
+{
+  "lang": "en",
+  "other_lang": "zh-CN",
+  "repo": {
+    "version": "v0.6.1",
+    "github_url": "https://github.com/EllisMorrow/LindyAssistant"
+  },
+  "links": {
+    "docs": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/QUICK-START.md",
+    "install": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/INSTALLATION.md",
+    "agent_setup": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/AGENT-SETUP.md",
+    "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.md",
+    "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
+    "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
+    "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
+    "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
+    "privacy": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PRIVACY-AND-SECURITY.md",
+    "faq": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/FAQ.md",
+    "cli": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/CLI-REFERENCE.md"
+  },
+  "meta": {
+    "title": "Lindy Assistant — Let your AI learn from your expertise",
+    "description": "Open-source, local-first personal knowledge and long-term memory for AI agents. Build a personal specialist grounded in your own notes, conditions, evidence, and corrections.",
+    "og_locale": "en_US",
+    "alt_og_locale": "zh_CN",
+    "og_image": "og-en.jpg",
+    "og_image_alt": "Lindy Assistant: Give AI your experience and get a second opinion grounded in your notes"
+  },
+  "ui": {
+    "copied": "Copied ✓",
+    "copiedToast": "Copied to clipboard",
+    "copyFail": "Select text and press Ctrl/Cmd+C",
+    "themeDark": "Dark theme enabled",
+    "themeLight": "Light theme enabled"
+  },
+  "nav": {
+    "skip_link": "Skip to content",
+    "brand": "Lindy Assistant",
+    "how": "Why Lindy",
+    "demo": "Try a case",
+    "compare": "Compare",
+    "roadmap": "Roadmap",
+    "start": "Quick start",
+    "docs": "Docs",
+    "github": "GitHub",
+    "lang_switch": "简体中文",
+    "menu_label": "Toggle menu",
+    "theme_label": "Switch light or dark theme"
+  },
+  "hero": {
+    "eyebrow": "Open source · Local-first · GPL-3.0-only",
+    "title_line1": "You’ve spent years building your expertise.",
+    "title_line2": "Let your AI learn from it.",
+    "desc": "Works with Codex, Gemini, Claude Code, and other CLI agents — pairing an AI Skill with a lightweight local Python runtime. Keep conditions, evidence, and corrections across fresh chats and different AI hosts.",
+    "cta_primary": "Try an example",
+    "cta_secondary": "Quick start",
+    "meta_docs": "Docs",
+    "meta_license": "GPL-3.0-only",
+    "meta_note": "Python 3.10+ stdlib · Zero required cloud",
+    "image": "hero-clean.webp",
+    "image_alt": "A person in a yellow hoodie and a friendly blue AI robot studying paper-plane diagrams in an open notebook beside a smiling mint-green knowledge cabinet"
+  },
+  "why": {
+    "eyebrow": "Why Lindy Assistant",
+    "title": "Years of notes outgrow a single chat window.",
+    "lead": "The clues behind a complex question rarely sit in one file. They’re scattered across hundreds of notes, references, tags, images, and past corrections — while every chat window runs out of room fast.",
+    "without_tag": "Without Lindy",
+    "without_title": "You become the manual retrieval loop",
+    "without_items": [
+      "Hunt through thousands of notes to find every relevant thread.",
+      "Filter, deduplicate, and decide which excerpts actually matter.",
+      "Paste files into chat one by one until context fills up.",
+      "Re-explain background and constraints every time you open a new window.",
+      "Watch old advice get reused blindly even when today’s conditions differ."
+    ],
+    "with_tag": "With Lindy",
+    "with_title": "Progressive study grounded in your own evidence",
+    "with_items": [
+      "Set a research goal and an explicit allowed reading scope.",
+      "Start from just 2–3 core notes instead of dumping the whole vault.",
+      "Let local Python map links, aliases, tags, and deduplicated batches.",
+      "Study progressively and save findings, conditions, exceptions, and open questions.",
+      "Recall verified lessons and resume checkpoints in another window or AI agent."
+    ],
+    "pillars": [
+      "1. Learn from your notes",
+      "2. Compare cases & conditions",
+      "3. Switch AI agents anytime"
+    ],
+    "image_alt": "Three core icons showing open notes, comparing paper-plane cases with a magnifying glass, and two smiling AI robots sharing knowledge",
+    "image_caption": "Local knowledge stays read-only at the source and portable across agents."
+  },
+  "cases": {
+    "eyebrow": "Interactive Example",
+    "title": "Similar symptoms don’t guarantee the same answer.",
+    "lead": "Switch domains and change one key condition to see how Lindy surfaces past evidence, highlights what changed, and keeps you from applying yesterday’s fix to today’s problem.",
+    "notice": "Scripted preset demo · No AI calls · No data collected",
+    "principle": "Similarity isn’t applicability. Past lessons only hold when current conditions, exceptions, and manual corrections agree.",
+    "comic_toggle": "View the 3-panel gardening comic illustration",
+    "comic_image": "case-en.jpg",
+    "comic_alt": "Three-panel comic: same wilted-leaves symptom, last time dry soil vs this time wet soil, reminding you to check what changed before reusing past experience",
+    "ui": {
+      "condition_prompt": "Change one condition:",
+      "evidence_heading": "Retrieved note excerpts",
+      "diff_heading": "Condition check",
+      "next_step_label": "Suggested next step",
+      "open_question_label": "Open question:"
+    },
+    "items": [
+      {
+        "id": "garden",
+        "label": "Gardening",
+        "default_option": 1,
+        "has_comic": true,
+        "history_badge": "Prior lesson saved",
+        "history_summary": "Last summer: leaves wilted, soil was bone dry, watering restored the plant within 12 hours.",
+        "question": "The leaves are drooping again. Should I water it?",
+        "options": [
+          {
+            "label": "Soil is dry",
+            "tone": "ok",
+            "verdict_tag": "Condition matches",
+            "headline": "The key condition matches last time’s fix.",
+            "analysis": "Both the symptom and the underlying soil state match your earlier note. Watering is consistent with your saved experience — still watch for recovery afterward.",
+            "diffs": [
+              { "label": "Symptom", "value": "Drooping leaves (same)", "state": "match" },
+              { "label": "Soil state", "value": "Dry 3 cm down (match)", "state": "match" },
+              { "label": "Drainage", "value": "Unchecked", "state": "missing" }
+            ],
+            "notes": [
+              {
+                "kind": "Experience",
+                "ref": "Potting Watering Guide · rev 2",
+                "excerpt": "When leaves wilt AND soil is dry ~3 cm below the surface, thorough watering restored firmness overnight.",
+                "highlight": true
+              },
+              {
+                "kind": "Seasonal note",
+                "ref": "Seasonal Care Notes",
+                "excerpt": "Check airflow after watering in humid weather to avoid lingering dampness.",
+                "highlight": false
+              }
+            ],
+            "action": "Water slowly until light runoff appears, then re-check leaf firmness in 6–12 hours.",
+            "open_question": "Does it bounce back normally, or is afternoon heat also stressing the leaves?"
+          },
+          {
+            "label": "Soil is still wet",
+            "tone": "warn",
+            "verdict_tag": "Condition flipped — pause",
+            "headline": "Same wilt. Opposite soil state.",
+            "analysis": "Your earlier fix worked because the soil was dry. Today the soil is still damp — copying last time’s watering habit could suffocate roots and worsen the wilt.",
+            "diffs": [
+              { "label": "Symptom", "value": "Drooping leaves (same)", "state": "match" },
+              { "label": "Soil state", "value": "Still wet (conflict!)", "state": "mismatch" },
+              { "label": "Exception rule", "value": "Triggered", "state": "mismatch" }
+            ],
+            "notes": [
+              {
+                "kind": "Experience",
+                "ref": "Potting Watering Guide · rev 2",
+                "excerpt": "Watering worked ONLY under dry-soil conditions; wilted leaves in wet soil can signal poor drainage or root stress.",
+                "highlight": true
+              },
+              {
+                "kind": "Counterexample",
+                "ref": "Balcony Root-Rot Memo",
+                "excerpt": "Last October: watered wilted mint while top soil was damp; root rot progressed within 4 days.",
+                "highlight": true
+              }
+            ],
+            "action": "Hold off on watering. Inspect the drainage tray, pot weight, and root health first.",
+            "open_question": "Is the saucer trapping water, or has the potting mix compacted?"
+          },
+          {
+            "label": "Haven’t checked soil",
+            "tone": "unknown",
+            "verdict_tag": "Key evidence missing",
+            "headline": "One observation separates two opposite actions.",
+            "analysis": "Without checking soil moisture, the symptom alone matches both underwatering and root stress. Your saved rule requires verifying the condition before acting.",
+            "diffs": [
+              { "label": "Symptom", "value": "Drooping leaves (same)", "state": "match" },
+              { "label": "Soil state", "value": "Unknown", "state": "missing" },
+              { "label": "Decision gate", "value": "Gather data first", "state": "missing" }
+            ],
+            "notes": [
+              {
+                "kind": "Decision rule",
+                "ref": "Potting Watering Guide · rev 2",
+                "excerpt": "Never water on droop alone — check soil moisture 3 cm deep before repeating the prior fix.",
+                "highlight": true
+              }
+            ],
+            "action": "Press a finger or wooden skewer 3 cm into the soil first, then revisit the recommendation.",
+            "open_question": "When was the plant last watered, and how heavy does the pot feel?"
+          }
+        ]
+      },
+      {
+        "id": "http",
+        "label": "HTTP Outage",
+        "default_option": 1,
+        "has_comic": false,
+        "history_badge": "Postmortem & manual correction",
+        "history_summary": "Last quarter: a batch sync failed with HTTP 503; exponential backoff solved it cleanly.",
+        "question": "The sync endpoint failed again. Should we retry it?",
+        "options": [
+          {
+            "label": "HTTP 503 timeout",
+            "tone": "ok",
+            "verdict_tag": "Transient class matches",
+            "headline": "Retrying with backoff fits the documented pattern.",
+            "analysis": "HTTP 503 reflects upstream overload or timeout — the same transient failure class captured in your earlier postmortem — provided the endpoint is idempotent.",
+            "diffs": [
+              { "label": "Error class", "value": "HTTP 503 (transient)", "state": "match" },
+              { "label": "Idempotency", "value": "Check required", "state": "missing" },
+              { "label": "Backoff cap", "value": "Max 3 attempts", "state": "match" }
+            ],
+            "notes": [
+              {
+                "kind": "Postmortem",
+                "ref": "Sync Incident 2026-03",
+                "excerpt": "Transient HTTP 503 resolved with jittered backoff (1s, 4s, 12s) capped at 3 retries.",
+                "highlight": true
+              }
+            ],
+            "action": "Verify the request is idempotent, then apply bounded exponential backoff and alert if attempts exhaust.",
+            "open_question": "Is the upstream service shedding load globally or just for this shard?"
+          },
+          {
+            "label": "HTTP 400 validation error",
+            "tone": "warn",
+            "verdict_tag": "Manual correction blocks retry",
+            "headline": "Do not retry a deterministic bad payload.",
+            "analysis": "Your manual correction explicitly warns against retrying 4xx parameter errors. Blind retries only burn quota, clog logs, and mask the schema mismatch.",
+            "diffs": [
+              { "label": "Error class", "value": "HTTP 400 (deterministic)", "state": "mismatch" },
+              { "label": "Prior correction", "value": "No retry on 400/422", "state": "mismatch" },
+              { "label": "Root cause", "value": "Payload/schema drift", "state": "mismatch" }
+            ],
+            "notes": [
+              {
+                "kind": "Manual correction",
+                "ref": "API Retry Rules · user_correction",
+                "excerpt": "Stop retrying HTTP 400/422 validation failures immediately — inspect the rejected field and client schema instead.",
+                "highlight": true
+              },
+              {
+                "kind": "Old postmortem",
+                "ref": "Sync Incident 2026-03",
+                "excerpt": "Retry rule applies only to transient 503/network timeouts, not client-side validation errors.",
+                "highlight": false
+              }
+            ],
+            "action": "Halt retries, capture the sanitized error field name, and diff the request payload against the current API contract.",
+            "open_question": "Which field changed format or became required since the last successful sync?"
+          },
+          {
+            "label": "Status code unknown",
+            "tone": "unknown",
+            "verdict_tag": "Missing status code",
+            "headline": "Classify the failure before touching retry policy.",
+            "analysis": "Retrying without knowing whether the error is transient (503/timeout) or deterministic (400/401) risks masking broken requests or hammering a healthy API.",
+            "diffs": [
+              { "label": "HTTP status", "value": "Unconfirmed", "state": "missing" },
+              { "label": "Failure class", "value": "Unknown", "state": "missing" },
+              { "label": "Safe default", "value": "Read logs first", "state": "match" }
+            ],
+            "notes": [
+              {
+                "kind": "Runbook",
+                "ref": "API Retry Rules · rev 1",
+                "excerpt": "Always distinguish transient transport failures from 4xx contract/auth rejections before enabling retries.",
+                "highlight": true
+              }
+            ],
+            "action": "Inspect the raw HTTP status and response category (sanitizing tokens/PII) before choosing backoff or payload fix.",
+            "open_question": "Did the client receive a gateway response or time out before headers?"
+          }
+        ]
+      },
+      {
+        "id": "photo",
+        "label": "Photography",
+        "default_option": 0,
+        "has_comic": false,
+        "history_badge": "Field note + correction",
+        "history_summary": "Overcast portrait session: lifting shadows/exposure by +0.7 EV made skin tones cleaner and brighter.",
+        "question": "Should I push exposure +0.7 EV like my last session?",
+        "options": [
+          {
+            "label": "Harsh midday sun",
+            "tone": "warn",
+            "verdict_tag": "Highlight clip risk",
+            "headline": "Lifting exposure now can blow out bright sky and skin.",
+            "analysis": "Your overcast note assumed flat dynamic range. Under harsh midday sun, your later correction warns against pushing highlights blindly — protect highlight detail first.",
+            "diffs": [
+              { "label": "Light contrast", "value": "High (conflict!)", "state": "mismatch" },
+              { "label": "Prior correction", "value": "Protect highlights", "state": "mismatch" },
+              { "label": "Metering", "value": "Check blinkies", "state": "missing" }
+            ],
+            "notes": [
+              {
+                "kind": "Manual correction",
+                "ref": "Outdoor Lighting Notes · user_correction",
+                "excerpt": "In harsh midday sun, never over-expose or push highlights blindly — meter for bright skin/sky or shift to open shade.",
+                "highlight": true
+              }
+            ],
+            "action": "Check highlight warnings first, keep exposure conservative (or move into open shade), and lift shadows gently in post.",
+            "open_question": "Is there usable open shade nearby, or do you need a reflector to soften contrast?"
+          },
+          {
+            "label": "Overcast soft light",
+            "tone": "ok",
+            "verdict_tag": "Lighting matches",
+            "headline": "Soft overcast light matches your saved preset note.",
+            "analysis": "With low scene contrast and no harsh specular hotspots, moderate +0.3 to +0.7 EV exposure lift aligns with your earlier portrait log.",
+            "diffs": [
+              { "label": "Light contrast", "value": "Low / flat (match)", "state": "match" },
+              { "label": "Highlight risk", "value": "Minimal", "state": "match" },
+              { "label": "Tone check", "value": "Watch white balance", "state": "missing" }
+            ],
+            "notes": [
+              {
+                "kind": "Field note",
+                "ref": "Portrait Session — Cloudy Day",
+                "excerpt": "Flat overcast sky gave 3+ stops of headroom; +0.7 EV opened skin tones without clipping clouds.",
+                "highlight": true
+              }
+            ],
+            "action": "Apply a modest exposure lift while keeping an eye on sky detail and neutral white balance.",
+            "open_question": "Are clouds breaking soon, which would raise contrast suddenly?"
+          },
+          {
+            "label": "Histogram unread",
+            "tone": "unknown",
+            "verdict_tag": "Exposure unverified",
+            "headline": "Check the histogram before reusing an EV offset.",
+            "analysis": "EV offsets only transfer when dynamic range and metering mode stay similar. Without seeing highlight clipping, the old value is just a guess.",
+            "diffs": [
+              { "label": "Dynamic range", "value": "Unknown", "state": "missing" },
+              { "label": "Histogram", "value": "Not inspected", "state": "missing" },
+              { "label": "Rule", "value": "Check before copying", "state": "match" }
+            ],
+            "notes": [
+              {
+                "kind": "Checklist",
+                "ref": "Outdoor Lighting Notes",
+                "excerpt": "Verify right-edge histogram clipping before borrowing a prior shoot’s exposure offset.",
+                "highlight": true
+              }
+            ],
+            "action": "Review the live histogram or zebra warnings, then decide whether to protect highlights or lift brightness.",
+            "open_question": "Are bright reflections or white clothing dominating the frame?"
+          }
+        ]
+      }
+    ]
+  },
+  "progressive": {
+    "eyebrow": "Progressive Learning",
+    "title": "A clear division of labor between local code and your AI.",
+    "lead": "Instead of cramming a whole vault into one prompt, Lindy pairs deterministic local scripts with your host AI’s reasoning — one careful batch at a time.",
+    "steps": [
+      { "title": "Start with a question", "desc": "Name the topic or decision you want to research, plus the exact scope you allow." },
+      { "title": "Pick core notes", "desc": "Anchor the study with 2–3 high-signal notes rather than opening everything at once." },
+      { "title": "Explore related links", "desc": "Local tools map aliases, tags, backlinks, and structure without reading excluded bodies." },
+      { "title": "Read in focused batches", "desc": "Deduplicated excerpts and incremental tracking keep context lean and reviewable." },
+      { "title": "Save evidence & lessons", "desc": "Store findings, conditions, exceptions, counterexamples, and revisions locally." },
+      { "title": "Keep researching", "desc": "Carry open questions and checkpoints into future chats as new evidence arrives." }
+    ],
+    "local_tag": "Local Python Core (stdlib)",
+    "local_title": "Deterministic preparation & persistence",
+    "local_items": [
+      "File discovery and strict five-level scope enforcement",
+      "Page, alias, tag, and block-reference resolution",
+      "Local relation indexing separate from AI body reading",
+      "Deduplication of shared blocks and repeated aliases",
+      "Incremental change checks and hash-only coverage tracking",
+      "Bounded batch packaging, SQLite WAL store, and backups"
+    ],
+    "ai_tag": "Your Host AI Agent",
+    "ai_title": "Understanding, comparison & judgment",
+    "ai_items": [
+      "Understand meaning, nuance, and domain tradeoffs",
+      "Compare past cases against today’s actual conditions",
+      "Distill evidence-backed principles and exceptions",
+      "Flag contradictions, negations, and edge-case risks",
+      "Surface open questions worth investigating next",
+      "Propose updates — leaving final decisions to you"
+    ],
+    "boundary_note": "Indexing structure ≠ full-vault learning. Returning excerpts ≠ AI understanding. Progressive study runs when you ask — never as an autonomous background daemon."
+  },
+  "ownership": {
+    "eyebrow": "Portability & Ownership",
+    "title": "Switch AI agents. Keep everything you built.",
+    "lead": "Your notes stay untouched and read-only. Distilled knowledge lives locally in SQLite (WAL) plus derived Markdown — free to back up, inspect, and move across AI clients.",
+    "flow_sources": "Markdown · Logseq · Tine · Obsidian",
+    "flow_store": "Local Knowledge Store (SQLite + MD)",
+    "flow_agents": "Codex · Gemini · Claude Code · CLI Agents",
+    "image": "icon-handoff.png",
+    "image_alt": "Friendly sky-blue AI robot and purple AI robot side by side representing cross-agent handoff",
+    "image_caption": "Different AI hosts, one local store you own.",
+    "points": [
+      { "title": "No vendor lock-in", "desc": "Stop tying years of research to a single model provider or chat interface." },
+      { "title": "Permission-first reading", "desc": "Five scopes (core, progressive, reference, catalog_only, exclude) decide what can be seen. Excluded pages stay unread, unstored, and never echoed." },
+      { "title": "Backup & move anytime", "desc": "WAL-safe ZIP export/restore and shift-invariant migration signatures let you move machines cleanly." },
+      { "title": "Human-controlled revisions", "desc": "Optimistic locks (--expected-rev) and non-destructive retractions protect earlier lessons from silent overwrites." }
+    ]
+  },
+  "handoff": {
+    "title": "Interactive handoff: Agent A → Local Store → Agent B",
+    "notice": "Simulated preset flow · Not live AI",
+    "step1_btn": "1. Agent A saves checkpoint",
+    "step2_btn": "2. Switch to Agent B & resume",
+    "reset_btn": "Reset",
+    "toast_saved": "Saved finding & checkpoint to local store",
+    "toast_resumed": "Agent B resumed from the saved checkpoint",
+    "agent_a": {
+      "name": "Agent A",
+      "role": "Research session #1",
+      "text": "Reviewing API outage notes… Found a key distinction: retry HTTP 503 with backoff, but do NOT retry HTTP 400 validation failures. One open question remains: confirm idempotency on batch-write endpoints.",
+      "saved_text": "Written to local store with source link, condition, correction tag, and open question. Window closed."
+    },
+    "store": {
+      "name": "Local Knowledge Store",
+      "empty": "Waiting for Agent A to save a distilled finding and task checkpoint…",
+      "saved_fields": [
+        { "k": "Finding (candidate / rev 1)", "v": "Retry HTTP 503 only; stop on HTTP 400/422 validation errors." },
+        { "k": "Condition / Exception", "v": "503 = transient timeout · 400 = deterministic payload issue." },
+        { "k": "Open question", "v": "Confirm whether batch-write endpoints are idempotent." },
+        { "k": "Raw chat transcript", "v": "Not copied — only structured artifacts & sources." }
+      ]
+    },
+    "agent_b": {
+      "name": "Agent B",
+      "role": "Fresh window · Different AI client",
+      "waiting": "Fresh session. Has zero memory of Agent A’s chat window.",
+      "resumed_text": "Ran read-only resume --mode daily --with-handoff. Restored the HTTP 503 vs 400 rule, its source condition, and the open idempotency question — ready to continue without re-explaining your background."
+    },
+    "limit_note": "Important boundary: saved knowledge, evidence links, and task checkpoints transfer cleanly across agents — raw chat transcripts do NOT automatically migrate."
+  },
+  "comparison": {
+    "eyebrow": "Design Focus",
+    "title": "How it compares to general agent memory tools.",
+    "lead": "Different tools solve different problems well. This table highlights design focus — not superiority over other open-source projects.",
+    "col_dim": "Dimension",
+    "col_general": "General agent memory (common focus)",
+    "col_lindy": "Lindy Assistant (design focus)",
+    "rows": [
+      { "dim": "Primary goal", "general": "Remember conversations, preferences, and running state", "lindy": "Build a domain-specific personal research assistant from years of notes" },
+      { "dim": "Starting material", "general": "Ongoing chats and agent execution logs", "lindy": "User-owned read-only Markdown vaults plus distilled dialogue lessons" },
+      { "dim": "What gets saved", "general": "Facts, preferences, concise task summaries", "lindy": "Judgments, conditions, exceptions, counterexamples, evidence & corrections" },
+      { "dim": "Learning style", "general": "Automatic session capture or background distillation", "lindy": "Goal-driven, permission-scoped progressive study" },
+      { "dim": "Vault structure", "general": "Flat memory items or single store", "lindy": "Multi-format vaults (Logseq / Tine / Obsidian / Markdown) with relation index" },
+      { "dim": "Traceability", "general": "Short summarized entries", "lindy": "Source pages, block IDs, revision locks & image SHA-256 tracking" },
+      { "dim": "Cross-agent handoff", "general": "Recalling prior chat facts", "lindy": "Task checkpoints, hash-only coverage tracking & compact resume" },
+      { "dim": "Long-term arc", "general": "Stronger everyday agent recall", "lindy": "Domain research, contradiction checks & human-led calibration (Levels 4–6)" }
+    ],
+    "footnote": "Many workflows benefit from combining general memory with a note-grounded specialist store. No unverified benchmarks or exclusivity claims are made here."
+  },
+  "capabilities": {
+    "eyebrow": "Core Capabilities (v0.6.1)",
+    "title": "Built to stay small, transparent, and durable.",
+    "lead": "Pure Python 3.10+ standard library and built-in SQLite at the core — zero mandatory cloud services, background daemons, or heavy databases.",
+    "groups": [
+      {
+        "tag": "01 · Research & Learning",
+        "title": "From scattered vaults to steady progress",
+        "items": [
+          { "title": "Personal specialist framing", "desc": "Focus AI study on your own domain methods, cases, and hard-won tradeoffs." },
+          { "title": "Goal-driven progressive study", "desc": "Batch reading (overview, focused, deep, incremental) without dumping entire vaults." },
+          { "title": "Multi-format Markdown support", "desc": "Logseq (file-based), Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults." },
+          { "title": "Local relation indexing", "desc": "Opt-in index-auth maps links, aliases, tags, and backlinks separately from body access." }
+        ]
+      },
+      {
+        "tag": "02 · Accuracy & Evidence",
+        "title": "Keep nuance intact over time",
+        "items": [
+          { "title": "Hybrid search & optional BGE-M3", "desc": "Built-in SQLite FTS5 + sparse cues, plus optional offline INT8 ONNX model (explicit consent, 30-min idle release)." },
+          { "title": "Sources, conditions & exceptions", "desc": "Structured fields tie claims to primary pages, multi-role evidence, and block UUIDs." },
+          { "title": "Manual corrections & revisions", "desc": "Optimistic locking (--expected-rev) and non-destructive retract protect prior records." },
+          { "title": "Image change tracking", "desc": "SHA-256 verification reminds you to re-check linked images when files or captions change." }
+        ]
+      },
+      {
+        "tag": "03 · Control & Portability",
+        "title": "Local ownership without lock-in",
+        "items": [
+          { "title": "Strict five-level permissions", "desc": "Excluded pages stay unread, unstored, uncounted, and never echoed across commands." },
+          { "title": "Low-overhead context prep", "desc": "Deduplicates shared blocks, paginates cleanly, and keeps only a hash-only coverage cache." },
+          { "title": "Cross-agent handoff", "desc": "Single-call resume --with-handoff restores environment state, checkpoints, and relevant recall." },
+          { "title": "WAL-safe backup & migration", "desc": "Export/restore archives and move stores cleanly between machines." }
+        ]
+      }
+    ],
+    "boundary_title": "Honest boundaries — what Lindy Assistant is NOT",
+    "boundary_items": [
+      "Not a standalone LLM — it does not bundle or train model weights, and cannot clone your personality.",
+      "Not infinite context, zero forgetting, or a guarantee of 100% recall accuracy.",
+      "Not offline cloud AI — local storage stays on your disk, but excerpts sent to a cloud AI follow that host’s terms.",
+      "Not a built-in PDF/web engine — optional external tools can read PDFs/web pages; storage still needs a valid graph source page.",
+      "Not a background daemon — no auto-scanning of private notes or automatic model downloads without consent.",
+      "Not Logseq DB-only — rejects db.sqlite vaults; desktop Skill links are fully verified on Windows 10/11 (macOS/Linux core stdlib only)."
+    ]
+  },
+  "roadmap": {
+    "eyebrow": "Long-Term Roadmap",
+    "title": "Level 1–6 capability growth path.",
+    "lead": "The paper plane shows where we are today — and what remains a long-term research goal.",
+    "note": "Concept check: Level 1–6 is the product capability roadmap below, distinct from L0–L3 retrieval layers used during recall.",
+    "link_label": "Read full ROADMAP.md on GitHub",
+    "levels": [
+      { "code": "LEVEL 1", "tier": "done", "status": "Basic implemented", "title": "Preserve Knowledge", "summary": "Durably save experience, decisions, manual corrections, revisions, and source provenance. Ongoing real-world validation." },
+      { "code": "LEVEL 2", "tier": "done", "status": "Basic implemented", "title": "Retrieve Knowledge", "summary": "Find relevant items cheaply as the store grows using FTS5, sparse cues, layered recall, and optional offline BGE-M3." },
+      { "code": "LEVEL 3", "tier": "done", "status": "Basic implemented", "title": "Inherit & Connect", "summary": "Share knowledge, structural links, and task checkpoints across chats and AI agents without re-explaining everything." },
+      { "code": "LEVEL 4", "tier": "foundation", "status": "Foundation ready", "title": "Research & Apply", "summary": "Compare new questions against past cases, conditions, exceptions, and raw evidence. Final quality depends on your notes and chosen AI." },
+      { "code": "LEVEL 5", "tier": "goal", "status": "Long-term goal", "title": "Proactive Assistance", "summary": "Timely reminders of overlooked counterexamples, contradictions between old and new notes, and blind spots without noise." },
+      { "code": "LEVEL 6", "tier": "goal", "status": "Long-term goal", "title": "Continuous Calibration", "summary": "Human-led calibration from real outcomes, new evidence, and corrections to reduce repeated mistakes — not autonomous self-training." }
+    ]
+  },
+  "quickstart": {
+    "eyebrow": "Quick Start",
+    "title": "Try it in 10 seconds — zero personal notes required.",
+    "lead": "Start with fictional gardening notes inside a disposable temp folder, or link the full repository into your local-capable AI client.",
+    "tabs": {
+      "demo": "1. Sample demo",
+      "install": "2. Install Skill",
+      "ai": "3. Let your AI install it"
+    },
+    "os_win": "Windows",
+    "os_unix": "macOS / Linux",
+    "copy_cmd": "Copy commands",
+    "copy_prompt": "Copy prompt",
+    "demo_desc": "Requires Git (or a downloaded ZIP) and Python 3.10+. Runs a 9-step loop on fictional notes inside a temporary folder that cleans up automatically.",
+    "install_desc": "Clone one physical copy of the repository and link LindyAssistant/ into your AI client (Codex, Antigravity, Gemini CLI, or Claude Code).",
+    "install_note": "Important: Do not copy SKILL.md alone or rely on npx skills add — generic skill installers omit the companion lindy_assistant/ Python package.",
+    "ai_title": "Hand this prompt to a local-capable AI client",
+    "ai_desc": "Works with agents that can read files and run terminal commands. It instructs the agent to verify setup strictly without touching your personal notes.",
+    "ai_prompt": "Install and verify Lindy Assistant from https://github.com/EllisMorrow/LindyAssistant: read docs/AGENT-SETUP.md and docs/INSTALLATION.md first, clone the full repo (do NOT copy SKILL.md alone), link the Skill with scripts/install.py, and run scripts/demo.py --lang en inside its temporary sandbox. Do NOT scan my personal notes, download any semantic model, or modify permissions without asking me first.",
+    "ai_boundary": "Authorization boundary: Always review commands before allowing your AI to run them. Never grant access to private folders during initial setup.",
+    "commands": {
+      "demo": {
+        "win": "git clone https://github.com/EllisMorrow/LindyAssistant.git\ncd LindyAssistant\npython scripts/demo.py --lang en",
+        "unix": "git clone https://github.com/EllisMorrow/LindyAssistant.git\ncd LindyAssistant\npython3 scripts/demo.py --lang en"
+      },
+      "install": {
+        "win": "# PowerShell (auto-detects supported clients)\n.\\install.ps1\n# Verify read-only setup\npython scripts/setup_check.py",
+        "unix": "# macOS / Linux (core stdlib; desktop links unverified on host)\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
+      }
+    },
+    "links": {
+      "install": "Installation guide",
+      "agent_setup": "Agent setup guide",
+      "source": "GitHub source",
+      "release": "Latest release (v0.6.1)"
+    }
+  },
+  "faq": {
+    "eyebrow": "FAQ",
+    "title": "Common questions, answered plainly.",
+    "items": [
+      { "q": "What kind of software is Lindy Assistant?", "a": "It is an AI Skill paired with a lightweight local Python 3.10+ companion package. It gives your existing AI agent structured tools for scoped note study, evidence-backed recall, revisions, and cross-chat checkpoints." },
+      { "q": "Is it a standalone AI model?", "a": "No. It includes no built-in LLM and does not train or fine-tune model weights. You bring whichever AI client you already use (Codex, Gemini / Antigravity, Claude Code, or another CLI-capable agent)." },
+      { "q": "Is it free and open source?", "a": "Yes. The code is released under GNU GPL v3.0 only (GPL-3.0-only). That license applies only to redistributed program code — your personal notes, images, and SQLite knowledge store remain completely private." },
+      { "q": "Does it require a cloud service or account?", "a": "No account, API key, server, or hosted database is required by Lindy Assistant itself. All storage and indexing run locally on your machine." },
+      { "q": "Will my notes be uploaded?", "a": "This website never reads or collects your files. When you use Lindy locally, SQLite and indexes stay on disk; however, any authorized note excerpt sent to a cloud AI client is subject to that provider’s privacy terms." },
+      { "q": "Which note apps or formats work?", "a": "Logseq (file-based), Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults are supported for relation indexing; default graph scanning covers pages/ and journals/. Logseq DB-only (db.sqlite) vaults are not supported." },
+      { "q": "Do I need to download a local semantic model?", "a": "No. Basic mode uses pure stdlib Python plus built-in SQLite FTS5 and sparse retrieval cues. Optional offline Xenova/bge-m3 INT8 ONNX (~586 MB plus ~150 MiB isolated deps) requires your explicit consent and releases memory after 30 min idle." },
+      { "q": "Can I switch AI agents later?", "a": "Yes. Point your new client to the same local repo and knowledge store, then resume with saved knowledge and checkpoints. Note that raw chat logs from the previous client do not automatically transfer." },
+      { "q": "What happens when my AI’s context window fills up?", "a": "Save distilled findings, evidence links, and a task checkpoint locally. Open a fresh chat window and restore the checkpoint with one read-only resume call instead of re-explaining everything." },
+      { "q": "Does it support PDFs natively?", "a": "No built-in PDF or web reader is included. Optional external tools (such as MCP/CLI readers you connect) can extract PDF/web text, though knowledge storage in Lindy still requires binding to a valid graph source page." },
+      { "q": "How do I back up and migrate my knowledge?", "a": "Use WAL-safe backup-export / backup-restore ZIP archives to back up your local store, and keep the repo separate from your data directory so upgrades and machine moves stay simple." },
+      { "q": "How can I contribute or report an issue?", "a": "Read CONTRIBUTING.md on GitHub and open an issue or pull request. Remember to never include personal notes, real paths, or private data in public issues or commits." }
+    ]
+  },
+  "footer": {
+    "tagline": "Local-first personal knowledge and long-term memory for AI agents. Built to keep your expertise yours.",
+    "license": "GNU GPL v3.0 only (GPL-3.0-only)",
+    "col1_title": "Project",
+    "col1": [
+      { "label": "GitHub repository", "href": "https://github.com/EllisMorrow/LindyAssistant" },
+      { "label": "Documentation", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/QUICK-START.md" },
+      { "label": "Installation", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/INSTALLATION.md" },
+      { "label": "Releases", "href": "https://github.com/EllisMorrow/LindyAssistant/releases" }
+    ],
+    "col2_title": "Community",
+    "col2": [
+      { "label": "Roadmap", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.md" },
+      { "label": "Contributing", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md" },
+      { "label": "Issues", "href": "https://github.com/EllisMorrow/LindyAssistant/issues" },
+      { "label": "Privacy & Security", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PRIVACY-AND-SECURITY.md" },
+      { "label": "License", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE" }
+    ],
+    "honest_note": "Zero analytics, zero tracking scripts, zero external CDNs. Interactive demos on this page are scripted scenarios running entirely in your browser — no AI API calls and no data uploaded."
+  }
+}

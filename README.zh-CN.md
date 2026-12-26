@@ -18,7 +18,7 @@
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
 [![本地优先](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.zh-CN.md)
 
-[核心痛点](#当上万篇笔记遇上有限上下文) · [案例漫画](#效果演示) · [快速开始](#快速开始) · [Level 1–6 路线](#长期能力路线level-16) · [工作原理与边界](#工作原理与能力边界) · [文档导航](#文档导航) · [English](README.md)
+[官方网页](https://ellismorrow.github.io/LindyAssistant/zh-CN/) · [核心痛点](#当上万篇笔记遇上有限上下文) · [案例漫画](#效果演示) · [快速开始](#快速开始) · [Level 1–6 路线](#长期能力路线level-16) · [工作原理与边界](#工作原理与能力边界) · [文档导航](#文档导航) · [English](README.md)
 
 </div>
 

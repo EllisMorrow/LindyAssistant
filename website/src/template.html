@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="{{LANG}}" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{TITLE}}</title>
+  <meta name="description" content="{{DESCRIPTION}}">
+  <link rel="canonical" href="{{CANONICAL_URL}}">
+  <link rel="alternate" hreflang="en" href="{{EN_URL}}">
+  <link rel="alternate" hreflang="zh-CN" href="{{ZH_URL}}">
+  <link rel="alternate" hreflang="x-default" href="{{EN_URL}}">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Lindy Assistant">
+  <meta property="og:locale" content="{{OG_LOCALE}}">
+  <meta property="og:locale:alternate" content="{{ALT_OG_LOCALE}}">
+  <meta property="og:title" content="{{TITLE}}">
+  <meta property="og:description" content="{{DESCRIPTION}}">
+  <meta property="og:url" content="{{CANONICAL_URL}}">
+  <meta property="og:image" content="{{OG_IMAGE_URL}}">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="{{OG_IMAGE_ALT}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{TITLE}}">
+  <meta name="twitter:description" content="{{DESCRIPTION}}">
+  <meta name="twitter:image" content="{{OG_IMAGE_URL}}">
+  <meta name="theme-color" content="#FFFEF9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F172A" media="(prefers-color-scheme: dark)">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('lindy-theme');
+        if (t === 'dark' || t === 'light') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script type="application/ld+json">{{JSON_LD}}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">{{SKIP_LINK}}</a>
+
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="{{BRAND_NAME}}">
+        <svg class="brand-mark" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
+          <path d="M9 26.5 55 11 39 54 27.5 36.5 18 45.5 19.5 32.5Z" fill="#FFC82C" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+          <path d="M19.5 32.5 55 11 27.5 36.5Z" fill="#FF7A21" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-text">{{BRAND_NAME}}</span>
+      </a>
+
+      <nav class="nav-links" id="site-nav" aria-label="Primary navigation">
+        <a href="#why">{{NAV_HOW}}</a>
+        <a href="#demo">{{NAV_DEMO}}</a>
+        <a href="#compare">{{NAV_COMPARE}}</a>
+        <a href="#roadmap">{{NAV_ROADMAP}}</a>
+        <a href="#start">{{NAV_START}}</a>
+        <a href="{{NAV_DOCS_URL}}" target="_blank" rel="noopener noreferrer" class="nav-ext">{{NAV_DOCS}} ↗</a>
+        <a href="{{NAV_GITHUB_URL}}" target="_blank" rel="noopener noreferrer" class="nav-mobile-only">{{NAV_GITHUB}} ↗</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="{{THEME_TOGGLE_LABEL}}" title="{{THEME_TOGGLE_LABEL}}">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <a class="lang-switch" href="{{OTHER_LANG_URL}}" data-lang-target="{{OTHER_LANG_CODE}}" hreflang="{{OTHER_LANG_CODE}}" lang="{{OTHER_LANG_CODE}}">{{OTHER_LANG_LABEL}}</a>
+        <a class="nav-github" href="{{NAV_GITHUB_URL}}" target="_blank" rel="noopener noreferrer">{{NAV_GITHUB}} ↗</a>
+        <button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="false" aria-controls="site-nav" aria-label="{{NAV_MENU_LABEL}}">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 1. Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>{{HERO_EYEBROW}}</span>
+          </div>
+          <h1>
+            <span class="hero-line">{{HERO_TITLE_LINE1}}</span>
+            <span class="hero-line hero-accent">{{HERO_TITLE_LINE2}}</span>
+          </h1>
+          <p class="hero-desc">{{HERO_DESC}}</p>
+          <div class="hero-actions">
+            <a href="#demo" class="btn btn-primary">{{HERO_CTA_PRIMARY}} <span aria-hidden="true">↓</span></a>
+            <a href="#start" class="btn btn-secondary">{{HERO_CTA_SECONDARY}} <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="hero-meta">
+            <a href="{{RELEASES_URL}}" target="_blank" rel="noopener noreferrer" class="meta-chip">{{HERO_META_VERSION}}</a>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <a href="{{LICENSE_URL}}" target="_blank" rel="noopener noreferrer">{{HERO_META_LICENSE}}</a>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <a href="{{NAV_DOCS_URL}}" target="_blank" rel="noopener noreferrer">{{HERO_META_DOCS}} ↗</a>
+            <span class="meta-sep hide-xs" aria-hidden="true">·</span>
+            <span class="meta-note hide-xs">{{HERO_META_NOTE}}</span>
+          </div>
+        </div>
+
+        <figure class="hero-art">
+          <div class="art-plate art-plate-hero">
+            <img src="{{HERO_IMG_SRC}}" alt="{{HERO_IMG_ALT}}" width="1200" height="800" fetchpriority="high">
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 2. Why Lindy Assistant -->
+    <section class="section section-alt" id="why">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">{{WHY_EYEBROW}}</span>
+          <h2>{{WHY_TITLE}}</h2>
+          <p class="section-lead">{{WHY_LEAD}}</p>
+        </div>
+
+        <div class="why-grid">
+          <div class="why-col why-without">
+            <div class="why-tag">{{WHY_WITHOUT_TAG}}</div>
+            <h3>{{WHY_WITHOUT_TITLE}}</h3>
+            <ul class="why-list">{{WHY_WITHOUT_LIST}}</ul>
+          </div>
+
+          <div class="why-col why-with">
+            <div class="why-tag">{{WHY_WITH_TAG}}</div>
+            <h3>{{WHY_WITH_TITLE}}</h3>
+            <ul class="why-list">{{WHY_WITH_LIST}}</ul>
+          </div>
+        </div>
+
+        <figure class="why-pillars" aria-label="{{WHY_IMG_ALT}}">
+          <div class="why-pillar">
+            <img src="../assets/icon-notes.png" alt="" width="234" height="214" loading="lazy" decoding="async">
+            <span>{{WHY_PILLAR_1}}</span>
+          </div>
+          <span class="why-pillar-arrow" aria-hidden="true">→</span>
+          <div class="why-pillar">
+            <img src="../assets/icon-compare.png" alt="" width="246" height="226" loading="lazy" decoding="async">
+            <span>{{WHY_PILLAR_2}}</span>
+          </div>
+          <span class="why-pillar-arrow" aria-hidden="true">→</span>
+          <div class="why-pillar">
+            <img src="../assets/icon-handoff.png" alt="" width="324" height="220" loading="lazy" decoding="async">
+            <span>{{WHY_PILLAR_3}}</span>
+          </div>
+        </figure>
+        <p class="why-pillars-cap">{{WHY_IMG_CAPTION}}</p>
+      </div>
+    </section>
+
+    <!-- 3. Interactive Real-World Cases -->
+    <section class="section" id="demo">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <span class="eyebrow">{{CASE_EYEBROW}}</span>
+            <h2>{{CASE_TITLE}}</h2>
+            <p class="section-lead">{{CASE_LEAD}}</p>
+          </div>
+          <div class="demo-badge">{{CASE_NOTICE}}</div>
+        </div>
+
+        <div class="case-shell">
+          <div class="domain-tabs" role="tablist" aria-label="{{CASE_EYEBROW}}">
+            {{CASE_DOMAIN_TABS}}
+          </div>
+
+          <div class="case-stage" id="case-stage" role="tabpanel" aria-live="polite">
+            <div class="case-left">
+              <div class="case-history-box">
+                <span class="case-history-tag">{{CASE_HISTORY_BADGE}}</span>
+                <p id="case-history-summary">{{CASE_HISTORY_SUMMARY}}</p>
+              </div>
+
+              <h3 class="case-question" id="case-question">{{CASE_QUESTION}}</h3>
+
+              <div class="cond-group">
+                <div class="cond-label">{{CASE_COND_LABEL}}</div>
+                <div class="cond-buttons" id="case-conditions">
+                  {{CASE_COND_BUTTONS}}
+                </div>
+              </div>
+
+              <div class="evidence-stack">
+                <div class="mini-label">{{CASE_EVIDENCE_HEADING}}</div>
+                <div class="mini-notes" id="case-notes">
+                  {{CASE_NOTES_HTML}}
+                </div>
+              </div>
+            </div>
+
+            <div class="case-right">
+              <div class="verdict-card" id="case-verdict-card">
+                <div class="verdict-top">
+                  <span class="verdict-pill {{CASE_BADGE_CLASS}}" id="case-verdict-tag">{{CASE_VERDICT_TAG}}</span>
+                </div>
+                <h4 id="case-headline">{{CASE_HEADLINE}}</h4>
+                <p class="verdict-analysis" id="case-analysis">{{CASE_ANALYSIS}}</p>
+
+                <div class="diff-block">
+                  <div class="mini-label">{{CASE_DIFF_HEADING}}</div>
+                  <div class="diff-grid" id="case-diffs">
+                    {{CASE_DIFFS_HTML}}
+                  </div>
+                </div>
+
+                <div class="action-callout" id="case-action-box">
+                  <span class="callout-label">{{CASE_ACTION_LABEL}}</span>
+                  <p id="case-action">{{CASE_ACTION}}</p>
+                </div>
+
+                <div class="open-q-row">
+                  <span class="open-q-label">{{CASE_OPEN_Q_LABEL}}</span>
+                  <span id="case-open-q">{{CASE_OPEN_Q}}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="case-principle">
+            <svg class="plane-inline" viewBox="0 0 64 64" width="22" height="22" aria-hidden="true">
+              <path d="M9 26.5 55 11 39 54 27.5 36.5 18 45.5 19.5 32.5Z" fill="#FFC82C" stroke="#102043" stroke-width="3.6" stroke-linejoin="round"/>
+              <path d="M19.5 32.5 55 11 27.5 36.5Z" fill="#FF7A21" stroke="#102043" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+            <span>{{CASE_PRINCIPLE}}</span>
+          </div>
+
+          <details class="comic-drawer" id="case-comic-drawer">
+            <summary>{{CASE_COMIC_SUMMARY}}</summary>
+            <div class="comic-frame">
+              <img src="{{CASE_COMIC_SRC}}" alt="{{CASE_COMIC_ALT}}" width="1280" height="720" loading="lazy" decoding="async">
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Progressive Learning & Local/AI Split -->
+    <section class="section section-mint" id="how">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">{{HOW_EYEBROW}}</span>
+          <h2>{{HOW_TITLE}}</h2>
+          <p class="section-lead">{{HOW_LEAD}}</p>
+        </div>
+
+        <ol class="flow-grid">
+          {{HOW_STEPS}}
+        </ol>
+
+        <div class="split-roles">
+          <div class="role-box role-local">
+            <span class="role-tag">{{HOW_LOCAL_TAG}}</span>
+            <h3>{{HOW_LOCAL_TITLE}}</h3>
+            <ul>{{HOW_LOCAL_LIST}}</ul>
+          </div>
+          <div class="role-connector" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 18h30M30 10l8 8-8 8M40 30H10M18 22l-8 8 8 8"/>
+            </svg>
+          </div>
+          <div class="role-box role-ai">
+            <span class="role-tag">{{HOW_AI_TAG}}</span>
+            <h3>{{HOW_AI_TITLE}}</h3>
+            <ul>{{HOW_AI_LIST}}</ul>
+          </div>
+        </div>
+        <p class="section-note">{{HOW_BOUNDARY_NOTE}}</p>
+      </div>
+    </section>
+
+    <!-- 5. Cross-AI, Cross-Window & Knowledge Ownership -->
+    <section class="section" id="ownership">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">{{OWN_EYEBROW}}</span>
+          <h2>{{OWN_TITLE}}</h2>
+          <p class="section-lead">{{OWN_LEAD}}</p>
+        </div>
+
+        <div class="arch-strip" aria-hidden="true">
+          <span class="arch-node">{{OWN_FLOW_SOURCES}}</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-node arch-node-core">{{OWN_FLOW_STORE}}</span>
+          <span class="arch-arrow">→</span>
+          <span class="arch-node">{{OWN_FLOW_AGENTS}}</span>
+        </div>
+
+        <div class="own-grid">
+          <figure class="own-art">
+            <div class="art-plate art-plate-compact">
+              <img src="{{OWN_IMG_SRC}}" alt="{{OWN_IMG_ALT}}" width="324" height="220" loading="lazy" decoding="async">
+              <div class="own-art-caption">{{OWN_IMG_CAPTION}}</div>
+            </div>
+          </figure>
+          <ul class="own-points">
+            {{OWN_POINTS}}
+          </ul>
+        </div>
+
+        <!-- Interactive Cross-AI Handoff Simulator -->
+        <div class="handoff-box" id="handoff-demo">
+          <div class="handoff-head">
+            <h3>{{HANDOFF_TITLE}}</h3>
+            <span class="demo-badge">{{HANDOFF_NOTICE}}</span>
+          </div>
+
+          <div class="handoff-controls">
+            <button type="button" class="btn btn-primary btn-sm" id="handoff-save">{{HANDOFF_STEP1_BTN}}</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="handoff-switch" disabled>{{HANDOFF_STEP2_BTN}}</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="handoff-reset">{{HANDOFF_RESET_BTN}}</button>
+          </div>
+
+          <div class="handoff-lanes" aria-live="polite">
+            <div class="agent-lane is-active" id="lane-a">
+              <div class="lane-head">
+                <span class="agent-avatar avatar-a" aria-hidden="true">A</span>
+                <div>
+                  <strong>{{HANDOFF_AGENT_A_NAME}}</strong>
+                  <small>{{HANDOFF_AGENT_A_ROLE}}</small>
+                </div>
+              </div>
+              <p id="lane-a-body">{{HANDOFF_AGENT_A_TEXT}}</p>
+            </div>
+
+            <div class="store-lane" id="lane-store">
+              <div class="store-head">
+                <span class="cabinet-icon" aria-hidden="true">▤</span>
+                <strong>{{HANDOFF_STORE_NAME}}</strong>
+              </div>
+              <div id="lane-store-body" class="store-body">{{HANDOFF_STORE_EMPTY}}</div>
+            </div>
+
+            <div class="agent-lane" id="lane-b">
+              <div class="lane-head">
+                <span class="agent-avatar avatar-b" aria-hidden="true">B</span>
+                <div>
+                  <strong>{{HANDOFF_AGENT_B_NAME}}</strong>
+                  <small>{{HANDOFF_AGENT_B_ROLE}}</small>
+                </div>
+              </div>
+              <p id="lane-b-body">{{HANDOFF_AGENT_B_WAITING}}</p>
+            </div>
+          </div>
+
+          <p class="handoff-limit">{{HANDOFF_LIMIT_NOTE}}</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Comparison vs General Agent Memory Tools -->
+    <section class="section section-alt" id="compare">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">{{CMP_EYEBROW}}</span>
+          <h2>{{CMP_TITLE}}</h2>
+          <p class="section-lead">{{CMP_LEAD}}</p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col">{{CMP_COL_DIM}}</th>
+                <th scope="col">{{CMP_COL_GENERAL}}</th>
+                <th scope="col" class="col-lindy">{{CMP_COL_LINDY}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{CMP_ROWS}}
+            </tbody>
+          </table>
+        </div>
+        <p class="section-note">{{CMP_FOOTNOTE}}</p>
+      </div>
+    </section>
+
+    <!-- 7. Core Capabilities -->
+    <section class="section" id="capabilities">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">{{CAP_EYEBROW}}</span>
+          <h2>{{CAP_TITLE}}</h2>
+          <p class="section-lead">{{CAP_LEAD}}</p>
+        </div>
+
+        <div class="cap-grid">
+          {{CAP_GROUPS}}
+        </div>
+
+        <div class="boundary-strip">
+          <h3>{{CAP_BOUNDARY_TITLE}}</h3>
+          <ul>{{CAP_BOUNDARY_LIST}}</ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. Long-Term Capability Roadmap Level 1–6 -->
+    <section class="section section-roadmap" id="roadmap">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">{{ROAD_EYEBROW}}</span>
+          <h2>{{ROAD_TITLE}}</h2>
+          <p class="section-lead">{{ROAD_LEAD}}</p>
+          <p class="roadmap-clarify">{{ROAD_NOTE}}</p>
+        </div>
+
+        <div class="roadmap-journey">
+          <div class="flight-rail" aria-hidden="true">
+            <svg class="plane-rail" viewBox="0 0 64 64" width="32" height="32">
+              <path d="M9 26.5 55 11 39 54 27.5 36.5 18 45.5 19.5 32.5Z" fill="#FFC82C" stroke="#102043" stroke-width="3.6" stroke-linejoin="round"/>
+              <path d="M19.5 32.5 55 11 27.5 36.5Z" fill="#FF7A21" stroke="#102043" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <ol class="roadmap-list">
+            {{ROAD_ITEMS}}
+          </ol>
+        </div>
+
+        <div class="roadmap-footer">
+          <a href="{{ROAD_LINK_URL}}" target="_blank" rel="noopener noreferrer" class="text-link">{{ROAD_LINK_LABEL}} ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Quick Start -->
+    <section class="section section-start" id="start">
+      <div class="container">
+        <div class="start-panel">
+          <div class="section-head">
+            <span class="eyebrow eyebrow-light">{{START_EYEBROW}}</span>
+            <h2>{{START_TITLE}}</h2>
+            <p class="section-lead lead-light">{{START_LEAD}}</p>
+          </div>
+
+          <div class="start-mode-tabs" role="tablist" aria-label="{{START_EYEBROW}}">
+            <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-mode="demo">{{START_TAB_DEMO}}</button>
+            <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="install">{{START_TAB_INSTALL}}</button>
+            <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="ai">{{START_TAB_AI}}</button>
+          </div>
+
+          <div class="start-pane is-active" id="pane-demo" data-pane="demo">
+            <p class="pane-desc">{{START_DEMO_DESC}}</p>
+            <div class="os-switch" role="group" aria-label="Operating system">
+              <button type="button" class="os-btn is-active" data-os="win" aria-pressed="true">{{START_OS_WIN}}</button>
+              <button type="button" class="os-btn" data-os="unix" aria-pressed="false">{{START_OS_UNIX}}</button>
+            </div>
+            <div class="code-box">
+              <pre><code id="cmd-demo">{{START_DEMO_CMD_WIN}}</code></pre>
+              <button type="button" class="copy-btn" data-copy-target="cmd-demo">{{START_COPY_CMD}}</button>
+            </div>
+          </div>
+
+          <div class="start-pane" id="pane-install" data-pane="install">
+            <p class="pane-desc">{{START_INSTALL_DESC}}</p>
+            <div class="os-switch" role="group" aria-label="Operating system">
+              <button type="button" class="os-btn is-active" data-os="win" aria-pressed="true">{{START_OS_WIN}}</button>
+              <button type="button" class="os-btn" data-os="unix" aria-pressed="false">{{START_OS_UNIX}}</button>
+            </div>
+            <div class="code-box">
+              <pre><code id="cmd-install">{{START_INSTALL_CMD_WIN}}</code></pre>
+              <button type="button" class="copy-btn" data-copy-target="cmd-install">{{START_COPY_CMD}}</button>
+            </div>
+            <p class="pane-warn">{{START_INSTALL_NOTE}}</p>
+          </div>
+
+          <div class="start-pane" id="pane-ai" data-pane="ai">
+            <h3>{{START_AI_TITLE}}</h3>
+            <p class="pane-desc">{{START_AI_DESC}}</p>
+            <div class="prompt-box">
+              <blockquote id="prompt-ai">{{START_AI_PROMPT}}</blockquote>
+              <button type="button" class="copy-btn" data-copy-target="prompt-ai">{{START_COPY_PROMPT}}</button>
+            </div>
+            <p class="pane-warn">{{START_AI_BOUNDARY}}</p>
+          </div>
+
+          <div class="start-links">
+            <a href="{{START_LINK_INSTALL_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_INSTALL}} ↗</a>
+            <a href="{{START_LINK_AGENT_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_AGENT}} ↗</a>
+            <a href="{{START_LINK_SOURCE_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_SOURCE}} ↗</a>
+            <a href="{{START_LINK_RELEASE_URL}}" target="_blank" rel="noopener noreferrer">{{START_LINK_RELEASE}} ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. FAQ -->
+    <section class="section" id="faq">
+      <div class="container faq-container">
+        <div class="section-head">
+          <span class="eyebrow">{{FAQ_EYEBROW}}</span>
+          <h2>{{FAQ_TITLE}}</h2>
+        </div>
+        <div class="faq-list">
+          {{FAQ_ITEMS}}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top">
+          <svg class="brand-mark" viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
+            <path d="M9 26.5 55 11 39 54 27.5 36.5 18 45.5 19.5 32.5Z" fill="#FFC82C" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M19.5 32.5 55 11 27.5 36.5Z" fill="#FF7A21" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          </svg>
+          <span class="brand-text">{{BRAND_NAME}}</span>
+        </a>
+        <p class="footer-tagline">{{FOOTER_TAGLINE}}</p>
+        <p class="footer-meta">{{FOOTER_LICENSE}} · © {{YEAR}}</p>
+      </div>
+
+      <div class="footer-col">
+        <h4>{{FOOTER_LINKS_COL1_TITLE}}</h4>
+        {{FOOTER_LINKS_COL1}}
+      </div>
+
+      <div class="footer-col">
+        <h4>{{FOOTER_LINKS_COL2_TITLE}}</h4>
+        {{FOOTER_LINKS_COL2}}
+        <a href="{{OTHER_LANG_URL}}" data-lang-target="{{OTHER_LANG_CODE}}" hreflang="{{OTHER_LANG_CODE}}" lang="{{OTHER_LANG_CODE}}">{{FOOTER_LANG_SWITCH}}</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <p>{{FOOTER_HONEST_NOTE}}</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script id="lindy-data" type="application/json">{{CLIENT_DATA_JSON}}</script>
+  <script src="../assets/app.js" defer></script>
+</body>
+</html>

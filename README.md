@@ -18,7 +18,7 @@
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.md)
 
-[Why It Matters](#why-your-notes-outgrow-a-chat-window) · [See It in Action](#see-it-in-action) · [Quick Start](#quick-start) · [Level 1–6 Roadmap](#long-term-capability-roadmap-level-16) · [How It Works](#how-it-works-and-what-it-is-not) · [Docs](#documentation) · [中文](README.zh-CN.md)
+[Official Website](https://ellismorrow.github.io/LindyAssistant/en/) · [Why It Matters](#why-your-notes-outgrow-a-chat-window) · [See It in Action](#see-it-in-action) · [Quick Start](#quick-start) · [Level 1–6 Roadmap](#long-term-capability-roadmap-level-16) · [How It Works](#how-it-works-and-what-it-is-not) · [Docs](#documentation) · [中文](README.zh-CN.md)
 
 </div>
 

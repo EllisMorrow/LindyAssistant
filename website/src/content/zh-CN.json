@@ -1,0 +1,599 @@
+{
+  "lang": "zh-CN",
+  "other_lang": "en",
+  "repo": {
+    "version": "v0.6.1",
+    "github_url": "https://github.com/EllisMorrow/LindyAssistant"
+  },
+  "links": {
+    "docs": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/QUICK-START.zh-CN.md",
+    "install": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/INSTALLATION.zh-CN.md",
+    "agent_setup": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/AGENT-SETUP.zh-CN.md",
+    "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md",
+    "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
+    "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
+    "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
+    "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
+    "privacy": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PRIVACY-AND-SECURITY.zh-CN.md",
+    "faq": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/FAQ.zh-CN.md",
+    "cli": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/CLI-REFERENCE.zh-CN.md"
+  },
+  "meta": {
+    "title": "林迪助手 Lindy Assistant — 让 AI 向你的专业经验学习",
+    "description": "开源、本地优先的个人知识与长期记忆工具。让 AI 学习你多年积累的笔记、条件、证据与纠正，成为跨窗口可接续的个人专家助手。",
+    "og_locale": "zh_CN",
+    "alt_og_locale": "en_US",
+    "og_image": "og-zh-CN.jpg",
+    "og_image_alt": "林迪助手：让 AI 学会你的专业经验，一起判断新问题"
+  },
+  "ui": {
+    "copied": "已复制 ✓",
+    "copiedToast": "已复制到剪贴板",
+    "copyFail": "请选中文本并按 Ctrl/Cmd+C",
+    "themeDark": "已切换到深色主题",
+    "themeLight": "已切换到浅色主题"
+  },
+  "nav": {
+    "skip_link": "跳到正文",
+    "brand": "林迪助手",
+    "how": "为什么需要",
+    "demo": "体验案例",
+    "compare": "定位对比",
+    "roadmap": "路线图",
+    "start": "快速开始",
+    "docs": "文档",
+    "github": "GitHub",
+    "lang_switch": "English",
+    "menu_label": "展开或收起菜单",
+    "theme_label": "切换浅色或深色主题"
+  },
+  "hero": {
+    "eyebrow": "开源 · 本地优先 · GPL-3.0-only",
+    "title_line1": "你花了多年积累专业经验。",
+    "title_line2": "现在，让 AI 向你学习。",
+    "desc": "配合 Codex、Gemini、Claude Code 等支持本地命令的 AI 客户端使用。从少量核心笔记开始，保留判断条件、证据与纠正，换新窗口或换一个 AI 也能接续研究进度。",
+    "cta_primary": "体验实际案例",
+    "cta_secondary": "快速开始",
+    "meta_docs": "文档",
+    "meta_license": "GPL-3.0-only",
+    "meta_note": "Python 3.10+ 标准库 · 无需云端服务",
+    "image": "hero-clean.webp",
+    "image_alt": "穿着黄色卫衣的用户和蓝色 AI 机器人一起翻看画有橙色纸飞机对比图的笔记本，旁边站着微笑的薄荷绿知识柜"
+  },
+  "why": {
+    "eyebrow": "为什么需要林迪助手",
+    "title": "多年积累的上万篇笔记，装不进一个聊天窗口。",
+    "lead": "一个专业问题的关键线索往往散落在数百篇笔记、图片、引用、标签和过往纠正里，而 AI 的单次上下文总是很快用完。",
+    "without_tag": "没有林迪助手",
+    "without_title": "你不得不亲自充当搬运工",
+    "without_items": [
+      "在上万篇笔记里反复搜索，手工找出相关线索。",
+      "自己筛选、去重，判断哪些片段真正值得提交。",
+      "一篇一篇粘贴进聊天框，直到上下文装满。",
+      "每次开新窗口或换 AI，都得从头再解释一遍背景。",
+      "哪怕今天条件已经变了，AI 仍可能照搬过去的做法。"
+    ],
+    "with_tag": "使用林迪助手后",
+    "with_title": "目标驱动、有证据、可接续的渐进式学习",
+    "with_items": [
+      "只需指定研究目标，以及明确允许阅读的范围。",
+      "从 2–3 篇核心笔记出发，而不是把整库倒进上下文。",
+      "本地程序负责定位别名、标签、引用和去重分批。",
+      "渐进式阅读并保留结论、适用条件、例外与待核问题。",
+      "未来按需召回，在另一个窗口或另一个 AI 里继续研究。"
+    ],
+    "pillars": [
+      "1. 学习你的笔记",
+      "2. 对比案例与条件",
+      "3. 跨 AI 接续进度"
+    ],
+    "image_alt": "三个核心图标：打开的笔记本、放大镜对比纸飞机卡片、蓝色与紫色两个微笑的 AI 机器人",
+    "image_caption": "原始笔记始终只读，沉淀下来的知识属于你本机，不锁定任何单一 AI。"
+  },
+  "cases": {
+    "eyebrow": "互动式实际案例",
+    "title": "相似的症状，不一定适用同一个答案。",
+    "lead": "切换领域并改变一个关键条件，看看林迪助手如何调出历史记录、标出关键差异，避免把昨天的经验盲目照搬到今天。",
+    "notice": "预设场景演示 · 不调用 AI · 不收集你的任何输入",
+    "principle": "相似不等于适用。过去的经验必须结合今天的条件、例外与人工纠正，才能决定是否复用。",
+    "comic_toggle": "查看 3 格园艺漫画图解",
+    "comic_image": "case-zh-CN.jpg",
+    "comic_alt": "三格漫画：同样是叶子打蔫，上次土壤干裂，这次土还湿，林迪助手提醒先核对条件再用过去的经验",
+    "ui": {
+      "condition_prompt": "改变一个关键条件：",
+      "evidence_heading": "从笔记中检索到的线索",
+      "diff_heading": "条件核对",
+      "next_step_label": "建议下一步",
+      "open_question_label": "待核问题："
+    },
+    "items": [
+      {
+        "id": "garden",
+        "label": "园艺判断",
+        "default_option": 1,
+        "has_comic": true,
+        "history_badge": "已保存的历史经验",
+        "history_summary": "去年夏天：叶片打蔫、盆土干透，浇水后 12 小时内恢复挺立。",
+        "question": "今天叶子又蔫了，还要照上次一样浇水吗？",
+        "options": [
+          {
+            "label": "土壤已经干透",
+            "tone": "ok",
+            "verdict_tag": "关键条件吻合",
+            "headline": "关键条件与上次成功记录一致。",
+            "analysis": "症状与盆土状态都与旧笔记相符，可以考虑沿用上次浇水的做法，并在浇水后继续观察恢复情况。",
+            "diffs": [
+              { "label": "表象症状", "value": "叶片打蔫（相同）", "state": "match" },
+              { "label": "盆土湿度", "value": "土下 3 cm 干透（吻合）", "state": "match" },
+              { "label": "排水检查", "value": "尚未确认", "state": "missing" }
+            ],
+            "notes": [
+              {
+                "kind": "历史经验",
+                "ref": "盆栽浇水指南 · rev 2",
+                "excerpt": "叶片打蔫且土下约 3 cm 干透时，浇透水后隔夜恢复。",
+                "highlight": true
+              },
+              {
+                "kind": "季节备忘",
+                "ref": "季节养护备忘",
+                "excerpt": "潮湿天气浇水后留意通风，避免盆面长期积湿。",
+                "highlight": false
+              }
+            ],
+            "action": "缓慢浇透至盆底微渗水，6–12 小时后复查叶片挺立程度。",
+            "open_question": "恢复是否顺利？午后直射暴晒是否也在加重失水？"
+          },
+          {
+            "label": "土壤仍然潮湿",
+            "tone": "warn",
+            "verdict_tag": "条件相反 · 先暂停",
+            "headline": "叶子一样蔫，土壤却还湿。",
+            "analysis": "上次浇水有效的前提是“盆土干透”。这次土还湿着，如果照搬旧做法继续浇水，可能加重烂根风险。",
+            "diffs": [
+              { "label": "表象症状", "value": "叶片打蔫（相同）", "state": "match" },
+              { "label": "盆土湿度", "value": "仍然潮湿（冲突！）", "state": "mismatch" },
+              { "label": "例外规则", "value": "已触发警告", "state": "mismatch" }
+            ],
+            "notes": [
+              {
+                "kind": "适用条件",
+                "ref": "盆栽浇水指南 · rev 2",
+                "excerpt": "浇水仅适用于干土场景；湿土打蔫往往提示排水不畅或根系受损。",
+                "highlight": true
+              },
+              {
+                "kind": "反例记录",
+                "ref": "阳台烂根复盘",
+                "excerpt": "去年十月：土表仍湿时补水，4 天内根系明显发黑。",
+                "highlight": true
+              }
+            ],
+            "action": "先别急着浇水！检查底托是否积水、掂量盆重并观察根系状况。",
+            "open_question": "底盘是否积水？或者配土已经板结不透气？"
+          },
+          {
+            "label": "尚未确认土壤情况",
+            "tone": "unknown",
+            "verdict_tag": "缺少关键观察",
+            "headline": "少一个观察，建议就会完全相反。",
+            "analysis": "只看“叶子打蔫”无法区分缺水与积水伤根。历史规则明确要求先核实盆土湿度，再决定下一步。",
+            "diffs": [
+              { "label": "表象症状", "value": "叶片打蔫（相同）", "state": "match" },
+              { "label": "盆土湿度", "value": "未知", "state": "missing" },
+              { "label": "判断门槛", "value": "需先补充观察", "state": "missing" }
+            ],
+            "notes": [
+              {
+                "kind": "核对规则",
+                "ref": "盆栽浇水指南 · rev 2",
+                "excerpt": "不要只凭叶子蔫就浇水，务必先确认土下 3 cm 的干湿状态。",
+                "highlight": true
+              }
+            ],
+            "action": "先用手指或木签探入土下 3 cm 确认湿度，再回来看建议。",
+            "open_question": "距离上次浇水过了几天？花盆拎起来感觉沉不沉？"
+          }
+        ]
+      },
+      {
+        "id": "http",
+        "label": "接口故障复盘",
+        "default_option": 1,
+        "has_comic": false,
+        "history_badge": "历史复盘 + 人工纠正",
+        "history_summary": "上季度：批处理同步遇到 HTTP 503，采用退避重试后顺利恢复。",
+        "question": "同步接口再次报错，这次还要重试吗？",
+        "options": [
+          {
+            "label": "HTTP 503 超时",
+            "tone": "ok",
+            "verdict_tag": "属于临时故障",
+            "headline": "退避重试符合过去的成功经验。",
+            "analysis": "HTTP 503 通常代表上游过载或短暂超时，与上季度记录属同类故障；只要确认接口幂等，可以做有限次退避重试。",
+            "diffs": [
+              { "label": "错误类型", "value": "HTTP 503（临时）", "state": "match" },
+              { "label": "幂等性确认", "value": "需先核对", "state": "missing" },
+              { "label": "重试上限", "value": "最多 3 次", "state": "match" }
+            ],
+            "notes": [
+              {
+                "kind": "历史复盘",
+                "ref": "同步故障记录 2026-03",
+                "excerpt": "上游 503 使用带抖动退避（1s / 4s / 12s），上限 3 次后恢复。",
+                "highlight": true
+              }
+            ],
+            "action": "确认请求具备幂等性，再执行有限次退避重试，超限则告警人工排查。",
+            "open_question": "是上游整体限流，还是仅当前分片出现波动？"
+          },
+          {
+            "label": "HTTP 400 参数校验错误",
+            "tone": "warn",
+            "verdict_tag": "人工纠正禁止盲目重试",
+            "headline": "参数错误反复重试没有任何意义。",
+            "analysis": "你保存的人工纠正明确要求：400/422 属于确定性参数校验错误，反复重试只会浪费配额、污染日志并掩盖真正的问题。",
+            "diffs": [
+              { "label": "错误类型", "value": "HTTP 400（确定性）", "state": "mismatch" },
+              { "label": "人工纠正", "value": "禁止重试 400/422", "state": "mismatch" },
+              { "label": "排查方向", "value": "比对请求体与契约", "state": "mismatch" }
+            ],
+            "notes": [
+              {
+                "kind": "人工纠正",
+                "ref": "接口重试规范 · user_correction",
+                "excerpt": "遇到 HTTP 400/422 参数校验错误立即停止重试，转查被拒绝字段和字段格式。",
+                "highlight": true
+              },
+              {
+                "kind": "旧复盘边界",
+                "ref": "同步故障记录 2026-03",
+                "excerpt": "退避重试策略仅针对 503/网络超时，不适用于客户端参数错误。",
+                "highlight": false
+              }
+            ],
+            "action": "立刻停止重试，记录脱敏后的错误字段名，对照最新接口契约核查请求体。",
+            "open_question": "上次成功同步以来，哪个字段改了格式或变成必填？"
+          },
+          {
+            "label": "尚未确认状态码",
+            "tone": "unknown",
+            "verdict_tag": "缺少错误分类",
+            "headline": "先分清临时故障还是参数错误。",
+            "analysis": "在不知道 HTTP 状态码之前，盲目套用重试容易掩盖坏请求，也可能放大上游压力。",
+            "diffs": [
+              { "label": "HTTP 状态码", "value": "未确认", "state": "missing" },
+              { "label": "故障分类", "value": "未知", "state": "missing" },
+              { "label": "安全原则", "value": "先查日志分类", "state": "match" }
+            ],
+            "notes": [
+              {
+                "kind": "排障清单",
+                "ref": "接口重试规范 · rev 1",
+                "excerpt": "开启重试前务必区分 503/超时 与 4xx 参数/鉴权拒绝。",
+                "highlight": true
+              }
+            ],
+            "action": "先查看脱敏后的响应状态码与错误类别，再决定走退避重试还是修复请求参数。",
+            "open_question": "请求是拿到了网关错误码，还是在返回响应头前就超时了？"
+          }
+        ]
+      },
+      {
+        "id": "photo",
+        "label": "摄影光线",
+        "default_option": 0,
+        "has_comic": false,
+        "history_badge": "拍摄记录 + 纠正",
+        "history_summary": "上次阴天拍人像：曝光加 +0.7 EV，肤色更通透干净。",
+        "question": "今天也要照上次一样把曝光加到 +0.7 EV 吗？",
+        "options": [
+          {
+            "label": "正午强光直射",
+            "tone": "warn",
+            "verdict_tag": "高光过曝风险",
+            "headline": "大光比正午硬提曝光容易冲白高光。",
+            "analysis": "阴天笔记的前提是光线平缓。正午直射属于大光比场景，你的人工纠正提醒先保护高光细节，不要盲目套用 +0.7 EV。",
+            "diffs": [
+              { "label": "光线反差", "value": "极强（冲突！）", "state": "mismatch" },
+              { "label": "人工纠正", "value": "避免过度提亮高光", "state": "mismatch" },
+              { "label": "高光警示", "value": "需核对直方图", "state": "missing" }
+            ],
+            "notes": [
+              {
+                "kind": "人工纠正",
+                "ref": "户外光线笔记 · user_correction",
+                "excerpt": "大光比正午拍摄不要过度提亮高光，优先按高光测光或移到开阔阴影下。",
+                "highlight": true
+              }
+            ],
+            "action": "开启高光溢出警示，先保守测光保住肤色和天空细节，或移步阴影处再拍。",
+            "open_question": "附近有没有均匀的开放阴影？是否需要反光板柔和暗部？"
+          },
+          {
+            "label": "阴天柔和光线",
+            "tone": "ok",
+            "verdict_tag": "光线条件匹配",
+            "headline": "柔和阴天与旧记录前提吻合。",
+            "analysis": "当前反差小、没有刺眼高光点，适度增加 +0.3 到 +0.7 EV 与你上次的拍摄经验相符。",
+            "diffs": [
+              { "label": "光线反差", "value": "平缓（吻合）", "state": "match" },
+              { "label": "高光风险", "value": "较低", "state": "match" },
+              { "label": "白平衡", "value": "顺手复核", "state": "missing" }
+            ],
+            "notes": [
+              {
+                "kind": "拍摄笔记",
+                "ref": "阴天人像实拍记录",
+                "excerpt": "云层均匀时动态范围充裕，+0.7 EV 能让肤色更明亮且不切云层。",
+                "highlight": true
+              }
+            ],
+            "action": "适度提亮曝光，同时留意天空细节与白平衡是否偏冷。",
+            "open_question": "云层是否快要散开、导致光线突然变硬？"
+          },
+          {
+            "label": "未查看直方图",
+            "tone": "unknown",
+            "verdict_tag": "缺少测光依据",
+            "headline": "先看直方图，再决定借不借用旧参数。",
+            "analysis": "曝光偏移值只有在反差与测光方式接近时才可复用。没看高光溢出前，直接照搬只是猜测。",
+            "diffs": [
+              { "label": "场景反差", "value": "未知", "state": "missing" },
+              { "label": "直方图", "value": "尚未核对", "state": "missing" },
+              { "label": "安全原则", "value": "先测再调", "state": "match" }
+            ],
+            "notes": [
+              {
+                "kind": "检查清单",
+                "ref": "户外光线笔记",
+                "excerpt": "复用旧拍摄参数前，先确认直方图右侧有没有贴边溢出。",
+                "highlight": true
+              }
+            ],
+            "action": "先查看实时直方图或斑马纹提示，再决定保高光还是适度提亮。",
+            "open_question": "画面里是否有反光路面或大面积白色衣物？"
+          }
+        ]
+      }
+    ]
+  },
+  "progressive": {
+    "eyebrow": "渐进式学习",
+    "title": "本地程序与宿主 AI 各司其职。",
+    "lead": "不用把整库一次性塞进对话。林迪助手让确定的本地代码处理繁琐整理，让宿主 AI 专注理解、推理与条件核对。",
+    "steps": [
+      { "title": "从一个问题开始", "desc": "明确研究目标，并设定允许阅读的笔记范围。" },
+      { "title": "选择核心笔记", "desc": "先选 2–3 篇高价值起始笔记，避免一开始贪多。" },
+      { "title": "探索相关知识", "desc": "本地程序解析链接、别名、标签与反向引用，不越权读排除正文。" },
+      { "title": "分批阅读和提炼", "desc": "去重与增量追踪让每一批上下文保持精炼、可复核。" },
+      { "title": "保存证据与经验", "desc": "将结论、条件、例外、反例与修订记录保存在本机。" },
+      { "title": "持续研究和应用", "desc": "保留未决问题与检查点，随着新实践不断校准。" }
+    ],
+    "local_tag": "本地 Python 程序（标准库）",
+    "local_title": "负责确定性的准备与持久化",
+    "local_items": [
+      "文件发现与五级严格权限控制",
+      "页面、别名、标签及块引用定位",
+      "与正文阅读解耦的本地关系建档",
+      "重复内容与多别名块去重",
+      "增量变更检查与纯哈希阅读覆盖追踪",
+      "批量资料准备、SQLite WAL 索引与备份恢复"
+    ],
+    "ai_tag": "宿主 AI 助手",
+    "ai_title": "负责理解、比较、推理与提炼",
+    "ai_items": [
+      "理解语境、细微差别与领域权衡",
+      "把旧案例与今天的真实条件逐项比对",
+      "提炼带证据支撑的判断、条件与例外",
+      "识别潜在矛盾、否定词与边界风险",
+      "提出值得继续深挖的新研究问题",
+      "给出分析建议，最终决定始终由你做出"
+    ],
+    "boundary_note": "全库关系建档 ≠ 全文学习；返回原文片段 ≠ AI 已经理解；渐进式学习由你按需触发，不是后台自主运行的守护进程。"
+  },
+  "ownership": {
+    "eyebrow": "跨 AI · 跨窗口 · 知识自主权",
+    "title": "换一个 AI，不用丢掉多年积累。",
+    "lead": "原始笔记始终保持只读。提炼后的知识保存在你本机的 SQLite（WAL）与派生 Markdown 里，可随时备份、核验与迁移。",
+    "flow_sources": "Markdown · Logseq · Tine · Obsidian",
+    "flow_store": "本地知识库（SQLite + MD）",
+    "flow_agents": "Codex · Gemini · Claude Code · CLI Agent",
+    "image": "icon-handoff.png",
+    "image_alt": "蓝色 AI 机器人与紫色 AI 机器人并排微笑，象征跨 Agent 共享本地知识库",
+    "image_caption": "不同 AI 客户端，共享同一份属于你的本地知识库。",
+    "points": [
+      { "title": "不锁定单一 AI 服务商", "desc": "你可以随时更换模型客户端，无需把多年研究困在某个平台的聊天历史里。" },
+      { "title": "用户掌控阅读权限", "desc": "五类权限（core / progressive / reference / catalog_only / exclude）严格隔离。排除内容不读、不存、不计数、不回显。" },
+      { "title": "随时备份与迁移", "desc": "WAL 安全备份压缩包与位移不变签名，让换机和恢复更安心。" },
+      { "title": "可核验的修订与纠正", "desc": "乐观锁（--expected-rev）与非破坏性撤回，保护历史经验不被静默覆盖。" }
+    ]
+  },
+  "handoff": {
+    "title": "交互演示：AI A 保存 → 本地知识库 → AI B 接续",
+    "notice": "模拟预设流程 · 非实时调用 AI",
+    "step1_btn": "1. 让 AI A 保存经验",
+    "step2_btn": "2. 切换到 AI B 接续",
+    "reset_btn": "重置",
+    "toast_saved": "经验与检查点已保存至本地知识库",
+    "toast_resumed": "AI B 已从检查点恢复研究成果",
+    "agent_a": {
+      "name": "AI A",
+      "role": "研究会话 #1",
+      "text": "正在整理接口故障笔记… 发现关键区别：HTTP 503 可以退避重试，但 HTTP 400 参数校验错误不要盲目重试。尚有待核问题：确认批写入接口是否幂等。",
+      "saved_text": "已将结论、条件、人工纠正标记与待核问题写入本地知识库，当前窗口已关闭。"
+    },
+    "store": {
+      "name": "本地知识库",
+      "empty": "等待 AI A 保存提炼后的经验与任务检查点…",
+      "saved_fields": [
+        { "k": "研究结论（候选 / rev 1）", "v": "仅对 HTTP 503 做有限重试；遇到 400/422 立即停止。" },
+        { "k": "适用条件 / 例外", "v": "503 = 临时超时 · 400 = 确定性参数错误。" },
+        { "k": "待核问题", "v": "确认批写入接口是否满足幂等性。" },
+        { "k": "原始聊天记录", "v": "不自动搬运 —— 仅保存结构化成果与来源。" }
+      ]
+    },
+    "agent_b": {
+      "name": "AI B",
+      "role": "全新窗口 · 另一家 AI 客户端",
+      "waiting": "全新会话，完全没有 AI A 刚才的聊天上下文。",
+      "resumed_text": "执行只读 resume --mode daily --with-handoff，成功找回 HTTP 503 vs 400 规则、适用条件与待核幂等问题 —— 无需用户从头再解释背景。"
+    },
+    "limit_note": "边界说明：跨 AI 接续的是已保存的知识、证据链接和任务检查点；完整聊天记录不会自动迁移。"
+  },
+  "comparison": {
+    "eyebrow": "定位对比",
+    "title": "与通用 Agent 记忆工具的设计重点有什么不同。",
+    "lead": "不同工具各有擅长场景，下表仅客观对比设计重点，不贬低其他开源项目，也不做未经证实的唯一性或领先性宣传。",
+    "col_dim": "维度",
+    "col_general": "通用 Agent 记忆（常见重点）",
+    "col_lindy": "林迪助手（设计重点）",
+    "rows": [
+      { "dim": "核心目标", "general": "跨会话记住对话事实、偏好与工作状态", "lindy": "基于多年个人笔记培养垂直领域个人专家助手" },
+      { "dim": "知识起点", "general": "持续对话与 Agent 运行日志", "lindy": "用户自有只读 Markdown 笔记库 + 对话经验沉淀" },
+      { "dim": "沉淀对象", "general": "事实片段、偏好、精简任务摘要", "lindy": "判断方法、适用条件、例外、反例、证据与人工纠正" },
+      { "dim": "学习方式", "general": "自动捕获会话或后台摘要提炼", "lindy": "目标驱动、授权范围内的渐进式学习" },
+      { "dim": "资料结构", "general": "扁平记忆条目或单一存储", "lindy": "多格式笔记库（Logseq / Tine / Obsidian / Markdown）与关系建档" },
+      { "dim": "来源追踪", "general": "常以简短摘要为主", "lindy": "来源页、块 UUID、乐观锁修订与图片 SHA-256 追踪" },
+      { "dim": "跨窗口接续", "general": "召回过往聊天事实", "lindy": "任务检查点、纯哈希覆盖缓存与紧凑接力恢复" },
+      { "dim": "长期方向", "general": "更稳定的通用记忆体验", "lindy": "专业研究、矛盾发现与人工主导的长期校准（Level 4–6）" }
+    ],
+    "footnote": "实际使用中，很多工作流也可以将通用记忆与基于笔记的个人专家库互补使用。"
+  },
+  "capabilities": {
+    "eyebrow": "产品核心能力（v0.6.1）",
+    "title": "轻量、透明、可长期信赖。",
+    "lead": "核心仅依赖 Python 3.10+ 标准库与内置 SQLite —— 无需云端托管、常驻后台或重型数据库。",
+    "groups": [
+      {
+        "tag": "01 · 研究与学习",
+        "title": "让散落多年的笔记稳步派上用场",
+        "items": [
+          { "title": "个人领域专家助手", "desc": "围绕你的专业方法、案例与权衡取舍开展持续学习。" },
+          { "title": "渐进式知识学习", "desc": "支持 overview / focused / deep / incremental 分批准备，不必整库粘贴。" },
+          { "title": "多格式 Markdown 适配", "desc": "支持 Logseq（文件版）、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合库。" },
+          { "title": "本地关系建档", "desc": "可选 index-auth 独立授权，仅建立链接/别名/标签结构，不等于读正文。" }
+        ]
+      },
+      {
+        "tag": "02 · 准确与证据",
+        "title": "让经验的细微边界经得起时间检验",
+        "items": [
+          { "title": "混合检索与可选离线模型", "desc": "内置 SQLite FTS5 + 稀疏线索；可选离线 bge-m3 INT8 ONNX（需同意，闲置 30 分钟自动释放）。" },
+          { "title": "证据、来源、条件与例外", "desc": "一等字段绑定主来源、多角色补充证据与块 UUID。" },
+          { "title": "人工纠正与历史修订", "desc": "强制乐观锁（--expected-rev）与非破坏性 retract，防止旧经验被误覆盖。" },
+          { "title": "图片变更提醒", "desc": "通过 SHA-256 指纹追踪已学习图片变化，必要时提醒人工复核。" }
+        ]
+      },
+      {
+        "tag": "03 · 控制与可迁移",
+        "title": "数据始终在你手里",
+        "items": [
+          { "title": "五级权限管理", "desc": "排除页面不读、不存、不计数、不回显，撤权即时隔离。" },
+          { "title": "低开销上下文组织", "desc": "共享块去重、边界分页与纯哈希覆盖缓存，不缓存笔记原文。" },
+          { "title": "研究进度接续", "desc": "单次 resume --with-handoff 恢复环境状态、检查点与相关召回。" },
+          { "title": "备份与迁移", "desc": "WAL 安全 ZIP 导出/恢复，支持跨机器平滑迁移。" }
+        ]
+      }
+    ],
+    "boundary_title": "诚实声明：林迪助手不是什么",
+    "boundary_items": [
+      "不是独立大模型 —— 不内置或训练模型权重，也不能完整克隆用户人格。",
+      "不承诺无限上下文、永久零遗忘或 100% 召回准确率。",
+      "不等于所有 AI 推理都离线 —— 存储与索引在本机，但发给云端 AI 客户端的片段受该服务商政策约束。",
+      "未内置通用 PDF / 网页阅读引擎 —— 可搭配外部工具读取，但知识存储仍需绑定有效图谱来源页。",
+      "不是后台常驻服务 —— 不会未经授权自动扫描私人笔记或自动下载模型。",
+      "不支持纯数据库版 Logseq（db.sqlite）；桌面 Skill 联接已在 Windows 10/11 充分实测（macOS/Linux 核心为纯标准库）。"
+    ]
+  },
+  "roadmap": {
+    "eyebrow": "长期能力成长路线",
+    "title": "Level 1–6 能力演进旅程。",
+    "lead": "沿纸飞机轨迹看清：哪些能力已经可用，哪些仍是长期核心研究目标。",
+    "note": "概念区分：Level 1–6 是产品长期能力路线，不同于日常召回时的 L0–L3 检索层级。",
+    "link_label": "查看 GitHub 完整路线图 ROADMAP.zh-CN.md",
+    "levels": [
+      { "code": "LEVEL 1", "tier": "done", "status": "基础已实现", "title": "知识保存", "summary": "长期保存知识、经验、决定、人工纠正与来源证据，真实效果持续验证中。" },
+      { "code": "LEVEL 2", "tier": "done", "status": "基础已实现", "title": "知识检索", "summary": "随着库变大，借助 FTS5、稀疏线索、分层召回与可选离线 BGE-M3 低成本找回相关经验。" },
+      { "code": "LEVEL 3", "tier": "done", "status": "基础已实现", "title": "知识继承与关联", "summary": "跨聊天窗口与不同 AI 共享已沉淀成果、结构关联与任务检查点。" },
+      { "code": "LEVEL 4", "tier": "foundation", "status": "基础就绪", "title": "个人知识研究与应用", "summary": "结合适用条件、例外、反例与原文辅助解决新问题；最终质量依赖资料和你选用的 AI。" },
+      { "code": "LEVEL 5", "tier": "goal", "status": "长期目标", "title": "主动认知辅助", "summary": "在合适时机提醒遗漏的反例、新旧笔记矛盾与认知盲区，同时避免无关打扰。" },
+      { "code": "LEVEL 6", "tier": "goal", "status": "长期目标", "title": "持续反馈与认知进化", "summary": "由人工主导，靠真实结果、新证据与纠正持续校准认知、减少错误复发 —— 非全自动训练。" }
+    ]
+  },
+  "quickstart": {
+    "eyebrow": "快速开始",
+    "title": "10 秒跑通示例，无需交出任何私人笔记。",
+    "lead": "先在自动清理的临时目录体验虚构园艺笔记，再按需将完整仓库联接到你的 AI 客户端。",
+    "tabs": {
+      "demo": "1. 示例体验",
+      "install": "2. 安装 Skill",
+      "ai": "3. 让你的 AI 帮你安装"
+    },
+    "os_win": "Windows",
+    "os_unix": "macOS / Linux",
+    "copy_cmd": "复制命令",
+    "copy_prompt": "复制提示词",
+    "demo_desc": "需要 Git（或下载源码 ZIP）与 Python 3.10+。会在独立临时目录中用虚构笔记走通 9 步闭环，结束后自动清理。",
+    "install_desc": "仅保留一份完整仓库物理真源，用联接脚本挂入 Codex、Antigravity、Gemini CLI 或 Claude Code。",
+    "install_note": "重要提醒：不要只复制单个 SKILL.md，也不要单独依赖 npx skills add —— 通用 Skill 安装器会遗漏配套的 lindy_assistant/ Python 核心包。",
+    "ai_title": "把这段提示词交给能执行本地命令的 AI 客户端",
+    "ai_desc": "适用于能读文件并运行终端命令的 AI。提示词明确限定了授权边界，安装验证期间不会碰你的私人资料。",
+    "ai_prompt": "请从 https://github.com/EllisMorrow/LindyAssistant 安装并验证林迪助手：先阅读 docs/AGENT-SETUP.zh-CN.md 和 docs/INSTALLATION.zh-CN.md，克隆完整仓库（切勿只复制 SKILL.md），用 scripts/install.py 建立联接，再在临时目录跑通 scripts/demo.py --lang zh-CN。未经我明确许可，不要扫描我的私人笔记、不要下载任何语义模型，也不要扩大权限。",
+    "ai_boundary": "授权边界：执行前请先审阅 AI 给出的命令；首次体验与安装阶段无需授予私人笔记目录权限。",
+    "commands": {
+      "demo": {
+        "win": "git clone https://github.com/EllisMorrow/LindyAssistant.git\ncd LindyAssistant\npython scripts/demo.py --lang zh-CN",
+        "unix": "git clone https://github.com/EllisMorrow/LindyAssistant.git\ncd LindyAssistant\npython3 scripts/demo.py --lang zh-CN"
+      },
+      "install": {
+        "win": "# PowerShell（自动探测已支持的客户端）\n.\\install.ps1\n# 只读核验安装状态\npython scripts/setup_check.py",
+        "unix": "# macOS / Linux（核心纯标准库；桌面端联接未在维护者本机实测）\npython3 scripts/install.py --client auto\npython3 scripts/setup_check.py"
+      }
+    },
+    "links": {
+      "install": "完整安装指南",
+      "agent_setup": "AI 部署指南",
+      "source": "GitHub 源码",
+      "release": "最新 Release (v0.6.1)"
+    }
+  },
+  "faq": {
+    "eyebrow": "常见问题",
+    "title": "你想知道的，都在这里。",
+    "items": [
+      { "q": "它是一个什么软件？", "a": "它是一个 AI Skill，搭配同仓库的轻量级本地 Python 3.10+ 程序。它为你已有的 AI 客户端提供带权限控制的学习、召回、修订与跨窗口接续能力。" },
+      { "q": "它是独立 AI 模型吗？", "a": "不是。它不内置大语言模型，也不训练或微调模型权重。直接复用你现有的 Codex、Gemini / Antigravity、Claude Code 等客户端即可。" },
+      { "q": "是否免费？", "a": "完全免费开源，采用 GNU GPL v3.0 only（GPL-3.0-only）协议。该协议仅约束分发本程序代码时的义务，你的私人笔记与数据库始终归你私有。" },
+      { "q": "是否需要云端服务或账号？", "a": "林迪助手本身不需要账号、API Key、独立服务器或托管数据库，所有存储与索引都在你本机完成。" },
+      { "q": "我的笔记会不会被上传？", "a": "本官网不会读取或收集你的任何文件。在本地使用时 SQLite 与索引均留在硬盘上；但你授权发给云端 AI 客户端的片段，仍受该服务商隐私政策约束。" },
+      { "q": "可以使用哪些笔记软件？", "a": "关系索引支持 Logseq（文件版）、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合库；默认扫描覆盖 pages/ 与 journals/。不支持纯数据库版 Logseq（db.sqlite）。" },
+      { "q": "是否需要下载本地语义模型？", "a": "不是必需。基础模式只用标准库与 SQLite FTS5 + 稀疏线索。可选离线 Xenova/bge-m3 INT8 ONNX（约 586 MB + 约 150 MiB 隔离依赖）须经你同意才下载，闲置 30 分钟自动释放。" },
+      { "q": "能否更换 AI？", "a": "可以。将新客户端联接到同一份本地仓库与知识库即可接续已保存的知识与检查点；但上一个客户端里的完整聊天全文不会自动迁移。" },
+      { "q": "上下文满了怎么办？", "a": "先把提炼出的结论、证据来源和任务检查点保存到本机，新开窗口后用一条只读恢复命令就能接上进度，不必重头解释。" },
+      { "q": "支持 PDF 吗？", "a": "本项目未内置通用 PDF / 网页阅读引擎。你可以搭配外部工具（如 MCP/CLI）检索读取 PDF 或网页，但林迪助手存储知识时仍要求绑定有效图谱来源页。" },
+      { "q": "如何备份与迁移？", "a": "使用 WAL 安全的 backup-export / backup-restore 导出或恢复压缩包。由于程序与数据目录分离，升级与换机迁移都很省心。" },
+      { "q": "如何参与贡献？", "a": "请阅读仓库内的 CONTRIBUTING.md，欢迎提交 Issue 或 PR。提交流程中请勿附带私人笔记、真实本机路径或任何敏感数据。" }
+    ]
+  },
+  "footer": {
+    "tagline": "本地优先的个人知识与长期记忆工具。让你的专业经验始终属于你。",
+    "license": "GNU GPL v3.0 only (GPL-3.0-only)",
+    "col1_title": "项目",
+    "col1": [
+      { "label": "GitHub 仓库", "href": "https://github.com/EllisMorrow/LindyAssistant" },
+      { "label": "文档导航", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/QUICK-START.zh-CN.md" },
+      { "label": "安装说明", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/INSTALLATION.zh-CN.md" },
+      { "label": "版本发布 (Release)", "href": "https://github.com/EllisMorrow/LindyAssistant/releases" }
+    ],
+    "col2_title": "社区与协议",
+    "col2": [
+      { "label": "路线图", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md" },
+      { "label": "贡献指南", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md" },
+      { "label": "问题反馈 (Issues)", "href": "https://github.com/EllisMorrow/LindyAssistant/issues" },
+      { "label": "隐私与安全", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PRIVACY-AND-SECURITY.zh-CN.md" },
+      { "label": "开源许可证", "href": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE" }
+    ],
+    "honest_note": "零统计追踪、零广告、零外部 CDN。本页面所有互动演示均为浏览器本地预设场景，不调用 AI API，也不上传任何数据。"
+  }
+}
