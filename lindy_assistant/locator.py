@@ -1,11 +1,15 @@
-"""Shared subdirectory-safe page locator for Logseq/Tine graphs.
+"""Shared subdirectory-safe page locator for Logseq/Tine/Obsidian/Markdown graphs.
 
 Guarantees:
-- Supports pages/, journals/, and arbitrary nested subdirectories.
-- Handles Chinese, spaces, and special characters in filenames.
-- Prevents symlink/junction loops (followlinks=False + reparse check) and path escapes.
+- Uses `lindy_assistant/admission.py` as the SINGLE source of truth for directory & file admission
+  (prunes `.git`, `.obsidian`, `.trash`, `.sync`, `.stfolder`, `.stversions`, `.vscode`, `.idea`,
+  `.venv`, `__pycache__`, `node_modules`, `$RECYCLE.BIN`, `System Volume Information`, Logseq/Tine
+  internal dirs, dot-dirs, dot-files, symlinks/junctions, and Windows cloud placeholders BEFORE descending).
+- Supports `pages/`, `journals/`, arbitrary nested subdirectories, and optional custom dirs.
+- Handles Chinese, spaces, and special characters in filenames (never skips vault root if dot-prefixed).
 - Never silently picks or overwrites duplicate logical page names (explicit collision reporting).
-- Builds a reusable PageIndex per operation to avoid repeated full directory walks.
+- Deduplicates hardlinks pointing to the same physical inode when `st_nlink > 1`.
+- Embeds `admission_hash` in `PageIndex` cache (`version = 2`) so policy changes auto-invalidate stale caches.
 """
 from __future__ import annotations
 
@@ -13,6 +17,15 @@ import os
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .admission import (
+    AdmissionPolicy,
+    AdmissionStats,
+    classify_dir_admission,
+    classify_file_admission,
+    compute_admission_hash,
+    detect_suspect_dir_kind,
+)
 
 
 def _is_reparse_or_symlink(path: Path) -> bool:
@@ -23,7 +36,6 @@ def _is_reparse_or_symlink(path: Path) -> bool:
         return True
     if stat.S_ISLNK(st.st_mode):
         return True
-    # Windows NTFS reparse point attribute (covers junctions)
     file_attrs = getattr(st, "st_file_attributes", 0)
     reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
     return bool(file_attrs & reparse_flag)
@@ -43,6 +55,8 @@ class PageIndex:
     collisions: dict[str, list[Path]] = field(default_factory=dict)
     dir_mtimes: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    admission_stats: AdmissionStats = field(default_factory=AdmissionStats)
+    admission_hash: str = ""
 
     def sorted_items(self) -> list[tuple[str, Path]]:
         """Return sorted (logical_page_name, file_path) excluding ambiguous collisions."""
@@ -62,70 +76,139 @@ class PageIndex:
         return None, "not_found"
 
 
-def build_page_index(graph_dir: Path) -> PageIndex:
-    """Walk pages/ and journals/ recursively without following links/junctions."""
+def build_page_index(
+    graph_dir: Path,
+    *,
+    policy: AdmissionPolicy | None = None,
+    is_excluded_fn=None,
+) -> PageIndex:
+    """Walk `pages/`, `journals/`, and optional custom dirs using unified admission rules."""
     root = graph_dir.resolve()
-    index = PageIndex(graph_dir=root)
+    pol = policy or AdmissionPolicy()
+    adm_hash = compute_admission_hash(pol, vault_format="logseq")
+    index = PageIndex(graph_dir=root, admission_hash=adm_hash)
+    stats = index.admission_stats
     raw_hits: dict[str, list[Path]] = {}
     visited_dirs: set[tuple[int, int]] = set()
+    seen_hardlinks: set[tuple[int, int]] = set()
+
+    def _scan_dir(cur: Path, rel_dir: str, prefix: str, root_section: str) -> None:
+        try:
+            cur_resolved = cur.resolve()
+            if not _is_within_root(cur_resolved, root):
+                index.warnings.append(f"escape_blocked:{root_section}")
+                return
+            st_d = os.stat(cur_resolved)
+            dir_key = (st_d.st_dev, st_d.st_ino)
+            if dir_key != (0, 0) and dir_key in visited_dirs:
+                index.warnings.append(f"dir_cycle_skipped:{cur_resolved.name}")
+                return
+            visited_dirs.add(dir_key)
+            index.dir_mtimes[rel_dir] = st_d.st_mtime_ns
+        except OSError:
+            return
+
+        subdirs: list[tuple[str, Path, str]] = []
+        try:
+            with os.scandir(cur_resolved) as it:
+                for entry in it:
+                    name = entry.name
+                    try:
+                        st_e = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    rel_child = f"{rel_dir}/{name}"
+                    child_excl = bool(is_excluded_fn is not None and (is_excluded_fn(rel_child, name) or is_excluded_fn(rel_child[:-3] if name.lower().endswith(".md") else rel_child, name[:-3] if name.lower().endswith(".md") else name)))
+                    if stat.S_ISDIR(st_e.st_mode):
+                        ok_d, reason_d = classify_dir_admission(
+                            name, rel_child, st_e, vault_format="logseq", policy=pol
+                        )
+                        if not ok_d:
+                            if not child_excl:
+                                stats.record_dir_skip(reason_d)
+                                if reason_d == "link_dir":
+                                    stats.links_skipped += 1
+                                    index.warnings.append("link_dir_skipped")
+                            continue
+                        child_path = cur_resolved / name
+                        if not child_excl:
+                            suspect_d = detect_suspect_dir_kind(child_path, name, rel_child)
+                            if suspect_d == "nested_vault":
+                                stats.suspect_nested_vaults.append(rel_child)
+                            elif suspect_d == "suspect_backup":
+                                stats.suspect_backup_dirs.append(rel_child)
+                            elif suspect_d == "ai_export_or_derived":
+                                stats.suspect_ai_export_dirs.append(rel_child)
+                        subdirs.append((rel_child, child_path, name))
+                        continue
+
+                    ok_f, reason_f, suspect_f = classify_file_admission(
+                        name, rel_child, st_e, policy=pol
+                    )
+                    if not child_excl:
+                        if suspect_f == "conflict_file":
+                            stats.suspect_conflict_files += 1
+                        elif suspect_f == "temp_file":
+                            stats.suspect_temp_files += 1
+                    if not ok_f:
+                        if not child_excl:
+                            if reason_f != "non_markdown":
+                                stats.record_file_skip(reason_f)
+                            if reason_f == "link_file":
+                                stats.links_skipped += 1
+                                index.warnings.append("link_file_skipped")
+                            elif reason_f == "cloud_placeholder":
+                                stats.cloud_placeholders += 1
+                        continue
+
+                    # Deduplicate hardlinks pointing to the same physical inode
+                    if getattr(st_e, "st_nlink", 1) > 1 and st_e.st_ino != 0:
+                        ik = (st_e.st_dev, st_e.st_ino)
+                        if ik in seen_hardlinks:
+                            stats.hardlink_duplicates += 1
+                            stats.record_file_skip("hardlink_duplicate")
+                            continue
+                        seen_hardlinks.add(ik)
+
+                    fpath = cur_resolved / name
+                    logical = f"{prefix}{fpath.stem}"
+                    raw_hits.setdefault(logical, []).append(fpath)
+        except OSError:
+            return
+
+        for sub_rel, sub_path, _sub_name in sorted(subdirs, key=lambda x: x[0]):
+            _scan_dir(sub_path, sub_rel, prefix, root_section)
 
     def _walk_section(section_name: str, prefix: str) -> None:
-        section_dir = root / section_name
-        if not section_dir.is_dir() or _is_reparse_or_symlink(section_dir):
+        rel_sec = section_name.replace("\\", "/").strip("/")
+        if not rel_sec or ".." in rel_sec.split("/") or "." in rel_sec.split("/"):
             return
-        for dirpath, dirnames, filenames in os.walk(section_dir, topdown=True, followlinks=False):
-            cur = Path(dirpath)
+        # Validate every segment of custom/built-in section against admission rules BEFORE entering!
+        cur_p = root
+        parts_s = rel_sec.split("/")
+        cum: list[str] = []
+        for seg in parts_s:
+            cum.append(seg)
+            cur_p = cur_p / seg
+            if not cur_p.is_dir():
+                return
             try:
-                cur_resolved = cur.resolve()
-                if not _is_within_root(cur_resolved, root):
-                    dirnames[:] = []
-                    index.warnings.append(f"escape_blocked:{section_name}")
-                    continue
-                st = os.stat(cur_resolved)
-                dir_key = (st.st_dev, st.st_ino)
-                if dir_key != (0, 0) and dir_key in visited_dirs:
-                    dirnames[:] = []
-                    index.warnings.append(f"dir_cycle_skipped:{cur_resolved.name}")
-                    continue
-                visited_dirs.add(dir_key)
-                try:
-                    rel_d = str(cur_resolved.relative_to(root)).replace("\\", "/")
-                    index.dir_mtimes[rel_d] = st.st_mtime_ns
-                except ValueError:
-                    pass
+                st_s = os.lstat(cur_p)
             except OSError:
-                dirnames[:] = []
-                continue
+                return
+            ok_s, _rs = classify_dir_admission(seg, "/".join(cum), st_s, vault_format="logseq", policy=pol)
+            if not ok_s:
+                return
+        if _is_reparse_or_symlink(cur_p) or not _is_within_root(cur_p, root):
+            return
+        _scan_dir(cur_p, rel_sec, prefix, section_name)
 
-            # Prune symlink / junction subdirectories before descending
-            safe_dirs: list[str] = []
-            for d in sorted(dirnames):
-                child = cur / d
-                if _is_reparse_or_symlink(child):
-                    index.warnings.append(f"link_dir_skipped:{d}")
-                    continue
-                safe_dirs.append(d)
-            dirnames[:] = safe_dirs
-
-            for fname in sorted(filenames):
-                if not fname.lower().endswith(".md"):
-                    continue
-                fpath = cur / fname
-                if _is_reparse_or_symlink(fpath):
-                    index.warnings.append(f"link_file_skipped:{fname}")
-                    continue
-                try:
-                    resolved_file = fpath.resolve()
-                except OSError:
-                    continue
-                if not _is_within_root(resolved_file, root):
-                    index.warnings.append(f"escape_file_blocked:{fname}")
-                    continue
-                logical = f"{prefix}{fpath.stem}"
-                raw_hits.setdefault(logical, []).append(resolved_file)
-
-    _walk_section("pages", "")
-    _walk_section("journals", "journals/")
+    page_sections = list(dict.fromkeys(["pages", *pol.extra_page_dirs]))
+    journal_sections = list(dict.fromkeys(["journals", *pol.extra_journal_dirs]))
+    for ps in page_sections:
+        _walk_section(ps, "")
+    for js in journal_sections:
+        _walk_section(js, "journals/")
 
     for logical, paths in sorted(raw_hits.items()):
         unique_paths = list(dict.fromkeys(paths))
@@ -158,7 +241,8 @@ def save_page_index_cache(cache_file: Path, graph_id: str, index: PageIndex) -> 
     from .fsutil import atomic_write_json
 
     payload = {
-        "version": 1,
+        "version": 2,
+        "admission_hash": index.admission_hash or compute_admission_hash(vault_format="logseq"),
         "graph_id": graph_id,
         "graph_dir": str(index.graph_dir),
         "built_at": time.time(),
@@ -176,16 +260,25 @@ def save_page_index_cache(cache_file: Path, graph_id: str, index: PageIndex) -> 
         pass
 
 
-def load_page_index_cache(cache_file: Path, graph_id: str, graph_dir: Path) -> PageIndex | None:
-    """Load cached PageIndex if valid for this graph_id & graph_dir (never throws on corrupt cache)."""
+def load_page_index_cache(
+    cache_file: Path,
+    graph_id: str,
+    graph_dir: Path,
+    *,
+    policy: AdmissionPolicy | None = None,
+) -> PageIndex | None:
+    """Load cached PageIndex if valid for this graph_id, graph_dir & admission_hash."""
     import json
 
     if not cache_file.is_file():
         return None
     root = graph_dir.resolve()
+    expected_adm = compute_admission_hash(policy, vault_format="logseq")
     try:
         data = json.loads(cache_file.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("version") != 1 or data.get("graph_id") != graph_id:
+        if not isinstance(data, dict) or data.get("version") != 2 or data.get("graph_id") != graph_id:
+            return None
+        if data.get("admission_hash") != expected_adm:
             return None
         if os.path.normcase(str(Path(str(data.get("graph_dir", ""))).resolve())) != os.path.normcase(str(root)):
             return None
@@ -194,7 +287,6 @@ def load_page_index_cache(cache_file: Path, graph_id: str, graph_dir: Path) -> P
         collisions_raw = data.get("collisions") or {}
         if not isinstance(rel_paths_raw, dict) or not isinstance(dir_mtimes_raw, dict) or not isinstance(collisions_raw, dict):
             return None
-        # Validate directory mtimes: catches ANY added/removed/renamed/duplicate file or new subdir instantly!
         for rel_d, saved_ns in dir_mtimes_raw.items():
             d_path = root / str(rel_d)
             try:
@@ -203,7 +295,7 @@ def load_page_index_cache(cache_file: Path, graph_id: str, graph_dir: Path) -> P
             except (OSError, ValueError):
                 return None
         root_norm = os.path.normcase(str(root))
-        idx = PageIndex(graph_dir=root)
+        idx = PageIndex(graph_dir=root, admission_hash=expected_adm)
         idx.dir_mtimes = {str(k): int(v) for k, v in dir_mtimes_raw.items()}
         for logical, rel in rel_paths_raw.items():
             rel_s = str(rel).replace("/", os.sep)
@@ -231,10 +323,11 @@ def resolve_with_cache(
     force_fresh: bool = False,
     *,
     write_cache: bool = True,
+    policy: AdmissionPolicy | None = None,
 ) -> tuple[PageIndex, str]:
     """Return (PageIndex, index_source) using cached index when safe, else fresh walk + cache refresh."""
     if not force_fresh:
-        cached = load_page_index_cache(cache_file, graph_id, graph_dir)
+        cached = load_page_index_cache(cache_file, graph_id, graph_dir, policy=policy)
         if cached is not None:
             if page_name is None:
                 return cached, "cache"
@@ -244,7 +337,7 @@ def resolve_with_cache(
             if hit is not None and hit.is_file() and _is_within_root(hit, graph_dir) and not _is_reparse_or_symlink(hit):
                 return cached, "cache"
 
-    fresh = build_page_index(graph_dir)
+    fresh = build_page_index(graph_dir, policy=policy)
     if write_cache:
         save_page_index_cache(cache_file, graph_id, fresh)
     return fresh, "fresh"

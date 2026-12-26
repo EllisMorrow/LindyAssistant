@@ -1,6 +1,6 @@
 # AGENTS.md — Agent Entry & Routing Guide
 
-> **Positioning**: Lindy Assistant (`v0.6.1`, schema `v11`, `REL_INDEX_VERSION=1`, `GPL-3.0-only`) is an **AI Skill paired with a lightweight local Python runtime** for personal long-term knowledge and memory (CLI works standalone; no built-in LLM; copying `SKILL.md` alone does not run).  
+> **Positioning**: Lindy Assistant (`v0.7.0`, schema `v11`, `REL_INDEX_VERSION=1`, `GPL-3.0-only`) is an **AI Skill paired with a lightweight local Python runtime** for personal long-term knowledge and memory (CLI works standalone; no built-in LLM; copying `SKILL.md` alone does not run).  
 > Keep this file short. Identify your role and load **only** the docs you need.  
 > **Bilingual docs**: English primary `*.md` · Simplified Chinese `*.zh-CN.md` (load only one language of `LEARNING_GUIDE` per session; glossary: [docs/GLOSSARY-AND-I18N.md](docs/GLOSSARY-AND-I18N.md)).
 
@@ -33,4 +33,4 @@
 - Bilingual docs check: `python scripts/check_i18n_docs.py`
 - Privacy & model-weight check: `python scripts/privacy_check.py --staged --check-identity` (hook: `git config --local core.hooksPath .githooks`; never use `--no-verify`)
 - Core regression spot-checks: `python tests/test_p0_loop.py` · `python tests/test_p3_3.py` · `python tests/test_p3_3_4.py`
-- Full suite: run all `54` synthetic test suites (`tests/test_*.py`, isolated temp dirs)
+- Full suite: run all `55` synthetic test suites (`tests/test_*.py`, isolated temp dirs)

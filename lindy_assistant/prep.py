@@ -418,6 +418,16 @@ def _collect_existing_knowledge(
     except sqlite3.OperationalError:
         return out
 
+    stale_pages: set[str] = set()
+    try:
+        for (sp_st,) in conn.execute(
+            f"SELECT page FROM catalog_state WHERE graph_id = ? AND page IN ({ph}) AND status = 'stale'",
+            (graph_id, *allowed),
+        ).fetchall():
+            stale_pages.add(str(sp_st))
+    except sqlite3.OperationalError:
+        stale_pages = set()
+
     vis_cache: dict[str, bool] = {}
     for sp, kid, title, kind, status, rev, cond_j, exc_j in rows:
         kid_s = str(kid)
@@ -437,15 +447,20 @@ def _collect_existing_knowledge(
             continue
         conds = json.loads(cond_j or "[]") if isinstance(cond_j, str) else []
         excs = json.loads(exc_j or "[]") if isinstance(exc_j, str) else []
-        out.setdefault(str(sp), []).append({
+        sp_s = str(sp)
+        rec: dict[str, object] = {
             "id": kid_s[:8],
+            "full_id": kid_s,
             "title": str(title),
             "kind": str(kind),
             "status": str(status),
             "rev": int(rev or 1),
             "cond_count": len(conds),
             "exc_count": len(excs),
-        })
+        }
+        if sp_s in stale_pages:
+            rec["source_stale"] = True
+        out.setdefault(sp_s, []).append(rec)
     return out
 
 
@@ -861,7 +876,7 @@ def prepare_research_batch(
             if imgs:
                 entry["image_status"] = imgs
             if ex_k:
-                entry["existing_knowledge"] = ex_k
+                entry["existing_knowledge"] = [{k: v for k, v in it.items() if k != "full_id"} for it in ex_k]
 
             rh = build_read_relation_hints(paths, graph_id, pname, rules, policy=policy)
             if rh and (
@@ -1130,8 +1145,51 @@ def prepare_research_batch(
         }
         if not compact:
             out["count"] = len(results)
+        # Build compact `evidence_pack` summary strictly for pages returned in THIS chunk!
+        ep_corrections: list[dict[str, object]] = []
+        ep_judgments: list[dict[str, object]] = []
+        ep_stale: list[dict[str, object]] = []
+        seen_ep_ids: set[str] = set()
+        emitted_page_names = {str(r.get("page") or "") for r in results if r.get("page")}
+        for sp_k, items_k in existing_k.items():
+            if sp_k not in emitted_page_names:
+                continue
+            for it_k in items_k:
+                fid = str(it_k.get("full_id") or it_k.get("id") or "")
+                if fid in seen_ep_ids:
+                    continue
+                seen_ep_ids.add(fid)
+                if it_k.get("kind") == "manual_correction":
+                    mc_entry: dict[str, object] = {"id": it_k.get("id"), "title": it_k.get("title"), "rev": it_k.get("rev")}
+                    if it_k.get("status") == "stale":
+                        mc_entry["status"] = "stale"
+                    if it_k.get("source_stale"):
+                        mc_entry["source_stale"] = True
+                    ep_corrections.append(mc_entry)
+                elif it_k.get("status") == "stale" or it_k.get("source_stale"):
+                    st_entry: dict[str, object] = {"id": it_k.get("id"), "title": it_k.get("title"), "page": sp_k}
+                    if it_k.get("status") == "stale":
+                        st_entry["status"] = "stale"
+                    if it_k.get("source_stale"):
+                        st_entry["source_stale"] = True
+                    ep_stale.append(st_entry)
+                else:
+                    ep_judgments.append({"id": it_k.get("id"), "title": it_k.get("title"), "kind": it_k.get("kind"), "status": it_k.get("status"), "rev": it_k.get("rev"), "cond_count": it_k.get("cond_count", 0), "exc_count": it_k.get("exc_count", 0)})
+
         if shared_blocks:
             out["shared_blocks"] = shared_blocks
+        if ep_corrections or ep_judgments or ep_stale:
+            ep_obj: dict[str, object] = {}
+            if ep_corrections:
+                ep_obj["manual_corrections"] = ep_corrections
+            if ep_judgments:
+                ep_obj["existing_items"] = ep_judgments[:20]
+                if len(ep_judgments) > 20:
+                    ep_obj["existing_items_total"] = len(ep_judgments)
+                    ep_obj["existing_items_truncated"] = True
+            if ep_stale:
+                ep_obj["stale_items"] = ep_stale
+            out["evidence_pack"] = ep_obj
         if shared_blocks_truncated:
             out["shared_blocks_truncated"] = True
         if unexpanded_refs:

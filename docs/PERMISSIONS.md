@@ -77,6 +77,7 @@ The optional local rebuildable relation index (`<CACHE_ROOT>/relations_<graph_id
 - **Explicit `rules.catalog_only_pages`** (and `index_catalog_only_pages`) are **never** overridden by global `--allow-non-excluded-index`.
 - **Instant revocation & cleanup**: `index-auth --revoke` or `--mode catalog` blocks live exposure immediately, strips the derived DB, and runs `VACUUM` (never touches `state.db` or invalidates existing knowledge); `--purge` deletes the derived DB under lock.
 - **Hash-only incremental coverage cache (`v0.6.0`)**: `<CACHE_ROOT>/read_coverage_<graph_id>.json` stores only block-level SHA-256 hashes for already-authorized pages (never raw note text, `exclude`, or `catalog_only` pages); revoked pages are ignored and pruned immediately.
+- **Unified filesystem admission (`v0.7.0`)**: `lindy_assistant/admission.py` separates filesystem entry rules from `ScopeRules` and relation-index grants. Optional `admission_prefs[graph_id]` in `config.json` supports `extra_exclude_dirs`, `keep_dirs`, `keep_files`, `obsidian_config_dir`, `extra_page_dirs`, and `extra_journal_dirs`; `keep_dirs` can **never** override `.git`, symlinks/junctions, path escapes, or `ScopeRules.exclude`, and allowing discovery never widens AI body reading.
 
 ---
 

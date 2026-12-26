@@ -7,8 +7,12 @@ import pathlib
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import zlib
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from lindy_assistant import __version__ as LINDY_VERSION
 
 RUN = str(pathlib.Path(__file__).resolve().parent.parent / "LindyAssistant" / "run_lindy.py")
 
@@ -244,7 +248,7 @@ def run_all() -> None:
         assert rc_ts == 0
         rc, ho = _cli(["resume", "--mode", "daily", "--with-handoff", "--query", "soil", "--json"], data)
         assert rc == 0 and ho["ok"] is True and ho["mode"] == "handoff"
-        assert ho["env"]["version"] == "0.6.1"
+        assert ho["env"]["version"] == LINDY_VERSION
         assert ho["active_task"]["goal"] == "Test handoff"
         assert "resume" in ho and "key_items" in ho
 

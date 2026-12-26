@@ -1,6 +1,6 @@
 [English](ARCHITECTURE.md) · [简体中文](ARCHITECTURE.zh-CN.md)
 
-# 架构设计、模块职责与工具调度（`v0.6.0` / schema `v11` / `REL_INDEX_VERSION=1`）
+# 架构设计、模块职责与工具调度（`v0.7.0` / schema `v11` / `REL_INDEX_VERSION=1`）
 
 > **系统分工**：`LindyAssistant/SKILL.md` 提供 AI 操作规范入口，宿主 AI Agent 负责理解、推理与（按需）视觉分析，配套 `lindy_assistant/` Python 标准库程序负责存储、权限、检索、追溯与接力；SQLite 与 Markdown 保存用户长期资产；外部可选 CLI/MCP（如 Tine、Caelune、QuickKV 及保留兼容位 `lindy_engine` 的自有研究 CLI）按需编排。
 
@@ -10,7 +10,8 @@
 |---|---|
 | `lindy_assistant/paths.py` | `data_root`/`cache_root` 解析、`--trial` 与 `--data-root` 完全隔离、`instance_id` 维护、仓库内写入防护 |
 | `lindy_assistant/fsutil.py` | 原子文件替换（`atomic_write_text`）与可回收崩溃残留锁的短时合作文件锁（`file_lock`） |
-| `lindy_assistant/locator.py` | 共享页面定位器：递归遍历 `pages/`、`journals/` 与多级子目录；防联接循环与路径越界；同名冲突 `ambiguous`；基于 `dir_mtimes` 校验的 `PageIndex` 缓存 |
+| `lindy_assistant/admission.py` | 文件系统准入唯一真源（`v0.7.0`）：进入目录前剪枝内部/同步/系统目录（`.git`/`.obsidian`及自定义配置/`.trash`/`.sync`/`.stfolder`/`.stversions`/`.vscode`/`.idea`/`.venv`/`__pycache__`/`node_modules`/`$RECYCLE.BIN`/`System Volume Information`）、已确认 Logseq/Tine 内部目录（`logseq/bak`/`recycle`/`.recycle`/`version-files`/`.tine-trash`）与库根以下点前缀目录/文件；识别疑似备份、嵌套库、AI 导出、冲突副本、临时文件、Windows 云盘占位、硬链接与伪装二进制（绝不静默丢弃合法资料）。支持 `config.json` 中可选 `admission_prefs[graph_id]`。 |
+| `lindy_assistant/locator.py` | 共享页面定位器（`os.scandir`，`version=2` 缓存含 `admission_hash`）：统一委托 `admission.py` 过滤，递归遍历 `pages/`、`journals/` 与可选自定义目录，防联接循环与路径越界，硬链接去重，报告同名冲突 `ambiguous` |
 | `lindy_assistant/parser.py` | Logseq 大纲解析、块引用/嵌入受控展开（含深度/字符/展开预算）、附件路径提取与大页面大纲摘要 |
 | `lindy_assistant/prep.py` | 纯标准库研究材料准备（`v0.6.0`）：别名去重、共享块 UUID 单次展开至 `shared_blocks`、边界安全 Markdown 分块与分页、实时 `image_status`、已有知识汇总，以及纯哈希可重建覆盖缓存（`<cache_root>/read_coverage_<graph_id>.json`；零原文存储、撤权即清理）。 |
 | `lindy_assistant/md_parse.py` | 纯标准库多格式 Markdown 解析器（`v0.5.0`/`v0.6.0`）：自动跳过 Logseq 内部备份/回收目录（`logseq/bak`、`logseq/recycle`、`logseq/version-files`），图谱格式探测（`logseq_file`/`logseq_db`/`tine`/`obsidian`/`markdown`/`mixed`）、CommonMark §4.5/§4.7/§6.3 代码屏蔽、YAML Frontmatter 子集、Logseq/Tine 页面与块属性（兼容中英文逗号）、嵌套标签、双链/MD/嵌入/图片引用、删除线与角色提示 |

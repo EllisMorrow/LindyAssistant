@@ -10,10 +10,10 @@
 
 # Lindy Assistant
 
-**Give AI your experience. Grow a personal specialist grounded in your notes.**  
+**You’ve spent years building your expertise. Let your AI learn from it.**  
 *Your knowledge stays local, reviewable, and portable across AI agents.*
 
-[![Version](https://img.shields.io/badge/version-v0.6.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
+[![Version](https://img.shields.io/badge/version-v0.7.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.md)
@@ -112,23 +112,29 @@ One long research project can span **hundreds of notes, many conversations, fres
 
 ---
 
-## How It Differs from Ordinary AI Memory
+## Common Focus of General Agent Memory Tools vs. Lindy Assistant
 
-| Approach | Conditions & exceptions | Source & revision tracking | Local & portable | Cross-agent handoff | Zero-dep core |
-|---|:---:|:---:|:---:|:---:|:---:|
-| Ordinary chat memory | Rarely (flattened summaries) | Limited | Varies | No | — |
-| Raw keyword / grep search | No | File lines only | Yes | No | Yes |
-| Heavy cloud RAG platform | Usually chunk-only | Partial | No | Limited | No |
-| **Lindy Assistant** | **First-class fields & corrections** | **Multi-source, block IDs & image SHA-256** | **Yes (SQLite + MD)** | **Yes (shared store)** | **Yes (stdlib)** |
+Different tools overlap in features and make smart tradeoffs for different jobs. Below compares **design focus** — not superiority:
+
+| Dimension | General agent memory tools (typical focus) | Lindy Assistant (design focus) |
+|---|---|---|
+| **Core goal** | Remember chat facts & preferences across sessions | Cultivate a domain-focused personal specialist from years of notes |
+| **Knowledge starting point** | Ongoing conversations & agent logs | User-owned Markdown vaults (read-only) + dialogue lessons |
+| **What gets learned** | Snippets, preferences, task facts | Judgments, reasoning, conditions, exceptions, counterexamples & corrections |
+| **Learning style** | Automatic session capture or chat distillation | Goal-driven, permission-scoped progressive study |
+| **Source structure** | Flat memory store / single DB | Multi-format vaults (`Logseq`/`Tine`/`Obsidian`/`Markdown`) with unified admission |
+| **Conditions & evidence** | Often concise summaries | First-class conditions/exceptions, multi-source block IDs & image SHA-256 |
+| **Handoff & reuse** | Recalling prior facts | Task checkpoints, hash-only coverage cache & compact `evidence_pack` |
+| **Long-term direction** | Better general agent recall | Specialist research, contradiction checks & human-led calibration (Levels 4–6) |
 
 ---
 
-## Core Capabilities (`v0.6.1`) & Use Cases
+## Core Capabilities (`v0.7.0`) & Use Cases
 
 Useful anywhere **context flips the right answer** — professional research, software outage postmortems, long-term project decisions, personal study, photography, baking, or gardening.
 
-- **Multi-format vaults & relation index**: Pure-stdlib parsing for **Logseq (file-based)**, **Tine**, **Obsidian (v1.9+ YAML)**, generic **Markdown**, and **mixed** vaults *(rejects Logseq DB-only `db.sqlite`; skips `logseq/bak`, `logseq/recycle`, `logseq/version-files`)*. Opt-in `index-auth` separates local indexing from AI body reading — `exclude` always wins.
-- **Token-efficient batch prep & incremental coverage**: `read-batch` (`overview` / `focused` / `deep` / `incremental`, `--expand`, `--resolve-aliases`, `--goal`, `--force-full`, `--coverage-status`, `--max-chars`/`--cursor`, `--compact`) deduplicates shared blocks, warns on sensitive edits (negations/numbers/dates/conditions), reminds you to re-check image-text links when captions change, and uses a **hash-only** rebuildable coverage cache *(zero raw note text cached; revoked pages pruned immediately)*.
+- **Unified file admission & multi-format vaults**: A single pure-stdlib `admission.py` governs `scan` (plus read-only `scan --preview --details`), `read`, `read-batch`, `discover`, `index-build`, and Tine fallback — supporting **Logseq (file-based)**, **Tine** (verified `logseq/.tine-trash`), **Obsidian (v1.9+ YAML & custom config dirs)**, generic **Markdown**, and **mixed** vaults *(rejects Logseq DB-only `db.sqlite`; skips `.git`, `.obsidian`, `.trash`, `.sync`, `.stfolder`, `.stversions`, `.vscode`, `.idea`, `.venv`, `__pycache__`, `node_modules`, `$RECYCLE.BIN`, `System Volume Information`, `logseq/bak`, `logseq/recycle`, `logseq/.recycle`, `logseq/version-files`, `logseq/.tine-trash`, and dot-dirs/dot-files below vault root; never auto-drops `archive/` or legitimate backup-themed notes)*. Suspect backup dirs, nested vaults, conflict copies, temp files, cloud placeholders, hardlinks, and binary-disguised `.md` files are cleanly surfaced for review.
+- **Token-efficient batch prep & `evidence_pack`**: `read-batch` (`overview` / `focused` / `deep` / `incremental`, `--expand`, `--resolve-aliases`, `--goal`, `--force-full`, `--coverage-status`, `--max-chars`/`--cursor`, `--compact`) deduplicates shared blocks (preserving `usage_contexts`), emits a compact `evidence_pack` separating manual corrections, existing items, and stale items, warns on sensitive edits, reminds you to re-check image-text links when captions change, and uses a **hash-only** rebuildable coverage cache.
 - **Active memory, recall-first retrieval & safety**: Layered L0–L3 recall, dialogue memory (`--dialogue-source`), optional offline `bge-m3` INT8 ONNX hybrid search *(explicit consent before download, auto-unloads after 30 min idle)*, optimistic-locked revisions (`--expected-rev`), non-destructive `retract`, SHA-256 image tracking, and WAL-safe ZIP backup/restore.
 
 <details>

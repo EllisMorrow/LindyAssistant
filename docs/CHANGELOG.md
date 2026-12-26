@@ -4,6 +4,17 @@
 
 > Clean open-source baseline and concise release summary with SQLite schema compatibility notes.
 
+## v0.7.0 — Unified Filesystem Admission, Tine/Obsidian/Logseq Hygiene & `evidence_pack` (schema `v11` / `REL_INDEX_VERSION=1`)
+
+### Summary
+
+- **Single source of truth for filesystem admission (`lindy_assistant/admission.py`)**: Fixes the `locator.py` vs. `md_parse.py` inconsistency (`os.walk` with zero directory skipping vs. `os.scandir` skipping). Strictly separates 5 layers: filesystem admission, discovery metadata, structure indexing, AI body reading, and knowledge-source eligibility.
+- **Confirmed software-internal rules (pruned BEFORE descending)**: Skips `.git`, `.obsidian` (plus custom `obsidian_config_dir`), `.trash`, `.sync`, `.stfolder`, `.stversions`, `.vscode`, `.idea`, `.venv`, `__pycache__`, `node_modules`, `$RECYCLE.BIN`, `System Volume Information`, confirmed Logseq/Tine dirs (`logseq/bak`, `logseq/recycle`, `logseq/.recycle`, `logseq/version-files`, `logseq/.tine-trash`), and dot-dirs/dot-files below vault root (no `.well-known` carve-out; dot-prefixed vault root itself works cleanly; middle-dot filenames preserved). Never auto-excludes `archive/` or legitimate backup-themed notes.
+- **Suspect review, cache invalidation & Tine fallback guard**: Surfaces suspect backup dirs, nested vaults, AI-export/derived dirs (`knowledge/`), conflict files, temp files, Windows cloud placeholders (zero download), hardlinks, and binary-disguised `.md` files via read-only `scan --preview [--details]` (zero `exclude` name leaks). Embeds `admission_hash` in `PageIndex` cache (`version=2`) and `relations_<graph_id>.sqlite` `rules_hash` for automatic stale-cache invalidation. Blocks Tine CLI fallback on admission-blocked paths (`is_page_name_admitted`). Supports optional `admission_prefs[graph_id]` in `config.json` (`keep_dirs` can never override `.git`, symlinks, escapes, or `ScopeRules.exclude`).
+- **Compact `evidence_pack` in `read-batch`**: Zero-extra-query summary grouping `manual_corrections`, `existing_items`, and `stale_items` for the requested batch.
+- **Homepage comparison & tagline**: Updated "Common Focus of General Agent Memory Tools vs. Lindy Assistant" design-focus table without naming competitors.
+- **Tests**: Added `tests/test_v070_admission.py` (**`55`** isolated synthetic suites total). Zero `state.db` schema migration (`v11`).
+
 ## v0.6.1 — Research-Prep Reliability Hardening & Homepage Value Upgrade (schema `v11` / `REL_INDEX_VERSION=1`)
 
 ### Summary

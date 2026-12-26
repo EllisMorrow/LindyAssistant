@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from . import __schema_version__, __version__
+from .admission import is_page_name_admitted, load_admission_policy, looks_binary_file
 from .adapters import quickkv as quickkv_adapter
 from .adapters import tine as tine_adapter
 from .backup import _scan_text_for_secrets, export_backup, restore_backup, verify_backup
@@ -255,6 +256,8 @@ def _parse_and_validate_image_evidence(
     rules: ScopeRules | None,
     img_json: str | None,
     img_file: str | None,
+    *,
+    admission_policy=None,
 ) -> tuple[bool, list[ImageEvidence] | None, str]:
     """Parse & strictly verify caller-declared image evidence (anti-blind-hash, link-checked)."""
     if img_file is not None:
@@ -276,7 +279,7 @@ def _parse_and_validate_image_evidence(
     if not parsed:
         return True, [], "ok"
 
-    idx, _ = resolve_with_cache(graph_dir, graph_id, cache_file)
+    idx, _ = resolve_with_cache(graph_dir, graph_id, cache_file, policy=admission_policy)
     out: list[ImageEvidence] = []
     seen_rel: set[str] = set()
     for entry in parsed:
@@ -334,6 +337,8 @@ def _verify_live_source_freshness(
     conn,
     primary_only: bool,
     block_id: str = "",
+    *,
+    admission_policy=None,
 ) -> tuple[bool, str]:
     """Verify the actual source file (and block UUID / direct deps) has not changed since last scan.
 
@@ -348,7 +353,7 @@ def _verify_live_source_freshness(
     if row is None or row[0] not in ("core", "progressive"):
         return True, "defer_to_validate_source"
 
-    idx, _ = resolve_with_cache(graph_dir, graph_id, cache_file, page_name=source_page)
+    idx, _ = resolve_with_cache(graph_dir, graph_id, cache_file, page_name=source_page, policy=admission_policy)
     p_path, p_err = idx.resolve(source_page)
     if p_err == "ambiguous":
         return False, "source_ambiguous_rescan_required"
@@ -402,10 +407,10 @@ def _verify_live_source_freshness(
 
 
 def _filter_index_warnings(warnings: list[str], rules: ScopeRules) -> list[str]:
-    """Never leak excluded page names through ambiguous_page collision warnings."""
+    """Never leak excluded page/dir names through index warnings."""
     safe: list[str] = []
     for w in warnings:
-        if w.startswith("ambiguous_page:"):
+        if w.startswith(("ambiguous_page:", "link_dir_skipped:", "link_file_skipped:", "dir_cycle_skipped:")):
             parts = w.split(":", 2)
             if len(parts) >= 2 and not can_catalog(classify_page(parts[1], rules)):
                 continue
@@ -605,6 +610,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
     _add_data_args(p_scan)
     p_scan.add_argument("--force-recheck", action="store_true")
     p_scan.add_argument("--recheck-images", action="store_true")
+    p_scan.add_argument("--preview", action="store_true", help="Read-only admission health preview (zero DB/cache writes).")
+    p_scan.add_argument("--details", action="store_true", help="Include non-excluded suspect dir paths in --preview.")
     p_scan.add_argument("--json", action="store_true")
 
     p_imgh = sub.add_parser("image-hash")
@@ -1212,7 +1219,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
 
     if args.cmd == "scan":
         paths = resolve_paths(args.data_root, trial=args.trial)
-        ensure_dirs(paths)
+        if not args.preview:
+            ensure_dirs(paths)
         graph_dir, graph_id, gerr = resolve_graph_arg(paths, args.graph)
         if gerr or graph_dir is None or graph_id is None:
             return _print_graph_error(gerr or "invalid_graph", paths)
@@ -1223,8 +1231,44 @@ def _main_impl(argv: list[str] | None = None) -> int:
             return 2
 
         rules, persisted_scan_r, _ = _load_effective_rules(paths, graph_id, args.rules)
+        adm_pol = load_admission_policy(paths, graph_id)
+
+        def _is_scan_excl(rel_p: str, stem_p: str) -> bool:
+            norm_rel = rel_p.replace("\\", "/").strip("/")
+            return (not can_catalog(classify_page(norm_rel, rules))) or (not can_catalog(classify_page(stem_p, rules)))
+
+        page_index = build_page_index(graph_dir, policy=adm_pol, is_excluded_fn=_is_scan_excl)
+        if args.preview:
+            adm_stats = page_index.admission_stats
+            vis_pages = [p for p in page_index.pages if can_catalog(classify_page(p, rules))]
+            vis_coll = [p for p in page_index.collisions if can_catalog(classify_page(p, rules))]
+            prev_out: dict[str, object] = {
+                "ok": True,
+                "mode": "scan_preview",
+                "read_only": True,
+                "graph_id": graph_id,
+                "valid_pages": len(vis_pages),
+                "collision_count": len(vis_coll),
+                "admission_hash": page_index.admission_hash,
+                "admission": adm_stats.to_compact_dict(),
+            }
+            if args.details:
+                def _safe_dirs(lst: list[str]) -> list[str]:
+                    out_sd: list[str] = []
+                    for d in lst:
+                        d_norm = d.replace("\\", "/").strip("/")
+                        if _is_scan_excl(d_norm, d_norm.rsplit("/", 1)[-1]):
+                            continue
+                        out_sd.append(d)
+                    return out_sd[:50]
+                prev_out["suspect_dirs"] = {
+                    "backup_like": _safe_dirs(adm_stats.suspect_backup_dirs),
+                    "nested_vaults": _safe_dirs(adm_stats.suspect_nested_vaults),
+                    "ai_export_or_derived": _safe_dirs(adm_stats.suspect_ai_export_dirs),
+                }
+            print(json.dumps(prev_out, ensure_ascii=False, indent=2))
+            return 0
         conn = open_store(paths.state_db)
-        page_index = build_page_index(graph_dir)
         save_page_index_cache(paths.cache_root / f"page_index_{graph_id}.json", graph_id, page_index)
         cur_rules_hash = compute_rules_hash(rules)
         conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (f"rules_hash:{graph_id}", cur_rules_hash))
@@ -1464,6 +1508,16 @@ def _main_impl(argv: list[str] | None = None) -> int:
         new_page_names: set[str] = set()
 
         for name, md, state, mtime_ns, size_bytes in to_read:
+            if looks_binary_file(md):
+                failed_count += 1
+                page_index.admission_stats.binary_or_unreadable += 1
+                warnings.append("read_error:binary_disguised_md")
+                deps = mark_read_failed(conn, graph_id, name, state, "binary_disguised_md", commit=False)
+                read_failed_pages.add(name)
+                read_failed_pages.update(deps)
+                invalidated_pages.add(name)
+                invalidated_pages.update(deps)
+                continue
             try:
                 raw = md.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError) as exc:
@@ -1791,6 +1845,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "changed_files": img_check["changed_files"],
                 "missing_files": img_check["missing_files"],
             },
+            "admission": page_index.admission_stats.to_compact_dict(),
             "warnings": warnings,
         }, ensure_ascii=False))
         return 0 if (failed_count == 0 and not mass_missing_triggered) else 3
@@ -1807,7 +1862,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             print(json.dumps({"ok": False, "status": "denied", "error": "body_access_denied", "scope_state": state}, ensure_ascii=False))
             return 2
         cache_file = paths.cache_root / f"page_index_{gid}.json"
-        idx, _ = resolve_with_cache(graph_dir, gid, cache_file, page_name=args.page)
+        idx, _ = resolve_with_cache(graph_dir, gid, cache_file, page_name=args.page, policy=load_admission_policy(paths, gid))
         p_path, p_err = idx.resolve(args.page)
         if p_err == "ambiguous":
             print(json.dumps({"ok": False, "status": "ambiguous", "error": "ambiguous_page_name"}, ensure_ascii=False))
@@ -1848,9 +1903,10 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if not args.read_only and cli_r is None and persisted_r is not None:
             maybe_auto_refresh_relation_index(paths, graph_dir, gid, persisted_r, rel_pol, target_hint=args.page, read_only=False)
 
+        adm_pol_rd = load_admission_policy(paths, gid)
         cache_file = paths.cache_root / f"page_index_{gid}.json"
         page_index, index_source = resolve_with_cache(
-            graph_dir, gid, cache_file, page_name=args.page, force_fresh=args.fresh_index, write_cache=not args.read_only
+            graph_dir, gid, cache_file, page_name=args.page, force_fresh=args.fresh_index, write_cache=not args.read_only, policy=adm_pol_rd
         )
         md_path, md_err = page_index.resolve(args.page)
 
@@ -1873,7 +1929,17 @@ def _main_impl(argv: list[str] | None = None) -> int:
         # Smart hybrid routing (avoids double full reads):
         # - Explicit `tine`: always try Tine first.
         # - `auto`: use fast local Markdown when uniquely resolved; route to Tine only when missing locally.
-        should_try_tine = (args.reader == "tine") or (args.reader == "auto" and md_err == "not_found")
+        tine_adm_ok, tine_adm_reason = is_page_name_admitted(args.page, policy=adm_pol_rd)
+        if not tine_adm_ok and md_err == "not_found":
+            print(json.dumps({
+                "ok": False,
+                "status": "denied_by_admission",
+                "page": args.page,
+                "reason": tine_adm_reason,
+                "error": "page_blocked_by_admission_policy",
+            }, ensure_ascii=False))
+            return 2
+        should_try_tine = tine_adm_ok and ((args.reader == "tine") or (args.reader == "auto" and md_err == "not_found"))
         if should_try_tine:
             tine_exe_path: Path | None = Path(args.tine_exe) if args.tine_exe else get_tool_path(paths, "tine")
             if tine_exe_path is not None and tine_exe_path.exists():
@@ -2139,14 +2205,15 @@ def _main_impl(argv: list[str] | None = None) -> int:
         rel_pol = load_relation_policy(paths, gid)
         if use_smart and not args.read_only and cli_r is None and persisted_r is not None:
             maybe_auto_refresh_relation_index(paths, graph_dir, gid, persisted_r, rel_pol, read_only=False)
+        adm_pol_rb = load_admission_policy(paths, gid)
         cache_file = paths.cache_root / f"page_index_{gid}.json"
         page_index, index_source = resolve_with_cache(
-            graph_dir, gid, cache_file, page_name=None, force_fresh=args.fresh_index, write_cache=not args.read_only
+            graph_dir, gid, cache_file, page_name=None, force_fresh=args.fresh_index, write_cache=not args.read_only, policy=adm_pol_rb
         )
         # If any requested page is missing from cache, refresh once for the whole batch!
         if index_source == "cache" and any(p not in page_index.pages and p not in page_index.collisions for p in args.pages):
             page_index, index_source = resolve_with_cache(
-                graph_dir, gid, cache_file, page_name=None, force_fresh=True, write_cache=not args.read_only
+                graph_dir, gid, cache_file, page_name=None, force_fresh=True, write_cache=not args.read_only, policy=adm_pol_rb
             )
         if use_smart:
             from .prep import prepare_research_batch
@@ -2530,6 +2597,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             ok_img_ev, img_ev_to_pass, img_ev_err = _parse_and_validate_image_evidence(
                 graph_dir, gid, cache_file, eff_src_page, eff_r,
                 args.image_evidence_json, args.image_evidence_file,
+                admission_policy=load_admission_policy(paths, gid),
             )
         if not ok_img_ev:
             print(json.dumps({"ok": False, "result": img_ev_err}, ensure_ascii=False))
@@ -2549,7 +2617,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
                     return 2
         if not use_dlg:
             fresh_ok, fresh_reason = _verify_live_source_freshness(
-                graph_dir, gid, cache_file, eff_src_page, conn, primary_only=args.primary_only, block_id=eff_src_blk
+                graph_dir, gid, cache_file, eff_src_page, conn, primary_only=args.primary_only, block_id=eff_src_blk,
+                admission_policy=load_admission_policy(paths, gid),
             )
             if not fresh_ok:
                 conn.close()
@@ -2582,7 +2651,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
                     live_check_evs.append((sp, sblk))
         for ev_page, ev_blk in live_check_evs:
             ev_fresh_ok, ev_fresh_reason = _verify_live_source_freshness(
-                graph_dir, gid, cache_file, ev_page, conn, primary_only=args.primary_only, block_id=ev_blk
+                graph_dir, gid, cache_file, ev_page, conn, primary_only=args.primary_only, block_id=ev_blk,
+                admission_policy=load_admission_policy(paths, gid),
             )
             if not ev_fresh_ok:
                 conn.close()
@@ -2685,6 +2755,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             ok_img_ev, img_ev_to_pass, img_ev_err = _parse_and_validate_image_evidence(
                 graph_dir, gid, cache_file, eff_src_page, eff_r,
                 args.image_evidence_json, args.image_evidence_file,
+                admission_policy=load_admission_policy(paths, gid),
             )
         if not ok_img_ev:
             print(json.dumps({"ok": False, "result": img_ev_err}, ensure_ascii=False))

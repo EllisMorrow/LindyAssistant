@@ -4,6 +4,17 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.7.0 — 统一文件准入、多软件目录卫生治理与 `evidence_pack`（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+### 变更摘要
+
+- **文件准入唯一真源（`lindy_assistant/admission.py`）**：彻底修复 `locator.py`（旧 `os.walk` 无过滤）与 `md_parse.py`（`os.scandir` 过滤）的范围不一致问题；严格区分文件系统准入、发现级元数据、结构索引、AI 正文阅读与知识来源资格五层边界。
+- **进入目录前剪枝已确认内部目录**：默认跳过 `.git`/`.obsidian`（含自定义 `obsidian_config_dir`）/`.trash`/`.sync`/`.stfolder`/`.stversions`/`.vscode`/`.idea`/`.venv`/`__pycache__`/`node_modules`/`$RECYCLE.BIN`/`System Volume Information`、已确认 Logseq/Tine 内部目录（`logseq/bak`/`recycle`/`.recycle`/`version-files`/`.tine-trash`），以及库根以下点前缀目录和隐藏 `.md` 文件（取消 `.well-known` 特例；库根目录本身以点开头仍可用，文件名中间带点正常保留）。绝不误排 `archive/` 或含“备份/旧版”字样的合法笔记。
+- **疑似问题审阅、缓存自动失效与 Tine 回退防护**：新增纯只读 `scan --preview [--details]`（零写入、零 `exclude` 泄露），上报疑似备份目录、嵌套库、AI 导出/派生目录（`knowledge/`）、冲突副本、临时文件、Windows 云盘占位（不触发下载）、硬链接与伪装二进制 `.md`。`PageIndex` 缓存（升至 `version=2`）与关系索引策略哈希均纳入 `admission_hash`，规则变化自动失效重建。Tine 外部回退经 `is_page_name_admitted()` 拦截被禁路径。支持 `config.json` 中可选 `admission_prefs[graph_id]`（`keep_dirs` 绝不可覆盖 `.git`、软链、越界或 `ScopeRules.exclude`）。
+- **紧凑 `evidence_pack`**：`read-batch` 零额外查询输出 `manual_corrections`、`existing_items` 与 `stale_items` 汇总。
+- **首页定位与传播优化**：将差异对比改为“通用 Agent 记忆工具的常见重点 vs. 林迪助手的设计重点”，不点名竞品、不做绝对化宣传，同步更新传播文案。
+- **新增验收测试**：新增 `tests/test_v070_admission.py`（全量共 **`55`** 套隔离合成测试）。`state.db` schema 保持 `v11` 无需迁移。
+
 ## v0.6.1 — 研究准备可靠性加固与首页价值表达收尾（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
 
 ### 变更摘要

@@ -10,10 +10,10 @@
 
 # 林迪助手（Lindy Assistant）
 
-**让 AI 学习你的知识和经验，逐渐成为你的个人专家助手。**  
+**你花了多年积累专业经验，现在，让 AI 向你学习。**  
 *本地优先、可核验、不锁定平台的长期知识与经验助手。*
 
-[![版本](https://img.shields.io/badge/version-v0.6.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
+[![版本](https://img.shields.io/badge/version-v0.7.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
 [![本地优先](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.zh-CN.md)
@@ -112,23 +112,29 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 与普通 AI 记忆工具的区别
+## 通用 Agent 记忆工具的常见重点 vs. 林迪助手的设计重点
 
-| 方式 | 保留条件与例外 | 来源追溯与修订 | 本地可迁移 | 跨 AI 接续 | 核心零依赖 |
-|---|:---:|:---:|:---:|:---:|:---:|
-| 普通聊天记忆 | 很难（常压成摘要） | 有限 | 视平台而定 | 否 | — |
-| 关键词 / grep 搜索 | 否 | 仅文件行号 | 是 | 否 | 是 |
-| 重型云端 RAG 平台 | 通常仅切片召回 | 部分支持 | 否 | 有限 | 否 |
-| **林迪助手** | **一等字段保留条件、例外与纠正** | **多证据绑定、块 ID 与图片哈希** | **是（SQLite + MD）** | **是（共享本地库）** | **是（标准库）** |
+不同工具在功能上有重叠，各自服务于不同场景；下表仅比较**设计重点**，不做绝对化评价或贬低：
+
+| 维度 | 通用 Agent 记忆工具（常见重点） | 林迪助手（设计重点） |
+|---|---|---|
+| **核心目标** | 跨会话记住对话事实与偏好 | 通过多年笔记培养高度垂直的个人专家助手 |
+| **知识起点** | 日常对话与 Agent 运行日志 | 用户自有只读 Markdown 笔记库 + 对话经验沉淀 |
+| **学习对象** | 事实片段、偏好、任务信息 | 判断方法、适用条件、例外、反例与人工纠正 |
+| **学习方式** | 会话自动捕获或聊天提炼 | 目标驱动、授权范围内的渐进式学习 |
+| **原始资料结构** | 扁平记忆条目 / 单库 | 多格式笔记库（`Logseq`/`Tine`/`Obsidian`/`Markdown`）与统一文件准入 |
+| **条件与证据** | 常以精简摘要为主 | 一等字段保留条件/例外、多证据块 ID 与图片 SHA-256 |
+| **知识继承与复用** | 召回既往事实 | 任务检查点、纯哈希覆盖缓存与紧凑 `evidence_pack` |
+| **长期发展方向** | 更稳的通用 Agent 记忆 | 专业研究、矛盾发现与人工主导的长期校准（Level 4–6） |
 
 ---
 
-## 核心能力（`v0.6.1`）与适用场景
+## 核心能力（`v0.7.0`）与适用场景
 
 适用于所有“**换个条件，答案就会变**”的长期实践：专业研究、软件故障复盘、长期项目管理、个人学习、摄影、烘焙与园艺等。
 
-- **多格式知识库与关系索引**：纯标准库原生解析 **Logseq（文件版）**、**Tine**、**Obsidian（v1.9+ YAML）**、通用 **Markdown** 与 **混合库**（*显式拒绝纯数据库版 Logseq `db.sqlite`，自动跳过 `logseq/bak`、`logseq/recycle`、`logseq/version-files` 旧备份快照*）。`index-auth` 解耦本地建档与 AI 正文阅读权限，`exclude` 绝对优先。
-- **低开销研究准备与增量覆盖**：`read-batch`（`overview` / `focused` / `deep` / `incremental`、`--expand`、`--resolve-aliases`、`--goal`、`--force-full`、`--coverage-status`、`--max-chars`/`--cursor`、`--compact`）去重共享块、在敏感修改（否定/数字/日期/条件）时提醒复核、在图片哈希不变但周边文案变化时提示复核图文关系，并通过**纯哈希**可重建覆盖缓存跳过未改页面（零原文存储、撤权即清理）。
+- **统一文件准入与多格式知识库**：单一纯标准库模块 `admission.py` 统一治理 `scan`（含只读 `scan --preview --details`）、`read`、`read-batch`、`discover`、`index-build` 与 Tine 回退入口，支持 **Logseq（文件版）**、**Tine**（实测确认 `logseq/.tine-trash`）、**Obsidian（v1.9+ YAML 及自定义配置目录）**、通用 **Markdown** 与 **混合库**（*拒绝纯数据库版 Logseq `db.sqlite`；跳过 `.git`/`.obsidian`/`.trash`/`.sync`/`.stfolder`/`.stversions`/`.vscode`/`.idea`/`.venv`/`__pycache__`/`node_modules`/`$RECYCLE.BIN`/`System Volume Information`、`logseq/bak`/`recycle`/`.recycle`/`version-files`/`.tine-trash` 及库根以下点前缀目录和隐藏文件；绝不误删 `archive/` 或含“备份/旧版”字样的合法笔记*）。疑似备份目录、嵌套库、冲突副本、临时文件、云盘占位、硬链接与伪装二进制均仅提示审阅。
+- **低开销研究准备与紧凑 `evidence_pack`**：`read-batch`（`overview` / `focused` / `deep` / `incremental`、`--expand`、`--resolve-aliases`、`--goal`、`--force-full`、`--coverage-status`、`--max-chars`/`--cursor`、`--compact`）去重共享块（保留 `usage_contexts`），汇总 `evidence_pack`（区分人工纠正、已有条目与待复核条目），在敏感修改及周边文案变更时提醒复核，并使用**纯哈希**可重建覆盖缓存。
 - **主动记忆、召回优先与安全**：L0–L3 分层召回、对话记忆（`--dialogue-source`）、可选离线 `bge-m3` INT8 ONNX 混合检索（*下载前先征得同意，闲置 30 分钟自动释放*）、`--expected-rev` 乐观锁修订、非破坏性 `retract`、图片 SHA-256 追踪及 WAL 安全备份恢复。
 
 <details>

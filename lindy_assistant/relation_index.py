@@ -27,6 +27,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .admission import (
+    AdmissionPolicy,
+    compute_admission_hash,
+    load_admission_policy,
+)
 from .fsutil import file_lock
 from .locator import _is_reparse_or_symlink, _is_within_root
 from .md_parse import (
@@ -175,18 +180,25 @@ def purge_relation_index(paths: StoragePaths, graph_id: str) -> dict[str, object
     return {"ok": len(errors) == 0, "removed": removed, "errors": errors}
 
 
-def compute_policy_hash(rules: ScopeRules, policy: RelationIndexPolicy | None) -> str:
-    """Combined digest of `ScopeRules` + `RelationIndexPolicy` for automatic downgrade/re-strip detection."""
+def compute_policy_hash(
+    rules: ScopeRules,
+    policy: RelationIndexPolicy | None,
+    *,
+    admission_policy: AdmissionPolicy | None = None,
+) -> str:
+    """Combined digest of `ScopeRules` + `RelationIndexPolicy` + `AdmissionPolicy` for auto re-strip detection."""
     rh = compute_rules_hash(rules)
-    if policy is None:
+    adm_h = compute_admission_hash(admission_policy, vault_format=(policy.vault_format if policy else "auto"))
+    if policy is None and admission_policy is None:
         return rh
     payload = {
         "rules_hash": rh,
-        "index_mode": policy.index_mode,
-        "vault_format": policy.vault_format or "auto",
-        "allow_non_excluded_index": bool(policy.allow_non_excluded_index),
-        "expose_indexed_metadata": bool(policy.expose_indexed_metadata),
-        "index_catalog_only_pages": sorted(set(policy.index_catalog_only_pages)),
+        "admission_hash": adm_h,
+        "index_mode": policy.index_mode if policy else "catalog",
+        "vault_format": (policy.vault_format if policy else "auto") or "auto",
+        "allow_non_excluded_index": bool(policy.allow_non_excluded_index) if policy else False,
+        "expose_indexed_metadata": bool(policy.expose_indexed_metadata) if policy else False,
+        "index_catalog_only_pages": sorted(set(policy.index_catalog_only_pages)) if policy else [],
     }
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
@@ -835,7 +847,8 @@ def build_or_update_relation_index(
     def _is_excl(rel_noext: str, stem: str) -> bool:
         return not can_catalog(compiled.page_visible(rel_noext, stem))
 
-    walk = walk_vault_files(graph_dir, vault_format=vault_format, is_excluded_fn=_is_excl)
+    adm_pol = load_admission_policy(paths, graph_id)
+    walk = walk_vault_files(graph_dir, vault_format=vault_format, is_excluded_fn=_is_excl, policy=adm_pol)
     if walk.vault_format == "logseq_db_unsupported":
         return {
             "ok": False,
@@ -865,7 +878,7 @@ def build_or_update_relation_index(
                     assert conn is not None
                 old_mode = _get_meta(conn, "index_mode", "catalog")
                 mode_changed = (old_mode != mode)
-                rules_hash = compute_policy_hash(rules, eff_policy_for_hash)
+                rules_hash = compute_policy_hash(rules, eff_policy_for_hash, admission_policy=adm_pol)
                 old_rules_hash = _get_meta(conn, "rules_hash")
 
                 existing_rows = {
@@ -1241,6 +1254,7 @@ def build_or_update_relation_index(
                 "ref_count": ref_count,
                 "ref_resolution": ref_stats,
                 "collision_count": len(walk.collisions),
+                "admission_stats": walk.admission_stats.to_compact_dict(),
                 "elapsed_ms": elapsed_ms,
                 "db_bytes": db_p.stat().st_size if db_p.exists() else 0,
                 "llm_called": False,
@@ -1250,6 +1264,8 @@ def build_or_update_relation_index(
             _set_meta(conn, "build_state", summary["status"])
             _set_meta(conn, "last_build_at", _now_iso())
             _set_meta(conn, "last_sweep_at", str(time.time()))
+            _set_meta(conn, "admission_hash", compute_admission_hash(adm_pol, vault_format=walk.vault_format))
+            _set_meta(conn, "admission_stats_json", json.dumps(walk.admission_stats.to_compact_dict(), ensure_ascii=False))
             _set_meta(conn, "last_scan_summary_json", json.dumps(summary, ensure_ascii=False))
             conn.commit()
             return summary
@@ -1300,8 +1316,18 @@ def get_relation_index_status(
         return {"ok": True, "exists": True, "status": "corrupt", "needs_rebuild": True, "graph_id": graph_id}
     try:
         ver = _get_meta(conn, "index_version")
-        cur_rules_hash = compute_policy_hash(rules, eff_pol) if rules is not None else ""
+        adm_pol_st = load_admission_policy(paths, graph_id)
+        cur_rules_hash = compute_policy_hash(rules, eff_pol, admission_policy=adm_pol_st) if rules is not None else ""
         saved_rules_hash = _get_meta(conn, "rules_hash")
+        saved_adm_stats: dict[str, object] = {}
+        try:
+            raw_adm = _get_meta(conn, "admission_stats_json", "")
+            if raw_adm:
+                loaded_adm = json.loads(raw_adm)
+                if isinstance(loaded_adm, dict):
+                    saved_adm_stats = loaded_adm
+        except json.JSONDecodeError:
+            saved_adm_stats = {}
         body_pages_n = 0
         disc_pages_n = 0
         cat_only_n = 0
@@ -1382,6 +1408,7 @@ def get_relation_index_status(
             "ref_count": refs,
             "unresolved_ref_count": unres,
             "ambiguous_ref_count": ambig,
+            "admission_stats": saved_adm_stats,
             "db_bytes": db_p.stat().st_size,
         }
     except sqlite3.Error:
@@ -2390,7 +2417,8 @@ def maybe_auto_refresh_relation_index(
     try:
         saved_hash = _get_meta(conn, "rules_hash")
         saved_mode = _get_meta(conn, "index_mode", "catalog")
-        cur_hash = compute_policy_hash(live_rules, live_pol)
+        adm_pol_auto = load_admission_policy(paths, graph_id)
+        cur_hash = compute_policy_hash(live_rules, live_pol, admission_policy=adm_pol_auto)
         last_sweep_raw = _get_meta(conn, "last_sweep_at", "")
         age_s = 1e9
         if last_sweep_raw:

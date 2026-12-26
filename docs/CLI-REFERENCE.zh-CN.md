@@ -84,8 +84,8 @@
 ## 5. 编目、发现与读取
 
 ### `scan`
-- **参数**：`[--graph G] [--rules JSON] [--force-recheck] [--recheck-images] [--data-root DIR] [--trial] [--json]`
-- **用途**：递归编目 `pages/`、`journals/` 与多级子目录，按指纹增量更新 `catalog_state`、`block_index`、`dependencies`、`unresolved_refs` 与 `PageIndex` 缓存；处理 `ambiguous` 冲突（`exclude` 名称绝不泄露）。未排除页暂缺时暂停非纠正知识为 `stale` 并保留人工纠正；**只要当前持续缺失的非排除正文页 ≥ 50% 且总数 ≥ 5（不含 `catalog_only` 与显式 `exclude`），每次扫描均保持返回 `rc=3`、`status="partial"` 与 `mass_missing_detected`**，直至部分/全部恢复使缺失率降至 50% 以下。普通 `scan` 仅对已追踪 `image_evidence` 做 `stat()` 快筛（变化时才算 SHA-256）；传 `--recheck-images` 强制重算全部已追踪图片 SHA-256（去重）。
+- **参数**：`[--graph G] [--rules JSON] [--force-recheck] [--recheck-images] [--preview] [--details] [--data-root DIR] [--trial] [--json]`
+- **用途**：使用统一 `admission.py` 准入规则递归编目 `pages/`、`journals/` 与可选自定义目录（剪枝内部/同步/系统目录、Logseq/Tine 内部目录、库根以下点前缀目录/文件、软链/联接与云盘占位；识别伪装二进制 `.md`）。`--preview [--details]` 为纯只读准入体检（零写入、零 `exclude` 泄露）。同步增量更新 `catalog_state`、`block_index`、`dependencies`、`unresolved_refs` 与含 `admission_hash` 的 `version=2` `PageIndex` 缓存。未排除页暂缺时暂停非纠正知识为 `stale` 并保留人工纠正；**只要当前持续缺失的非排除正文页 ≥ 50% 且总数 ≥ 5（不含 `catalog_only` 与显式 `exclude`），每次扫描均保持返回 `rc=3`、`status="partial"` 与 `mass_missing_detected`**，直至部分/全部恢复使缺失率降至 50% 以下。普通 `scan` 仅对已追踪 `image_evidence` 做 `stat()` 快筛（变化时才算 SHA-256）；传 `--recheck-images` 强制重算全部已追踪图片 SHA-256（去重）。
 
 ### `image-hash`
 - **参数**：`--page <PAGE> --path <REL_OR_LINK_TARGET> [--graph G] [--rules JSON] [--data-root DIR] [--trial] [--json]`

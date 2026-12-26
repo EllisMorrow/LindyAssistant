@@ -1,23 +1,24 @@
-# FILES.md — Repository File Inventory (v0.6.1 / GPL-3.0-only)
+# FILES.md — Repository File Inventory (v0.7.0 / GPL-3.0-only)
 
 > Auto-generated from the public release tree; excludes `.git`, model weights, virtual environments, caches, and out-of-repo user data.
 
 | File | Bytes | SHA-256 (first 16 hex) |
 |---|---:|---|
 | .githooks/pre-commit | 293 | 1f53229007a94ade |
+| .github/workflows/pages.yml | 1320 | a0384e8f51491387 |
 | .gitignore | 1269 | 88f4e1c033f028b9 |
-| AGENTS.md | 4272 | a9defce114bc8e94 |
+| AGENTS.md | 4272 | 5530fe9709f4e546 |
 | CONTRIBUTING.md | 2482 | 35fcddd94d369bd1 |
 | DECISIONS.md | 9975 | f304b41b577849ca |
 | LICENSE | 34674 | fb981668c18a279e |
 | LindyAssistant/LEARNING_GUIDE.md | 10177 | b8fd2263fa842202 |
 | LindyAssistant/LEARNING_GUIDE.zh-CN.md | 28491 | efd87b35cff85714 |
-| LindyAssistant/SKILL.md | 7944 | c6d17c692a6e3b3b |
+| LindyAssistant/SKILL.md | 8203 | 959d365f1247884c |
 | LindyAssistant/run_lindy.py | 551 | 673fccb3939b4bc3 |
 | PROGRESS.md | 2757 | a657b98955063296 |
 | PROJECT_CHARTER.md | 8064 | da42e23f0cd2b78f |
-| README.md | 13571 | eb143b2e48afcf31 |
-| README.zh-CN.md | 13448 | 34a2d855952a5d37 |
+| README.md | 15025 | be5cba3031b8ca9f |
+| README.zh-CN.md | 14695 | 468e25ec41d63614 |
 | SECURITY.md | 1800 | 34ca95748c6b5000 |
 | THIRD_PARTY_NOTICES.md | 2773 | 60ea3523a9065cfd |
 | config.example.json | 309 | a28499c0092e23d3 |
@@ -25,12 +26,12 @@
 | docs/AGENT-ONBOARDING.zh-CN.md | 13940 | ef8c01f34cf2e7bb |
 | docs/AGENT-SETUP.md | 5648 | ebf8be53cdb3e5c5 |
 | docs/AGENT-SETUP.zh-CN.md | 6155 | 536a6fbb04fc9dae |
-| docs/ARCHITECTURE.md | 11665 | 946bbdd250a64d82 |
-| docs/ARCHITECTURE.zh-CN.md | 10801 | 532c8a5cfd2da34c |
-| docs/CHANGELOG.md | 21697 | 6764899f6ca01f77 |
-| docs/CHANGELOG.zh-CN.md | 24320 | eca10237da719aa6 |
-| docs/CLI-REFERENCE.md | 28348 | 024bfc2facd3ef45 |
-| docs/CLI-REFERENCE.zh-CN.md | 30824 | 756ca5caefd4d1a1 |
+| docs/ARCHITECTURE.md | 12432 | 4788a02b4d590b79 |
+| docs/ARCHITECTURE.zh-CN.md | 11563 | fa92fdc2ad3a5d1d |
+| docs/CHANGELOG.md | 23995 | 5d0aee238427dcf7 |
+| docs/CHANGELOG.zh-CN.md | 26601 | 390c999aa0f89bd8 |
+| docs/CLI-REFERENCE.md | 28657 | 2ac0061f19d60452 |
+| docs/CLI-REFERENCE.zh-CN.md | 31117 | e07bb2cc0cf4d7fe |
 | docs/EXTENDING-TOOLS.md | 4601 | 2053a64e92843478 |
 | docs/EXTENDING-TOOLS.zh-CN.md | 5577 | fbc34288ec0cb034 |
 | docs/EXTERNAL-TOOLS.md | 6700 | db0b329af0ed34e9 |
@@ -46,8 +47,8 @@
 | docs/MULTI-AGENT-AND-MIGRATION.zh-CN.md | 9508 | 3c67837d0e29de3b |
 | docs/OPEN-SOURCE-READINESS.md | 2790 | 41d6298f5b3a1cdc |
 | docs/OPEN-SOURCE-READINESS.zh-CN.md | 3048 | d9f3ea9e471dd374 |
-| docs/PERMISSIONS.md | 6788 | baa88962813a0ae7 |
-| docs/PERMISSIONS.zh-CN.md | 6429 | 79910993a6ca465f |
+| docs/PERMISSIONS.md | 7279 | 82942996dda79d71 |
+| docs/PERMISSIONS.zh-CN.md | 6925 | 2be6ef23f7393c84 |
 | docs/PRIVACY-AND-SECURITY.md | 4659 | 78b20bfb923ed910 |
 | docs/PRIVACY-AND-SECURITY.zh-CN.md | 4396 | 8c3c0f7025cd1e4f |
 | docs/QUICK-START.md | 1337 | 46bc6fa30b392d11 |
@@ -79,11 +80,12 @@
 | examples/demo_garden_en/rules.json | 114 | 8f92e567829463ec |
 | install.ps1 | 342 | 4d099be758fd8362 |
 | install.sh | 119 | 021b7ce420f30640 |
-| lindy_assistant/__init__.py | 144 | 356d815da7d037f1 |
-| lindy_assistant/__main__.py | 195954 | a5ea03d176995f1c |
+| lindy_assistant/__init__.py | 144 | 1e7c16328de0711e |
+| lindy_assistant/__main__.py | 199958 | ad5c11ee253b0735 |
 | lindy_assistant/adapters/__init__.py | 52 | cc6f9ca01266af0b |
 | lindy_assistant/adapters/quickkv.py | 2854 | 7eda142d7c04643c |
 | lindy_assistant/adapters/tine.py | 3177 | bfe3a146104a7ea8 |
+| lindy_assistant/admission.py | 14448 | 1af605493de52e85 |
 | lindy_assistant/backup.py | 24470 | 0540ee743a04e51b |
 | lindy_assistant/checkpoints.py | 13537 | 562c051c6beae62b |
 | lindy_assistant/cues.py | 20079 | 4941fd4bfb1f1e5d |
@@ -94,12 +96,12 @@
 | lindy_assistant/i18n.py | 4025 | 6aab70a24caae1c6 |
 | lindy_assistant/images.py | 16452 | a2aded002e318bdf |
 | lindy_assistant/knowledge.py | 195281 | bfa77900e74ee82a |
-| lindy_assistant/locator.py | 10433 | 06e55099996a11d4 |
-| lindy_assistant/md_parse.py | 45446 | 60f41a2c4726f8a1 |
+| lindy_assistant/locator.py | 15114 | 8e50055f7b29ce0e |
+| lindy_assistant/md_parse.py | 47562 | e3581760f23df433 |
 | lindy_assistant/parser.py | 11287 | 404aa8fdee89e373 |
 | lindy_assistant/paths.py | 10783 | bdf5f72eead09034 |
-| lindy_assistant/prep.py | 51991 | b140aaea521d9164 |
-| lindy_assistant/relation_index.py | 110594 | 219d3989838d09de |
+| lindy_assistant/prep.py | 55008 | ab416d093b01117d |
+| lindy_assistant/relation_index.py | 112058 | bff5db44f9c943f1 |
 | lindy_assistant/resume.py | 20218 | 6f8d7a9c41ed1829 |
 | lindy_assistant/scope.py | 9454 | cd2a2fbd43be9ddc |
 | lindy_assistant/search_index.py | 38791 | e81ae9337cc53e91 |
@@ -170,8 +172,25 @@
 | tests/test_usability_and_prefs.py | 9965 | dd27ffebb3d2b58b |
 | tests/test_v050_relation_index.py | 27363 | 04138c82e0acd93f |
 | tests/test_v051_decoupled_index.py | 22795 | d1eb06ced5b48923 |
-| tests/test_v060_research_prep.py | 25823 | 615348416cee0859 |
+| tests/test_v060_research_prep.py | 25970 | d0553286f74f7780 |
+| tests/test_v070_admission.py | 21731 | 6a663fa3039bd178 |
 | tests/test_visual_evidence_and_mass_missing.py | 22874 | d06c2fe8e4599290 |
 | tests/test_visual_evidence_consistency.py | 19718 | cc339a9feb692ae5 |
+| website/README.md | 2164 | a1c87d61949a69d7 |
+| website/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
+| website/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
+| website/assets/favicon.svg | 583 | 1ddcdcf30a7c6e99 |
+| website/assets/hero-clean.webp | 80074 | 2420ba53bea724ca |
+| website/assets/icon-compare.png | 45662 | 75d4bd234ff77be7 |
+| website/assets/icon-handoff.png | 54651 | e386c495c954c682 |
+| website/assets/icon-notes.png | 38907 | f7adfd8dc17a4ca5 |
+| website/assets/og-en.jpg | 143859 | 1995aafffb55cd13 |
+| website/assets/og-zh-CN.jpg | 150931 | 28941fe4f7c674b8 |
+| website/build.py | 28718 | d6d89f2665a1b792 |
+| website/src/app.js | 13159 | af293967a3c2b707 |
+| website/src/content/en.json | 39817 | d00e4bae0bd1a1e1 |
+| website/src/content/zh-CN.json | 38225 | 8946014906ae63cf |
+| website/src/styles.css | 40210 | 58c2a29c15519105 |
+| website/src/template.html | 23938 | 8a77b01ad8708429 |
 
-Total tracked entries (excluding `FILES.md`): **169**
+Total tracked entries (excluding `FILES.md`): **188**

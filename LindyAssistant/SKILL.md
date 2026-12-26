@@ -5,7 +5,7 @@ license: GPL-3.0-only
 compatibility: Requires Python 3.10+ (stdlib + built-in sqlite3) and the companion run_lindy.py + lindy_assistant/ package in the same repository.
 metadata:
   author: EllisMorrow
-  version: "0.6.1"
+  version: "0.7.0"
   homepage: https://github.com/EllisMorrow/LindyAssistant
 ---
 
@@ -23,7 +23,8 @@ metadata:
 |---|---|
 | Continue session / switch AI / compact recovery · 接续/新窗口/恢复 | **1 call**: `resume --mode daily --with-handoff [--query <Q>] --json` (read-only: `env` + `resume` + `active_task` + optional recall). Save progress at end: `task-save --expected-rev <N> --agent <CLIENT>` (`--completed`/`--pending`: real page names only). |
 | Recall past experience / similar cases · 查经验/找反例 | Always default `--include-candidates` (`--formal-only` only when requested). **Single-point**: `recall --cards --include-candidates --semantic auto --limit 5 --max-chars 2000 --query <Q>` → `recall --compact --include-candidates --id <ID...>`. **Broad**: `--catalog` (L0 existence hint only — never cite L0 as evidence) → `--cards` (L1) → `--compact --id` (L2) → `read`/image (L3). |
-| Learn / study batch / check gaps · 批量学习/深入研究/查增量 | `scan --json` (first session turn only) → **1 call**: `read-batch --pages <P...> --mode overview\|focused\|deep\|incremental --expand --resolve-aliases --compact [--goal <G>] [--query <Q>] [--force-full \| --coverage-status] [--max-chars <N> --cursor <C>] [--read-only] --json`. Dedupes shared blocks (keeping `usage_contexts`), resolves aliases, reuses `image_status` (flags `reverify_image_relation` when text changes), warns on `skip_warning` / `recheck_required`. |
+| What changed / health preview · 查改动/扫描体检 | `scan --preview [--details] --json` (strictly read-only admission health check) · `scan --json` (`--force-recheck` / `--recheck-images` for subtle same-size replacements). |
+| Learn / study batch / check gaps · 批量学习/深入研究/查增量 | `scan --json` (first session turn only) → **1 call**: `read-batch --pages <P...> --mode overview\|focused\|deep\|incremental --expand --resolve-aliases --compact [--goal <G>] [--query <Q>] [--force-full \| --coverage-status] [--max-chars <N> --cursor <C>] [--read-only] --json`. Dedupes shared blocks (keeping `usage_contexts`), emits `evidence_pack`, resolves aliases, reuses `image_status` (flags `reverify_image_relation` when text changes), warns on `skip_warning` / `recheck_required`. |
 | Single page / alias / tag / context · 读单页/查别名/标签/上下文 | `read --page <P> --compact [--outline \| --no-expand --offset <N> --limit-chars <M>] [--read-only]` · `index-query --read-only --compact --target <NAME> [--include-backlinks]` / `--tag <T> [--include-children]` / `--mentions <Q>` / `--insights` / `--context --page <P> [--line N\|--block-id ID]`. |
 | Save / correct / retract memory · 保存/纠正/撤回 | Dedupe via `recall --include-candidates` first. `ingest`/`correct` (`--source-page` or `--dialogue-source`). Revise or `retract --id <FULL_ID> --expected-rev <N> --reason ...` requires full 36-char UUID + latest `--expected-rev <N>` from `recall --id`. |
 | Setup / graph / index auth / semantic / backup · 配置/授权/语义/备份 | See [CLI-REFERENCE.md](../docs/CLI-REFERENCE.md): `status`, `doctor`, `graph-list\|add\|default\|relocate` (never blind `--force`), `rules-show\|set`, `index-auth` (**all new grants default off; ask user first**), `index-build\|status`, `semantic-status\|install --approve-download\|decline\|idle\|unload` (**ask with model name/size/deps/source first**), `backup-*`, `tool-*`. |

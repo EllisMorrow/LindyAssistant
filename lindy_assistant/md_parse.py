@@ -28,13 +28,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote
 
-from .locator import _is_reparse_or_symlink, _is_within_root
+from .admission import (
+    AdmissionPolicy,
+    AdmissionStats,
+    classify_dir_admission,
+    classify_file_admission,
+    detect_suspect_dir_kind,
+)
+from .locator import _is_within_root
 
 VAULT_FORMATS = ("auto", "logseq", "tine", "obsidian", "markdown", "mixed")
 IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".tif", ".tiff"})
-SKIP_DIR_NAMES = frozenset({".git", ".obsidian", ".trash", ".stfolder", ".stversions", "node_modules", "__pycache__"})
-# Logseq internal backup/recycle relative directories (casefolded POSIX prefix) — NEVER live notes!
-SKIP_REL_DIR_PREFIXES = frozenset({"logseq/bak", "logseq/recycle", "logseq/.recycle", "logseq/version-files"})
 
 # Fenced code opening: allow optional leading spaces/tabs (supports Logseq/Obsidian nested bullet code fences)
 _FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
@@ -279,6 +283,7 @@ class VaultWalkResult:
     collisions: dict[str, list[str]] = field(default_factory=dict)  # normalized stem -> [rel_path, ...]
     dir_mtimes: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    admission_stats: AdmissionStats = field(default_factory=AdmissionStats)
 
 
 def detect_vault_format(graph_dir: Path, explicit_format: str = "auto") -> str:
@@ -378,29 +383,27 @@ def walk_vault_files(
     vault_format: str = "auto",
     *,
     is_excluded_fn=None,
+    policy: AdmissionPolicy | None = None,
 ) -> VaultWalkResult:
-    """Safely walk any supported Markdown vault without following symlinks/junctions.
+    """Safely walk any supported Markdown vault using unified `admission.py` rules.
 
     When `is_excluded_fn(rel_noext, stem) -> bool` is supplied, excluded files are dropped
     BEFORE collision detection, key disambiguation, and warning emission (zero exclude oracle).
     """
     root = graph_dir.resolve()
+    pol = policy or AdmissionPolicy()
     detected = detect_vault_format(root, vault_format)
     res = VaultWalkResult(vault_format=detected)
+    stats = res.admission_stats
     if detected == "logseq_db_unsupported":
         res.warnings.append("logseq_db_graph_unsupported:export_to_markdown_required")
         return res
 
     visited_dirs: set[tuple[int, int]] = set()
+    seen_hardlinks: set[tuple[int, int]] = set()
     raw_files: list[tuple[str, str, Path, str, bool, int, int]] = []  # (section, rel_posix, abs_path, logical_stem, is_journal, mtime_ns, size_bytes)
-    _reparse_flag = getattr(_stat_mod, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
-
-    def _entry_is_link(st_obj: os.stat_result) -> bool:
-        if _stat_mod.S_ISLNK(st_obj.st_mode):
-            return True
-        if _reparse_flag and (getattr(st_obj, "st_file_attributes", 0) & _reparse_flag):
-            return True
-        return False
+    custom_page_prefixes = tuple(p.casefold() for p in pol.extra_page_dirs)
+    custom_journal_prefixes = tuple(p.casefold() for p in pol.extra_journal_dirs)
 
     def _scan_dir(cur: Path, rel_dir: str) -> None:
         try:
@@ -427,33 +430,74 @@ def walk_vault_files(
                         st_e = entry.stat(follow_symlinks=False)
                     except OSError:
                         continue
+                    sub_rel = f"{rel_dir}/{name}" if rel_dir and rel_dir != "." else name
+                    stem_cand = name[:-3] if name.lower().endswith(".md") else name
+                    child_excl = bool(
+                        is_excluded_fn is not None
+                        and (is_excluded_fn(sub_rel[:-3] if name.lower().endswith(".md") else sub_rel, stem_cand))
+                    )
                     if _stat_mod.S_ISDIR(st_e.st_mode):
-                        if name in SKIP_DIR_NAMES or (name.startswith(".") and name != ".well-known"):
+                        ok_d, reason_d = classify_dir_admission(
+                            name, sub_rel, st_e, vault_format=detected, policy=pol
+                        )
+                        if not ok_d:
+                            if not child_excl:
+                                stats.record_dir_skip(reason_d)
+                                if reason_d == "link_dir":
+                                    stats.links_skipped += 1
+                                    res.warnings.append("link_dir_skipped")
                             continue
-                        sub_rel = f"{rel_dir}/{name}" if rel_dir and rel_dir != "." else name
-                        if detected in ("logseq", "mixed") and sub_rel.casefold() in SKIP_REL_DIR_PREFIXES:
-                            continue
-                        if _entry_is_link(st_e):
-                            if is_excluded_fn is None or not is_excluded_fn(sub_rel, name):
-                                res.warnings.append("link_dir_skipped")
-                            continue
-                        subdirs.append((sub_rel, cur_res / name))
+                        child_path = cur_res / name
+                        if not child_excl:
+                            suspect_d = detect_suspect_dir_kind(child_path, name, sub_rel)
+                            if suspect_d == "nested_vault":
+                                stats.suspect_nested_vaults.append(sub_rel)
+                            elif suspect_d == "suspect_backup":
+                                stats.suspect_backup_dirs.append(sub_rel)
+                            elif suspect_d == "ai_export_or_derived":
+                                stats.suspect_ai_export_dirs.append(sub_rel)
+                        subdirs.append((sub_rel, child_path))
                         continue
-                    if not name.lower().endswith(".md"):
+
+                    ok_f, reason_f, suspect_f = classify_file_admission(
+                        name, sub_rel, st_e, policy=pol
+                    )
+                    if not child_excl:
+                        if suspect_f == "conflict_file":
+                            stats.suspect_conflict_files += 1
+                        elif suspect_f == "temp_file":
+                            stats.suspect_temp_files += 1
+                    if not ok_f:
+                        if not child_excl:
+                            if reason_f != "non_markdown":
+                                stats.record_file_skip(reason_f)
+                            if reason_f == "link_file":
+                                stats.links_skipped += 1
+                                res.warnings.append("link_file_skipped")
+                            elif reason_f == "cloud_placeholder":
+                                stats.cloud_placeholders += 1
                         continue
+
+                    # Deduplicate hardlinks pointing to the same physical inode
+                    if getattr(st_e, "st_nlink", 1) > 1 and st_e.st_ino != 0:
+                        ik = (st_e.st_dev, st_e.st_ino)
+                        if ik in seen_hardlinks:
+                            stats.hardlink_duplicates += 1
+                            stats.record_file_skip("hardlink_duplicate")
+                            continue
+                        seen_hardlinks.add(ik)
+
                     stem_only = name[:-3]
-                    if _entry_is_link(st_e):
-                        if is_excluded_fn is None or not is_excluded_fn(stem_only, stem_only):
-                            res.warnings.append("link_file_skipped")
-                        continue
-                    # Fast path: zero per-file Path.resolve()! Directory itself is already verified within root & non-link.
-                    rel_posix = f"{rel_dir}/{name}" if rel_dir and rel_dir != "." else name
+                    rel_posix = sub_rel
                     parts = rel_posix.split("/")
-                    if detected in ("logseq", "mixed") and parts[0] == "journals":
+                    rel_low_dir = rel_posix.rsplit("/", 1)[0].casefold() if "/" in rel_posix else ""
+                    in_custom_j = any(rel_low_dir == cp or rel_low_dir.startswith(cp + "/") for cp in custom_journal_prefixes)
+                    in_custom_p = any(rel_low_dir == cp or rel_low_dir.startswith(cp + "/") for cp in custom_page_prefixes)
+                    if (detected in ("logseq", "mixed") and parts[0] == "journals") or in_custom_j:
                         section = "journals"
                         is_j = True
                         logical = f"journals/{stem_only}"
-                    elif detected in ("logseq", "mixed") and parts[0] == "pages":
+                    elif (detected in ("logseq", "mixed") and parts[0] == "pages") or in_custom_p:
                         section = "pages"
                         is_j = False
                         logical = stem_only
