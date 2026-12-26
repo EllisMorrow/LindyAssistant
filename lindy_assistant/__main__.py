@@ -628,12 +628,23 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_read.add_argument("--read-only", action="store_true", help="Disable auto incremental relation-index refresh on this read.")
     p_read.add_argument("--offset", type=int, default=0)
     p_read.add_argument("--limit-chars", type=int, default=0)
+    p_read.add_argument("--compact", action="store_true", help="Compact AI-friendly output omitting empty defaults.")
     p_read.add_argument("--json", action="store_true")
 
     p_rbatch = sub.add_parser("read-batch")
     p_rbatch.add_argument("--graph", default=None)
     p_rbatch.add_argument("--pages", nargs="+", required=True)
     p_rbatch.add_argument("--rules", default=None)
+    p_rbatch.add_argument("--mode", choices=["raw", "overview", "focused", "deep", "incremental"], default="raw", help="raw=legacy compat; overview|focused|deep|incremental=smart research prep.")
+    p_rbatch.add_argument("--query", default="", help="Focus query terms for --mode focused.")
+    p_rbatch.add_argument("--expand", action="store_true", help="Expand referenced block UUIDs once across the batch (deduplicated).")
+    p_rbatch.add_argument("--resolve-aliases", action="store_true", help="Resolve alias targets via relation index and collapse duplicate canonical pages.")
+    p_rbatch.add_argument("--discover-depth", type=int, choices=[0, 1], default=0, help="Optional 1-hop authorized link discovery (capped by --max-pages).")
+    p_rbatch.add_argument("--max-pages", type=int, default=20)
+    p_rbatch.add_argument("--max-chars", type=int, default=0, help="Total body char budget with boundary-safe cursor pagination (0=unlimited).")
+    p_rbatch.add_argument("--cursor", default=None, help="Pagination cursor returned as next_cursor by a prior call.")
+    p_rbatch.add_argument("--compact", action="store_true", help="Compact AI-friendly output omitting repeated defaults.")
+    p_rbatch.add_argument("--read-only", action="store_true", help="Disable coverage cache write and auto-refresh.")
     p_rbatch.add_argument("--no-expand", action="store_true")
     p_rbatch.add_argument("--outline", action="store_true")
     p_rbatch.add_argument("--fresh-index", action="store_true")
@@ -748,6 +759,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_res = sub.add_parser("resume")
     p_res.add_argument("--mode", default="daily", choices=["daily", "deep"])
     p_res.add_argument("--max-chars", type=int, default=None)
+    p_res.add_argument("--with-handoff", action="store_true", help="Single-call read-only handoff bundle (env + resume + active task + optional recall).")
+    p_res.add_argument("--query", default="", help="Optional query to include compact matching items inside --with-handoff.")
     p_res.add_argument("--graph", default=None)
     p_res.add_argument("--rules", default=None)
     _add_data_args(p_res)
@@ -867,6 +880,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_iqry.add_argument("--limit", type=int, default=30)
     p_iqry.add_argument("--rules", default=None)
     p_iqry.add_argument("--read-only", action="store_true", help="Disable auto incremental refresh on this query.")
+    p_iqry.add_argument("--compact", action="store_true", help="Compact AI-friendly output omitting empty defaults.")
     _add_data_args(p_iqry)
     p_iqry.add_argument("--json", action="store_true")
 
@@ -1833,7 +1847,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
 
         cache_file = paths.cache_root / f"page_index_{gid}.json"
         page_index, index_source = resolve_with_cache(
-            graph_dir, gid, cache_file, page_name=args.page, force_fresh=args.fresh_index
+            graph_dir, gid, cache_file, page_name=args.page, force_fresh=args.fresh_index, write_cache=not args.read_only
         )
         md_path, md_err = page_index.resolve(args.page)
 
@@ -1931,6 +1945,13 @@ def _main_impl(argv: list[str] | None = None) -> int:
             rh_out = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
             if rh_out is not None:
                 outline_payload["relation_hints"] = rh_out
+            if args.compact:
+                if not outline_payload.get("attachments"):
+                    outline_payload.pop("attachments", None)
+                if outline_payload.get("reader_used") == "markdown":
+                    outline_payload.pop("reader_used", None)
+                if outline_payload.get("index_source") == "cache":
+                    outline_payload.pop("index_source", None)
             print(json.dumps(outline_payload, ensure_ascii=False))
             return 0
 
@@ -1948,14 +1969,42 @@ def _main_impl(argv: list[str] | None = None) -> int:
             chunk_info: dict[str, object] | None = None
             if args.limit_chars > 0 or args.offset > 0:
                 start = max(0, args.offset)
-                end = start + args.limit_chars if args.limit_chars > 0 else len(raw)
-                body_out = raw[start:end]
-                chunk_info = {
-                    "offset": start,
-                    "limit_chars": args.limit_chars,
-                    "total_chars": len(raw),
-                    "has_more": end < len(raw),
-                }
+                if args.compact:
+                    from .prep import slice_markdown_boundary_safe_info
+                    body_out, next_off, has_more, split_mid = slice_markdown_boundary_safe_info(raw, offset=start, limit_chars=args.limit_chars)
+                    chunk_info = {
+                        "offset": start,
+                        "next_offset": next_off,
+                        "limit_chars": args.limit_chars,
+                        "total_chars": len(raw),
+                        "has_more": has_more,
+                    }
+                    if split_mid:
+                        chunk_info["split_mid_block"] = True
+                else:
+                    end = start + args.limit_chars if args.limit_chars > 0 else len(raw)
+                    body_out = raw[start:end]
+                    chunk_info = {
+                        "offset": start,
+                        "next_offset": end,
+                        "limit_chars": args.limit_chars,
+                        "total_chars": len(raw),
+                        "has_more": end < len(raw),
+                    }
+            # Attach live image_evidence verification status (zero vision calls) when images exist
+            img_status_list: list[dict[str, object]] = []
+            if attachments and paths.state_db.exists() and md_path is not None:
+                import sqlite3 as _sq_im
+                from .prep import _check_page_images
+                _im_conn = None
+                try:
+                    _im_conn = _sq_im.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+                    img_status_list = _check_page_images(_im_conn, graph_dir, gid, args.page, md_path, raw, rules)
+                except _sq_im.Error:
+                    img_status_list = []
+                finally:
+                    if _im_conn is not None:
+                        _im_conn.close()
             out_payload: dict[str, object] = {
                 "ok": True,
                 "status": "ok",
@@ -1970,6 +2019,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "attachments": attachments,
                 "expanded": body_out,
             }
+            if img_status_list:
+                out_payload["image_status"] = img_status_list
             if chunk_info is not None:
                 out_payload["chunk"] = chunk_info
             if tine_meta is not None:
@@ -1977,6 +2028,14 @@ def _main_impl(argv: list[str] | None = None) -> int:
             rh_ne = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
             if rh_ne is not None:
                 out_payload["relation_hints"] = rh_ne
+            if args.compact:
+                for dk in ("warnings", "attachments"):
+                    if not out_payload.get(dk):
+                        out_payload.pop(dk, None)
+                if out_payload.get("reader_used") == "markdown":
+                    out_payload.pop("reader_used", None)
+                if out_payload.get("index_source") == "cache":
+                    out_payload.pop("index_source", None)
             print(json.dumps(out_payload, ensure_ascii=False))
             return 0
 
@@ -2023,12 +2082,45 @@ def _main_impl(argv: list[str] | None = None) -> int:
         rh_ex = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
         if rh_ex is not None:
             out_payload["relation_hints"] = rh_ex
+        # Attach live image_evidence verification status (zero vision calls) when images exist
+        if attachments and paths.state_db.exists() and md_path is not None:
+            import sqlite3 as _sq_im2
+            from .prep import _check_page_images
+            _im_conn2 = None
+            try:
+                _im_conn2 = _sq_im2.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+                _im_st2 = _check_page_images(_im_conn2, graph_dir, gid, args.page, md_path, raw, rules)
+                if _im_st2:
+                    out_payload["image_status"] = _im_st2
+            except _sq_im2.Error:
+                pass
+            finally:
+                if _im_conn2 is not None:
+                    _im_conn2.close()
+        if args.compact:
+            for dk in ("warnings", "attachments"):
+                if not out_payload.get(dk):
+                    out_payload.pop(dk, None)
+            if out_payload.get("reader_used") == "markdown":
+                out_payload.pop("reader_used", None)
+            if out_payload.get("index_source") == "cache":
+                out_payload.pop("index_source", None)
         print(json.dumps(out_payload, ensure_ascii=False))
         return 0
 
     if args.cmd == "read-batch":
         paths = resolve_paths(args.data_root, trial=args.trial)
-        ensure_dirs(paths)
+        use_smart = (
+            args.mode != "raw"
+            or args.expand
+            or args.resolve_aliases
+            or args.discover_depth > 0
+            or args.max_chars > 0
+            or args.cursor is not None
+            or args.compact
+        )
+        if not use_smart and not args.read_only:
+            ensure_dirs(paths)
         graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
         if gerr or graph_dir is None or gid is None:
             return _print_graph_error(gerr or "invalid_graph", paths)
@@ -2037,16 +2129,43 @@ def _main_impl(argv: list[str] | None = None) -> int:
         except (FileNotFoundError, ValueError) as exc:
             print(json.dumps({"ok": False, "status": "invalid_graph", "error": str(exc)}, ensure_ascii=False))
             return 2
-        rules, _, _ = _load_effective_rules(paths, gid, args.rules)
+        rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
+        rel_pol = load_relation_policy(paths, gid)
+        if use_smart and not args.read_only and cli_r is None and persisted_r is not None:
+            maybe_auto_refresh_relation_index(paths, graph_dir, gid, persisted_r, rel_pol, read_only=False)
         cache_file = paths.cache_root / f"page_index_{gid}.json"
         page_index, index_source = resolve_with_cache(
-            graph_dir, gid, cache_file, page_name=None, force_fresh=args.fresh_index
+            graph_dir, gid, cache_file, page_name=None, force_fresh=args.fresh_index, write_cache=not args.read_only
         )
         # If any requested page is missing from cache, refresh once for the whole batch!
         if index_source == "cache" and any(p not in page_index.pages and p not in page_index.collisions for p in args.pages):
             page_index, index_source = resolve_with_cache(
-                graph_dir, gid, cache_file, page_name=None, force_fresh=True
+                graph_dir, gid, cache_file, page_name=None, force_fresh=True, write_cache=not args.read_only
             )
+        if use_smart:
+            from .prep import prepare_research_batch
+            eff_mode = "overview" if (args.outline and args.mode == "raw") else ("deep" if args.mode == "raw" else args.mode)
+            prep_out = prepare_research_batch(
+                paths,
+                graph_dir,
+                gid,
+                args.pages,
+                rules,
+                page_index,
+                mode=eff_mode,
+                query=args.query,
+                expand=bool(args.expand and not args.no_expand),
+                resolve_aliases=bool(args.resolve_aliases),
+                discover_depth=int(args.discover_depth),
+                max_pages=int(args.max_pages),
+                max_chars=int(args.max_chars),
+                cursor=args.cursor,
+                compact=bool(args.compact),
+                read_only=bool(args.read_only),
+                policy=rel_pol,
+            )
+            print(json.dumps(prep_out, ensure_ascii=False, separators=(",", ":")))
+            return 0
         results: list[dict[str, object]] = []
         for pname in args.pages:
             pstate = classify_page(pname, rules)
@@ -2841,7 +2960,33 @@ def _main_impl(argv: list[str] | None = None) -> int:
         else:
             print(json.dumps({"ok": False, "error": "specify_one_of_target_tag_mentions_insights_context"}, ensure_ascii=False))
             return 2
-        res["auto_refresh"] = refresh_info
+        if args.compact:
+            for k_drop in ("llm_called", "semantic_model_loaded", "auto_refresh", "permission_boundary"):
+                res.pop(k_drop, None)
+            fr = res.get("freshness")
+            if not (isinstance(fr, dict) and (fr.get("is_stale") or fr.get("needs_refresh") or fr.get("stale"))):
+                res.pop("freshness", None)
+            if isinstance(res.get("matches"), list):
+                res["matches"] = [
+                    {mk: mv for mk, mv in m.items() if mv not in ("", False, None, 0) or mk in ("page_key", "body_allowed", "match_basis")}
+                    for m in res["matches"]
+                    if isinstance(m, dict)
+                ]
+            if isinstance(res.get("alias_group_peers"), list):
+                res["alias_group_peers"] = [
+                    {pk: pv for pk, pv in p.items() if pv not in ("", False, None, 0) or pk in ("page_key", "body_allowed", "match_basis")}
+                    for p in res["alias_group_peers"]
+                    if isinstance(p, dict)
+                ]
+            if not res.get("backlinks"):
+                res.pop("backlinks", None)
+                res.pop("backlinks_truncated", None)
+            if not res.get("aliases"):
+                res.pop("aliases", None)
+            if not res.get("next_actions"):
+                res.pop("next_actions", None)
+        else:
+            res["auto_refresh"] = refresh_info
         print(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
         return 0 if res.get("ok") else 2
 
@@ -2995,6 +3140,31 @@ def _main_impl(argv: list[str] | None = None) -> int:
             ip_r0 = sem_res_obj.get("install_prompt")
             if isinstance(ip_r0, dict) and ip_r0.get("should_prompt"):
                 out_uninit_res["semantic_install_prompt"] = ip_r0
+            if args.with_handoff:
+                glist_u = list_graphs(paths)
+                dg_u = next((g for g in glist_u if g.get("graph_id") == gid), None)
+                handoff_u: dict[str, object] = {
+                    "ok": True,
+                    "initialized": False,
+                    "env_state": env["env_state"],
+                    "mode": "handoff",
+                    "env": {
+                        "version": __version__,
+                        "schema_version": __schema_version__,
+                        "instance_id": env["instance_id"],
+                        "env_mode": _env_mode(args),
+                        "graph_id": gid,
+                        "binding_verified": bool(dg_u.get("binding_verified")) if isinstance(dg_u, dict) else False,
+                        "path_exists": bool(dg_u.get("path_exists")) if isinstance(dg_u, dict) else False,
+                        "available": bool(dg_u.get("available")) if isinstance(dg_u, dict) else False,
+                        "semantic_status": sem_st,
+                    },
+                    "resume": out_uninit_res,
+                }
+                if isinstance(ip_r0, dict) and ip_r0.get("should_prompt"):
+                    handoff_u["semantic_install_prompt"] = ip_r0
+                print(json.dumps(handoff_u, ensure_ascii=False, separators=(",", ":")))
+                return 0
             print(json.dumps(out_uninit_res, ensure_ascii=False))
             return 0
         rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
@@ -3013,6 +3183,55 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 mode=args.mode, max_chars=args.max_chars,
                 semantic_status=sem_st, rules_changed=rules_changed,
             )
+            if args.with_handoff:
+                # Single-call read-only handoff bundle: env + resume + active task + optional targeted recall!
+                glist_h = list_graphs(paths)
+                dg_h = next((g for g in glist_h if g.get("graph_id") == gid), None)
+                rel_st = get_relation_index_status(paths, gid, eff_r, policy=load_relation_policy(paths, gid))
+                ckpts = list_checkpoints(paths, graph_id=gid, conn=ro_conn, effective_rules=eff_r)
+                active_task = None
+                if ckpts:
+                    active_cands = [c for c in ckpts if str(c.get("status") or "") in ("active", "in_progress", "pending")]
+                    chosen_list = active_cands if active_cands else ckpts
+                    chosen_c = max(chosen_list, key=lambda c: str(c.get("updated_at") or ""))
+                    latest_tid = str(chosen_c.get("task_id") or "")
+                    if latest_tid:
+                        active_task = show_checkpoint(paths, latest_tid, conn=ro_conn, effective_rules=eff_r)
+                handoff_bundle: dict[str, object] = {
+                    "ok": True,
+                    "mode": "handoff",
+                    "env": {
+                        "version": __version__,
+                        "schema_version": __schema_version__,
+                        "instance_id": env["instance_id"],
+                        "env_mode": _env_mode(args),
+                        "graph_id": gid,
+                        "binding_verified": bool(dg_h.get("binding_verified")) if isinstance(dg_h, dict) else False,
+                        "path_exists": bool(dg_h.get("path_exists")) if isinstance(dg_h, dict) else False,
+                        "available": bool(dg_h.get("available")) if isinstance(dg_h, dict) else False,
+                        "semantic_status": sem_st,
+                        "relation_index": {
+                            "exists": bool(rel_st.get("exists")),
+                            "status": rel_st.get("status"),
+                            "index_mode": rel_st.get("index_mode"),
+                            "pages": rel_st.get("total_indexed_pages", 0),
+                        },
+                    },
+                    "resume": res_doc,
+                }
+                if active_task is not None:
+                    handoff_bundle["active_task"] = active_task
+                if args.query:
+                    cmp_pay, cmp_bud = recall_knowledge_compact_with_budget(
+                        ro_conn, gid, query=args.query, limit=6, max_chars=2400,
+                        effective_rules=eff_r, include_candidates=True,
+                    )
+                    handoff_bundle["key_items"] = {"budget": cmp_bud, **cmp_pay}
+                ip_rh = sem_res_obj.get("install_prompt")
+                if isinstance(ip_rh, dict) and ip_rh.get("should_prompt"):
+                    handoff_bundle["semantic_install_prompt"] = ip_rh
+                print(json.dumps(handoff_bundle, ensure_ascii=False, separators=(",", ":")))
+                return 0
         finally:
             ro_conn.close()
         ip_r1 = sem_res_obj.get("install_prompt")

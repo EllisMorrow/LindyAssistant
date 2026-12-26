@@ -4,6 +4,16 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.6.0 — 跳过 Logseq 内部备份快照、统一研究准备与 Token 成本优化（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+### 变更摘要
+
+- **修复 Logseq 内部备份快照引发的虚假歧义（`lindy_assistant/md_parse.py`）**：`walk_vault_files()` 在建档、主键消歧与冲突检测前跳过 `logseq/bak`、`logseq/recycle`、`logseq/version-files` 内部目录，彻底消除旧快照造成的虚假 `page_ambiguous` 与 `alias_ambiguous` 碰撞。
+- **纯标准库研究材料准备与纯哈希增量覆盖（`lindy_assistant/prep.py`，增强 `read-batch`）**：保持默认 `--mode raw` 完全向后兼容，新增可选 `--mode overview|focused|deep|incremental`、`--query`、`--expand`（跨批去重共享 `((uuid))` 至 `shared_blocks`）、`--resolve-aliases`（合并多别名重复请求且绝不扩大正文权限）、`--discover-depth 1`、`--max-pages`、`--max-chars`/`--cursor`（尊重代码块、表格与列表子树的边界安全分页）、`--compact` 与 `--read-only`。`<cache_root>/read_coverage_<graph_id>.json` **仅保存纯哈希指纹**（零原文缓存、撤权即清理，修改超 40% 或锚点剧变自动回退全文）。内置实时 `image_status`（`verified_unchanged`/`changed_recheck`/`unverified`/`missing`）与已有知识汇总。
+- **单次接手、紧凑输出与精简 `SKILL.md`**：新增 `resume --mode daily --with-handoff [--query <Q>]`（单次只读合并 `env` + `resume` + 最新 `active_task` + 可选召回）；`read` 升级边界安全分页（`next_offset`）与 `image_status`；`read` 与 `index-query` 新增 `--compact`。常驻 `LindyAssistant/SKILL.md` 由 `11,063` 精简至 `7,616` 字符（`-31.2%`，保留全部安全护栏），中英文 `LEARNING_GUIDE` 顶部增加章节按需跳转索引。
+- **12 场景受控合成对照（`v0.5.1 → v0.6.0`，零 LLM/语义）**：5 篇深读调用 `8 → 1`（返回字符 `-60.9%`，耗时 `1,717 → 256 ms`）、20 篇批量 `3 → 1`（返回字符 `-29.9%`）、新窗口接手 `5 → 1`（返回字符 `-62.5%`，耗时 `1,102 → 216 ms`）、50 节长笔记局部单节修改 `7,786 → 869` 字符（`-88.8%`）。`state.db` schema 保持 `v11` 无需迁移。
+- **新增验收测试**：新增 `tests/test_v060_research_prep.py`（`16/16` 项通过；全量共 **`54`** 套合成隔离测试）。
+
 ## v0.5.1 — 关系索引独立授权、主动 `read` 提示与 40–60 倍增量维护提速（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
 
 ### 变更摘要

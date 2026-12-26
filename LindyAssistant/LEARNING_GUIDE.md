@@ -2,7 +2,8 @@
 
 > Load this file **only** when learning new notes, distilling long-term knowledge, analyzing images, reviewing knowledge quality, or handing off deep research. Skip for simple lookups.  
 > Chinese counterpart: [LEARNING_GUIDE.zh-CN.md](LEARNING_GUIDE.zh-CN.md) — **load only one language per session**.  
-> All examples use fictional generic scenarios (gardening, baking, software ops).
+> All examples use fictional generic scenarios (gardening, baking, software ops).  
+> **Section Jump Index (read only the section you need)**: `§1` Layers · `§2` Distillation · `§3` Evolution · `§4` Evidence & Locking · `§5` Images · `§6` Recall & Cues · `§7` Progressive 10-Step Workflow · `§8` Active Dialogue Memory · `§9` Graph Heuristics · `§10` Checkpoints & Limits · `§11` Multi-Format Relation Index.
 
 ## 1. Naming Disambiguation: Storage Layers vs Knowledge Layers
 

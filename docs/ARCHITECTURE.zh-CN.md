@@ -1,6 +1,6 @@
 [English](ARCHITECTURE.md) · [简体中文](ARCHITECTURE.zh-CN.md)
 
-# 架构设计、模块职责与工具调度（`v0.5.1` / schema `v11` / `REL_INDEX_VERSION=1`）
+# 架构设计、模块职责与工具调度（`v0.6.0` / schema `v11` / `REL_INDEX_VERSION=1`）
 
 > **系统分工**：`LindyAssistant/SKILL.md` 提供 AI 操作规范入口，宿主 AI Agent 负责理解、推理与（按需）视觉分析，配套 `lindy_assistant/` Python 标准库程序负责存储、权限、检索、追溯与接力；SQLite 与 Markdown 保存用户长期资产；外部可选 CLI/MCP（如 Tine、Caelune、QuickKV 及保留兼容位 `lindy_engine` 的自有研究 CLI）按需编排。
 
@@ -12,7 +12,8 @@
 | `lindy_assistant/fsutil.py` | 原子文件替换（`atomic_write_text`）与可回收崩溃残留锁的短时合作文件锁（`file_lock`） |
 | `lindy_assistant/locator.py` | 共享页面定位器：递归遍历 `pages/`、`journals/` 与多级子目录；防联接循环与路径越界；同名冲突 `ambiguous`；基于 `dir_mtimes` 校验的 `PageIndex` 缓存 |
 | `lindy_assistant/parser.py` | Logseq 大纲解析、块引用/嵌入受控展开（含深度/字符/展开预算）、附件路径提取与大页面大纲摘要 |
-| `lindy_assistant/md_parse.py` | 纯标准库多格式 Markdown 解析器（`v0.5.0`）：图谱格式探测（`logseq_file`/`logseq_db`/`tine`/`obsidian`/`markdown`/`mixed`）、CommonMark §4.5/§4.7/§6.3 代码屏蔽、YAML Frontmatter 子集、Logseq/Tine 页面与块属性（兼容中英文逗号）、嵌套标签、双链/MD/嵌入/图片引用、删除线与角色提示 |
+| `lindy_assistant/prep.py` | 纯标准库研究材料准备（`v0.6.0`）：别名去重、共享块 UUID 单次展开至 `shared_blocks`、边界安全 Markdown 分块与分页、实时 `image_status`、已有知识汇总，以及纯哈希可重建覆盖缓存（`<cache_root>/read_coverage_<graph_id>.json`；零原文存储、撤权即清理）。 |
+| `lindy_assistant/md_parse.py` | 纯标准库多格式 Markdown 解析器（`v0.5.0`/`v0.6.0`）：自动跳过 Logseq 内部备份/回收目录（`logseq/bak`、`logseq/recycle`、`logseq/version-files`），图谱格式探测（`logseq_file`/`logseq_db`/`tine`/`obsidian`/`markdown`/`mixed`）、CommonMark §4.5/§4.7/§6.3 代码屏蔽、YAML Frontmatter 子集、Logseq/Tine 页面与块属性（兼容中英文逗号）、嵌套标签、双链/MD/嵌入/图片引用、删除线与角色提示 |
 | `lindy_assistant/relation_index.py` | 可重建本地 SQLite 关系索引（`<cache_root>/relations_<graph_id>.sqlite`，`REL_INDEX_VERSION=1`，WAL、分批提交、零 LLM/零语义）：`catalog`/`metadata`/`structure` 三档模式、传递双向防环别名组、O(1) 引用解析、实时规则过滤、图谱洞察、按需未链接提及与块上下文 |
 | `lindy_assistant/scope.py` | 五类权限边界（`core` / `progressive` / `reference` / `catalog_only` / `exclude`），持久规则与参数最严格合并 |
 | `lindy_assistant/fingerprint.py` | 展开/主文 SHA-256 指纹与增量变更判定 |

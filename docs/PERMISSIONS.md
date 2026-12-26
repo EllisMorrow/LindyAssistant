@@ -76,6 +76,7 @@ The optional local rebuildable relation index (`<CACHE_ROOT>/relations_<graph_id
 - **`exclude` always wins** and is never read, indexed, counted, echoed, or bridged.
 - **Explicit `rules.catalog_only_pages`** (and `index_catalog_only_pages`) are **never** overridden by global `--allow-non-excluded-index`.
 - **Instant revocation & cleanup**: `index-auth --revoke` or `--mode catalog` blocks live exposure immediately, strips the derived DB, and runs `VACUUM` (never touches `state.db` or invalidates existing knowledge); `--purge` deletes the derived DB under lock.
+- **Hash-only incremental coverage cache (`v0.6.0`)**: `<CACHE_ROOT>/read_coverage_<graph_id>.json` stores only block-level SHA-256 hashes for already-authorized pages (never raw note text, `exclude`, or `catalog_only` pages); revoked pages are ignored and pruned immediately.
 
 ---
 

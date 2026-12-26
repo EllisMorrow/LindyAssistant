@@ -13,7 +13,7 @@
 **Give AI your experience. Grow a personal specialist grounded in your notes.**  
 *Your knowledge stays local, reviewable, and portable across AI agents.*
 
-[![Version](https://img.shields.io/badge/version-v0.5.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
+[![Version](https://img.shields.io/badge/version-v0.6.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.md)
@@ -117,13 +117,14 @@ Lindy Assistant is **domain-agnostic** — useful anywhere *context flips the ri
 
 ---
 
-## Current Capabilities (`v0.5.1`)
+## Current Capabilities (`v0.6.0`)
 
 *Core mechanisms below are implemented and covered by isolated synthetic tests; long-term real-chat and cross-client blind validation (Levels 4–6) is ongoing — see [Roadmap](docs/ROADMAP.md).*
 
 | Capability | What works today |
 |---|---|
-| **Multi-Format Vaults & Relation Index** | Pure-stdlib parsing for **Logseq (file-based)**, **Tine**, **Obsidian (v1.9+ YAML)**, generic **Markdown**, and **mixed** vaults *(explicitly rejects Logseq DB-only `db.sqlite`)*. Opt-in `index-auth` decouples local alias/tag/backlink indexing from AI body reading — all new grants default **off**, `exclude` always wins, explicit `catalog_only` stays locked. Proactive `relation_hints` in `read` point out empty/stub pages and pages that already define an alias; fast `os.scandir` no-change incremental scans run in ~0.3–0.44s on 13,000 synthetic pages (~0.5–0.64s single edit, ~16–22s initial build; zero LLM/semantic model). |
+| **Token-Efficient Research Prep & Handoff** | Enhanced `read-batch` (`--mode overview\|focused\|deep\|incremental`, `--expand`, `--resolve-aliases`, `--max-chars`/`--cursor`, `--compact`) deduplicates shared block UUIDs and alias duplicates, reuses live `image_status`, summarizes existing knowledge, and skips unchanged pages via a **hash-only** rebuildable coverage cache (zero raw note text cached; focused block diffs on local edits with safe full fallback on major edits). Single-call `resume --mode daily --with-handoff` bundles env + resume + active task + optional recall; trimmed `SKILL.md` cuts always-loaded prompt overhead by ~31%. |
+| **Multi-Format Vaults & Relation Index** | Pure-stdlib parsing for **Logseq (file-based)**, **Tine**, **Obsidian (v1.9+ YAML)**, generic **Markdown**, and **mixed** vaults *(explicitly rejects Logseq DB-only `db.sqlite` and skips internal `logseq/bak`, `logseq/recycle`, `logseq/version-files` snapshots to eliminate false alias/block collisions)*. Opt-in `index-auth` decouples local alias/tag/backlink indexing from AI body reading — all new grants default **off**, `exclude` always wins, explicit `catalog_only` stays locked. Proactive `relation_hints` in `read` flag empty/stub pages and alias owners; fast `os.scandir` no-change scans run in ~0.3–0.36s on 13,000+ pages (zero LLM/semantic model). |
 | **Progressive Graph Learning** | Starts from 1–3 core pages (`pages/` + `journals/`), discovers links on demand, and never widens body permissions silently. |
 | **Active Long-Term Memory** | Saves durable preferences, decisions, failures, and corrections directly from dialogue (`--dialogue-source`) without background chat logging. |
 | **Recall-First Retrieval & Handoff** | Layered L0–L3 recall (priority: **avoiding missed critical conditions/corrections > recall > precision > token cost > latency**), read-only `resume --mode daily` with 16-char `state_token`, and optimistic-locked task checkpoints. |

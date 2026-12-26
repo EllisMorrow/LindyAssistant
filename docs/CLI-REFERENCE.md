@@ -96,17 +96,19 @@
 - **Purpose**: Finds related candidate pages starting from core notes (never echoes `exclude` pages).
 
 ### `read`
-- **Flags**: `--page <PAGE> [--graph G] [--rules JSON] [--reader {auto,markdown,tine}] [--tine-exe EXE] [--no-expand] [--outline] [--fresh-index] [--offset N] [--limit-chars N] [--data-root DIR] [--trial] [--json]`
+- **Flags**: `--page <PAGE> [--graph G] [--rules JSON] [--reader {auto,markdown,tine}] [--tine-exe EXE] [--no-expand] [--outline] [--fresh-index] [--read-only] [--offset N] [--limit-chars N] [--compact] [--data-root DIR] [--trial] [--json]`
 - **Notes**:
   - `--reader auto` uses fast local Markdown for unique hits and falls back to Tine when needed.
   - `ambiguous` collisions refuse silent reads in both `auto` and `tine` modes.
-  - `--offset` / `--limit-chars` **require** `--no-expand` (otherwise returns `offset_limit_requires_no_expand`).
-  - `--no-expand` returns `primary_fingerprint`; expanded mode returns `fingerprint`.
+  - `--offset` / `--limit-chars` **require** `--no-expand`; default preserves exact char slicing (`chunk.next_offset`), and adding `--compact` switches to **boundary-safe Markdown slicing** (preserving code fences and tables).
+  - When referenced local images exist in `image_evidence`, emits live `image_status` (`verified_unchanged` / `changed_recheck` / `unverified` / `missing`; zero vision calls).
+  - `--compact` omits empty default arrays and boilerplate reader/cache labels.
   - When a page returns `not_found` and a local relation index exists, read-only `alias_matches` hints suggest authorized matching owner pages (never auto-reads or leaks `exclude` / `catalog_only` targets).
 
 ### `read-batch`
-- **Flags**: `--pages <P1> [P2 ...] [--graph G] [--rules JSON] [--no-expand] [--outline] [--fresh-index] [--data-root DIR] [--trial] [--json]`
-- **Purpose**: Batch-reads metadata, fingerprints, and `attachments` lists in a single process using `<CACHE_ROOT>` cache reuse.
+- **Flags**: `--pages <P1> [P2 ...] [--graph G] [--rules JSON] [--mode {raw,overview,focused,deep,incremental}] [--query Q] [--expand] [--resolve-aliases] [--discover-depth {0,1}] [--max-pages N] [--max-chars N] [--cursor C] [--compact] [--read-only] [--no-expand] [--outline] [--fresh-index] [--data-root DIR] [--trial] [--json]`
+- **Purpose**: Default `--mode raw` stays 100% legacy compatible. Opt-in smart modes (`overview`, `focused`, `deep`, `incremental`) run unified pure-stdlib research prep: alias deduplication (`also_requested_as`, never widening body access), once-per-UUID `shared_blocks` expansion, live `image_status`, existing distilled knowledge summaries, boundary-safe `--max-chars`/`--cursor` pagination, and a **hash-only** rebuildable coverage cache (`<CACHE_ROOT>/read_coverage_<graph_id>.json`; zero raw note text stored, revoked pages pruned immediately, honest `full_fallback` on >40% edits). `--read-only` disables coverage cache writes and auto-refresh.
+- **Note on `resume` & `index-query`**: `resume --mode daily --with-handoff [--query Q]` bundles `env` + `resume` + latest `active_task` + optional recall in one read-only call; `index-query --compact` strips verbose empty defaults while preserving resolution/permission/match details.
 
 ---
 

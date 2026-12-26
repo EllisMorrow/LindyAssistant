@@ -4,6 +4,16 @@
 
 > Clean open-source baseline and concise release summary with SQLite schema compatibility notes.
 
+## v0.6.0 — Logseq Backup Snapshot Filtering, Unified Research Prep & Token-Efficiency Optimization (schema `v11` / `REL_INDEX_VERSION=1`)
+
+### Summary
+
+- **Fixed false collisions from Logseq internal backup snapshots (`lindy_assistant/md_parse.py`)**: `walk_vault_files()` now skips `logseq/bak`, `logseq/recycle`, and `logseq/version-files` in `mixed` / `obsidian` / `markdown` vaults before indexing, key disambiguation, and collision checks. Eliminates false `page_ambiguous` block-ref collisions and false `alias_ambiguous` wikilink collisions caused by historical backup copies.
+- **Unified pure-stdlib research prep & hash-only incremental coverage (`lindy_assistant/prep.py`, enhanced `read-batch`)**: Keeps default `--mode raw` 100% backward compatible while adding opt-in `--mode overview|focused|deep|incremental`, `--query`, `--expand` (expands each shared `((uuid))` once into `shared_blocks`), `--resolve-aliases` (collapses multi-alias requests without widening body permissions), `--discover-depth 1`, `--max-pages`, `--max-chars`/`--cursor` (boundary-safe pagination preserving code fences, tables, and bullet subtrees), `--compact`, and `--read-only`. Stores a **hash-only** rebuildable coverage cache (`<cache_root>/read_coverage_<graph_id>.json`; zero raw note text stored, revoked pages pruned immediately, safe `full_fallback` on >40% edits or anchor shifts). Surfaces live `image_status` (`verified_unchanged`/`changed_recheck`/`unverified`/`missing`) and existing distilled knowledge summaries per page.
+- **Single-call handoff, compact reads & trimmed `SKILL.md`**: Added `resume --mode daily --with-handoff [--query <Q>]` (read-only single-call `env` + `resume` + latest `active_task` + optional targeted recall), boundary-safe slicing (`next_offset`) and `image_status` on `read`, and `--compact` on `read` and `index-query`. Trimmed always-loaded `LindyAssistant/SKILL.md` from `11,063` to `7,616` chars (`-31.2%`, preserving all safety guards) and added section jump indexes to both `LEARNING_GUIDE` files.
+- **Controlled 12-scenario synthetic benchmark (`v0.5.1 → v0.6.0`, zero LLM/semantic)**: 5-page deep study calls `8 → 1` (`-60.9%` returned chars, `1,717 → 256 ms`), 20-page batch study `3 → 1` (`-29.9%` returned chars), new-window handoff `5 → 1` (`-62.5%` returned chars, `1,102 → 216 ms`), local 1-section edit on 50-section note `7,786 → 869` chars (`-88.8%`). Zero `state.db` schema migration (`v11`).
+- **Tests**: Added `tests/test_v060_research_prep.py` (`16/16` checks; **`54`** synthetic suites total).
+
 ## v0.5.1 — Decoupled Relation-Index Authorization, Proactive `read` Hints & 40–60× Faster Incremental Maintenance (schema `v11` / `REL_INDEX_VERSION=1`)
 
 ### Summary

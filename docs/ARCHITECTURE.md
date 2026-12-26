@@ -1,6 +1,6 @@
 [English](ARCHITECTURE.md) · [简体中文](ARCHITECTURE.zh-CN.md)
 
-# Architecture, Module Boundaries & Tool Orchestration (`v0.5.1` / schema `v11` / `REL_INDEX_VERSION=1`)
+# Architecture, Module Boundaries & Tool Orchestration (`v0.6.0` / schema `v11` / `REL_INDEX_VERSION=1`)
 
 > **Separation of responsibilities**: `LindyAssistant/SKILL.md` provides the AI workflow contract; the host AI agent handles reasoning and (when capable) vision; the local `lindy_assistant/` Python stdlib package handles storage, permissions, retrieval, provenance, and handoff; SQLite and derived Markdown persist long-term assets; optional external CLIs/MCPs (Tine, Caelune, QuickKV, and the `lindy_engine` compatibility slot) plug in on demand.
 
@@ -13,7 +13,8 @@
 | `lindy_assistant/fsutil.py` | Atomic file replacement (`atomic_write_text` / `atomic_write_json`) and short cooperative file locks with stale-lock recovery (`file_lock`). |
 | `lindy_assistant/locator.py` | Shared page locator: recursively walks `pages/` and `journals/` (nested subfolders), guards against junction/symlink loops and path escapes, flags `ambiguous` collisions, and validates `PageIndex` caches via `dir_mtimes`. |
 | `lindy_assistant/parser.py` | Logseq outline parser, controlled block-ref/embed expansion (depth, char, and count budgets), attachment extraction, and large-page outline summaries. |
-| `lindy_assistant/md_parse.py` | Pure-stdlib multi-format Markdown parser (`v0.5.0`): vault format detection (`logseq_file`, `logseq_db`, `tine`, `obsidian`, `markdown`, `mixed`), CommonMark §4.5/§4.7/§6.3 code masking, YAML frontmatter subset, Logseq/Tine page & block properties (English `,` & Chinese `，`), tags/nested tags, wiki/MD/embed/image links, and struck/role hints. |
+| `lindy_assistant/prep.py` | Pure-stdlib research material prep (`v0.6.0`): alias deduplication, once-per-UUID `shared_blocks` expansion, boundary-safe Markdown block slicing/pagination, live `image_status`, existing knowledge summaries, and hash-only rebuildable coverage cache (`<CACHE_ROOT>/read_coverage_<graph_id>.json`; zero raw note text stored, revoked pages pruned immediately). |
+| `lindy_assistant/md_parse.py` | Pure-stdlib multi-format Markdown parser (`v0.5.0`/`v0.6.0`): skips internal Logseq backup/recycle dirs (`logseq/bak`, `logseq/recycle`, `logseq/version-files`), vault format detection (`logseq_file`, `logseq_db`, `tine`, `obsidian`, `markdown`, `mixed`), CommonMark §4.5/§4.7/§6.3 code masking, YAML frontmatter subset, Logseq/Tine page & block properties (English `,` & Chinese `，`), tags/nested tags, wiki/MD/embed/image links, and struck/role hints. |
 | `lindy_assistant/relation_index.py` | Rebuildable local SQLite relation index (`<CACHE_ROOT>/relations_<graph_id>.sqlite`, `REL_INDEX_VERSION=1`, WAL, batched commits, zero LLM/semantic): `catalog`/`metadata`/`structure` modes, transitive bidirectional cycle-safe `alias_groups`, O(1) ref resolution, live permission enforcement, insights, on-demand unlinked mentions, and block context. |
 | `lindy_assistant/scope.py` | Five-scope permission model (`core` / `progressive` / `reference` / `catalog_only` / `exclude`) with strict most-restrictive-wins merging between persisted ceiling rules and CLI rules. |
 | `lindy_assistant/fingerprint.py` | Expanded and primary-only SHA-256 fingerprints and incremental change detection. |

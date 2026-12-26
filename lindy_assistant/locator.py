@@ -229,6 +229,8 @@ def resolve_with_cache(
     cache_file: Path,
     page_name: str | None = None,
     force_fresh: bool = False,
+    *,
+    write_cache: bool = True,
 ) -> tuple[PageIndex, str]:
     """Return (PageIndex, index_source) using cached index when safe, else fresh walk + cache refresh."""
     if not force_fresh:
@@ -243,5 +245,6 @@ def resolve_with_cache(
                 return cached, "cache"
 
     fresh = build_page_index(graph_dir)
-    save_page_index_cache(cache_file, graph_id, fresh)
+    if write_cache:
+        save_page_index_cache(cache_file, graph_id, fresh)
     return fresh, "fresh"

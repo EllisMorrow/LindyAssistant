@@ -96,17 +96,19 @@
 - **用途**：基于核心笔记发现待学习的关联候选页。
 
 ### `read`
-- **参数**：`--page <PAGE> [--graph G] [--rules JSON] [--reader {auto,markdown,tine}] [--tine-exe EXE] [--no-expand] [--outline] [--fresh-index] [--offset N] [--limit-chars N] [--data-root DIR] [--trial] [--json]`
+- **参数**：`--page <PAGE> [--graph G] [--rules JSON] [--reader {auto,markdown,tine}] [--tine-exe EXE] [--no-expand] [--outline] [--fresh-index] [--read-only] [--offset N] [--limit-chars N] [--compact] [--data-root DIR] [--trial] [--json]`
 - **要点**：
   - 默认 `--reader auto`（本地唯一命中走 Markdown，缺失/异常按需路由 Tine）。
   - 同名冲突 `ambiguous` 在 `auto` 与 `tine` 下均拒绝静默读取。
-  - `--offset`/`--limit-chars` **必须**配合 `--no-expand` 使用（展开模式下会明确拒绝 `offset_limit_requires_no_expand`）。
-  - `--no-expand` 返回 `primary_fingerprint`；展开模式返回 `fingerprint`。
+  - `--offset`/`--limit-chars` **必须**配合 `--no-expand` 使用；默认保持精确字符切片（返回 `chunk.next_offset`），叠加 `--compact` 启用**边界安全 Markdown 分页**（保护代码块与表格）。
+  - 当页面包含本地图片且存在 `image_evidence` 时，附带实时 `image_status`（`verified_unchanged` / `changed_recheck` / `unverified` / `missing`；零视觉调用）。
+  - `--compact` 省去空默认数组与冗余读取器/缓存字段。
   - 当页面返回 `not_found` 且本地已建关系索引时，只读附带 `alias_matches` 提示已授权匹配的主页（不自动跳转读取，不泄露 `exclude` / `catalog_only` 目标）。
 
 ### `read-batch`
-- **参数**：`--pages <P1> [P2 ...] [--graph G] [--rules JSON] [--no-expand] [--outline] [--fresh-index] [--data-root DIR] [--trial] [--json]`
-- **用途**：复用 `<cache_root>` 目录缓存，在单进程内批量读取多页元数据、指纹与 `attachments` 清单。
+- **参数**：`--pages <P1> [P2 ...] [--graph G] [--rules JSON] [--mode {raw,overview,focused,deep,incremental}] [--query Q] [--expand] [--resolve-aliases] [--discover-depth {0,1}] [--max-pages N] [--max-chars N] [--cursor C] [--compact] [--read-only] [--no-expand] [--outline] [--fresh-index] [--data-root DIR] [--trial] [--json]`
+- **用途**：默认 `--mode raw` 保持完全向后兼容。可选智能模式（`overview` / `focused` / `deep` / `incremental`）提供纯标准库统一研究准备：别名去重（`also_requested_as`，绝不扩大正文权限）、共享块 UUID 单次展开至 `shared_blocks`、实时 `image_status`、已有知识汇总、边界安全 `--max-chars`/`--cursor` 分页，以及**纯哈希**可重建覆盖缓存（`<cache_root>/read_coverage_<graph_id>.json`；零原文存储、撤权即清理，大改超 40% 自动诚实回退全文）。`--read-only` 禁止写入覆盖缓存与自动刷新。
+- **补充（`resume` 与 `index-query`）**：`resume --mode daily --with-handoff [--query Q]` 在单次只读调用内合并 `env` + `resume` + 最新 `active_task` + 可选定向召回；`index-query --compact` 省去冗余默认字段并保留完整解析/权限/匹配信息。
 
 ---
 

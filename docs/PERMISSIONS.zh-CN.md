@@ -76,6 +76,7 @@
 - **`exclude` 绝对优先**：任何模式下均绝不读取、索引、计数、回显或作为关联桥。
 - **显式 `rules.catalog_only_pages`**（及 `index_catalog_only_pages`）**绝不**被全局 `--allow-non-excluded-index` 覆盖。
 - **即时撤权与清理**：`index-auth --revoke` 或 `--mode catalog` 会立即拦截查询暴露、剥离并 `VACUUM` 派生库（绝不触碰 `state.db` 或误失效已有知识）；`--purge` 在锁保护下删除派生库。
+- **纯哈希增量覆盖缓存（`v0.6.0`）**：`<CACHE_ROOT>/read_coverage_<graph_id>.json` 仅记录已授权页面的块级 SHA-256 哈希指纹（绝不保存正文原文、`exclude` 或 `catalog_only` 页面）；权限撤回时立即忽略并清理对应条目。
 
 ---
 

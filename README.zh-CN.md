@@ -13,7 +13,7 @@
 **让 AI 学习你的知识和经验，逐渐成为你的个人专家助手。**  
 *本地优先、可核验、不锁定平台的长期知识与经验助手。*
 
-[![版本](https://img.shields.io/badge/version-v0.5.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
+[![版本](https://img.shields.io/badge/version-v0.6.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
 [![本地优先](https://img.shields.io/badge/privacy-local--first-6d28d9)](docs/PRIVACY-AND-SECURITY.zh-CN.md)
@@ -117,13 +117,14 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 当前已实现能力（`v0.5.1`）
+## 当前已实现能力（`v0.6.0`）
 
 *以下核心机制已实现并通过隔离合成测试；长期真实对话与跨客户端盲测（Level 4–6）仍在持续验证中——详见[路线图](docs/ROADMAP.zh-CN.md)。*
 
 | 能力 | 现状说明 |
 |---|---|
-| **多格式知识库与独立关系索引** | 纯标准库原生解析 **Logseq（文件版）**、**Tine**、**Obsidian（v1.9+ YAML）**、通用 **Markdown** 与 **混合库**（*显式拒绝纯数据库版 Logseq `db.sqlite`*）。新增 `index-auth` 解耦非排除页别名/标签/反链建档与 AI 正文阅读权限（新增授权默认**关闭**，`exclude` 绝对优先，显式 `catalog_only` 不被覆盖）。`read` 主动附带 `relation_hints` 提醒空页/短桩及已定义该别名的页面；`os.scandir` 增量维护在 1.3 万合成页上无变化扫描约 `0.3–0.44s`（单文件修改约 `0.5–0.64s`，首次建档约 `16–22s`；零 LLM/语义模型）。 |
+| **低 Token 研究准备与单次接手** | 增强 `read-batch`（`--mode overview\|focused\|deep\|incremental`、`--expand`、`--resolve-aliases`、`--max-chars`/`--cursor`、`--compact`）：跨批去重共享块 UUID 与多别名重复请求、复用实时 `image_status`、汇总已有知识，并通过**纯哈希**可重建覆盖缓存跳过未改页面（缓存绝不存放正文原文；局部修改仅返回变更块与标题上下文，大改自动回退全文）。单次 `resume --mode daily --with-handoff` 合并环境状态、认知概览、活跃检查点与可选召回；精简常驻 `SKILL.md` 减少约 31% 固定上下文开销。 |
+| **多格式知识库与独立关系索引** | 纯标准库原生解析 **Logseq（文件版）**、**Tine**、**Obsidian（v1.9+ YAML）**、通用 **Markdown** 与 **混合库**（*显式拒绝纯数据库版 Logseq `db.sqlite`，自动跳过 `logseq/bak`、`logseq/recycle`、`logseq/version-files` 内部备份快照以消除虚假别名与块碰撞*）。`index-auth` 解耦非排除页建档与 AI 正文阅读权限（新增授权默认**关闭**，`exclude` 绝对优先，显式 `catalog_only` 不被覆盖）。`read` 主动附带 `relation_hints` 提醒空页/短桩与别名归属；`os.scandir` 增量检查在 1.3 万页规模无变化耗时约 `0.3–0.36s`（零 LLM/语义模型）。 |
 | **渐进式图谱学习** | 从 1–3 篇核心笔记起步（支持 `pages/` 与 `journals/` 多级子目录），按需扩圈，绝不擅自扩大正文权限。 |
 | **主动长期记忆** | 从对话中提炼高价值经验、偏好、失败与纠正并保存为对话记忆（`--dialogue-source`），不做后台监听。 |
 | **召回优先检索与接力** | L0–L3 分层召回（**优先避免遗漏关键条件与纠正 > 相关召回 > 精确率 > Token 成本 > 速度**）；只读 `resume --mode daily` 配合 16 位 `state_token` 与乐观锁检查点。 |

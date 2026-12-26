@@ -33,6 +33,8 @@ from .locator import _is_reparse_or_symlink, _is_within_root
 VAULT_FORMATS = ("auto", "logseq", "tine", "obsidian", "markdown", "mixed")
 IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".tif", ".tiff"})
 SKIP_DIR_NAMES = frozenset({".git", ".obsidian", ".trash", ".stfolder", ".stversions", "node_modules", "__pycache__"})
+# Logseq internal backup/recycle relative directories (casefolded POSIX prefix) — NEVER live notes!
+SKIP_REL_DIR_PREFIXES = frozenset({"logseq/bak", "logseq/recycle", "logseq/.recycle", "logseq/version-files"})
 
 # Fenced code opening: allow optional leading spaces/tabs (supports Logseq/Obsidian nested bullet code fences)
 _FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
@@ -429,6 +431,8 @@ def walk_vault_files(
                         if name in SKIP_DIR_NAMES or (name.startswith(".") and name != ".well-known"):
                             continue
                         sub_rel = f"{rel_dir}/{name}" if rel_dir and rel_dir != "." else name
+                        if detected in ("logseq", "mixed") and sub_rel.casefold() in SKIP_REL_DIR_PREFIXES:
+                            continue
                         if _entry_is_link(st_e):
                             if is_excluded_fn is None or not is_excluded_fn(sub_rel, name):
                                 res.warnings.append("link_dir_skipped")
