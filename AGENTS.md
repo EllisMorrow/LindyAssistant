@@ -9,7 +9,7 @@
 | Role | Read first | Skip by default |
 |---|---|---|
 | **User / Runtime Agent** (recall, learn, resume tasks, research notes) | 1. [docs/AGENT-SETUP.md](docs/AGENT-SETUP.md) (first setup)<br>2. [docs/AGENT-ONBOARDING.md](docs/AGENT-ONBOARDING.md)<br>3. [LindyAssistant/SKILL.md](LindyAssistant/SKILL.md)<br>4. As needed: [LindyAssistant/LEARNING_GUIDE.md](LindyAssistant/LEARNING_GUIDE.md) (or `.zh-CN.md`) · [docs/CLI-REFERENCE.md](docs/CLI-REFERENCE.md) · [docs/EXTERNAL-TOOLS.md](docs/EXTERNAL-TOOLS.md) · [docs/EXTENDING-TOOLS.md](docs/EXTENDING-TOOLS.md) | `PROGRESS.md`, `DECISIONS.md`, source code & tests |
-| **Maintainer / Contributor / Reviewer Agent** | 1. [PROGRESS.md](PROGRESS.md)<br>2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)<br>3. [DECISIONS.md](DECISIONS.md)<br>4. [docs/CLI-REFERENCE.md](docs/CLI-REFERENCE.md)<br>5. For docs/releases: [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/GLOSSARY-AND-I18N.md](docs/GLOSSARY-AND-I18N.md) · [docs/OPEN-SOURCE-READINESS.md](docs/OPEN-SOURCE-READINESS.md) | Private notes & out-of-repo user data dirs |
+| **Maintainer / Contributor / Reviewer Agent** | 1. [PROGRESS.md](PROGRESS.md)<br>2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)<br>3. [DECISIONS.md](DECISIONS.md) *(read **D-026** before proposing Instant / MCP / ChatGPT Plugin work)*<br>4. [docs/CLI-REFERENCE.md](docs/CLI-REFERENCE.md)<br>5. For docs/releases: [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/GLOSSARY-AND-I18N.md](docs/GLOSSARY-AND-I18N.md) · [docs/OPEN-SOURCE-READINESS.md](docs/OPEN-SOURCE-READINESS.md) | Private notes & out-of-repo user data dirs |
 
 ## 2. Unified Launcher
 

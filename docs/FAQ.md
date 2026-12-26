@@ -23,5 +23,8 @@ No. Reading requires explicit scope rules (`core` / `progressive` / `reference` 
 **Q: Does high semantic similarity mean two notes agree logically?**  
 No. Dense embeddings score negated opposites highly (~0.73 on `bge-m3`). Semantic search only retrieves candidates; always verify negations, conditions, exceptions, and manual corrections.
 
+**Q: Can Lindy Assistant run in ChatGPT Instant mode or plain web chat?**  
+Full operation requires an AI environment that can run local Python commands. Installing a plugin or seeing a Skill option does not guarantee local execution—permissions can differ across modes inside the same desktop app. In our `2026-12-26` Windows desktop test (ChatGPT/Codex unified client `26.1218.6710.0`, personal Plus plan), **Codex mode** and tested **local non-Instant ChatGPT workflows** ran local Skills, whereas **Instant mode** did not expose local execution or MCP tools (not all non-Instant models or future versions were tested). Use a mode verified to execute local Skills; see `DECISIONS.md` (`D-026`).
+
 **Q: Does it support macOS and Linux?**  
 Yes for the Python core (`v0.7.1+`): Ubuntu Linux (`3.10`, `3.13`) and macOS Apple Silicon (`3.12`) pass `56/56` automated GitHub Actions CI suites using native XDG / `~/Library/` paths and symlink installers. Windows 10/11 desktop integration is fully verified on the maintainer's host; macOS/Linux desktop agent clients, Intel Mac, and real `bge-m3` model runs on macOS/Linux remain untested.

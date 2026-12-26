@@ -65,7 +65,7 @@
 | Evolution history of personal viewpoints | **C** | Covered by `--supersedes-id`, `--revise-id`, status/timestamps, and `LEARNING_GUIDE.md` |
 | External PDFs, papers, web pages | **C (boundary note)** | External tools (e.g., Caelune-MCP) can search/read them, but storage still requires a valid graph source page—never fake-bind unrelated notes |
 | Arbitrary flat Markdown folders | **E** | Outside target Logseq/Tine workflow; avoids unnecessary maintenance |
-| Built-in Lindy Assistant MCP Server | **E** | CLI is reliable and zero-dependency; single-client terminal glitches do not justify maintaining a protocol server |
+| Built-in Lindy Assistant MCP Server | **E** | CLI is reliable and zero-dependency; `2026-12-26` ChatGPT Instant study (`D-026` in `DECISIONS.md`) confirmed deferral—revisit only if platform triggers change |
 | Heavyweight services (HTTP server, GUI, etc.) | **E** | Cancelled; see non-goals below |
 
 ## Explicitly Out of Scope

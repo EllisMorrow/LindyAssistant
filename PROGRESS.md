@@ -13,3 +13,4 @@
 ## Next Direction
 
 - Driven by long-term real-world usage around the Level 1–6 capability framework (see [README.md](README.md) and [docs/ROADMAP.md](docs/ROADMAP.md)), evolving conservatively without piling on heavy infrastructure.
+- **2026-12-26 client study (`D-026`)**: ChatGPT Instant integration (native Skill, Skill+CLI plugin, and local `stdio` MCP plugin) was tested and archived in [DECISIONS.md](DECISIONS.md#d-0262026-12-26chatgpt-instant-本地-skill-与-mcp-接入可行性研究及暂缓开发决策); formal MCP/plugin development stays deferred until platform triggers change.

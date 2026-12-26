@@ -20,5 +20,8 @@
 **问：语义高分是不是说明两句话意思一致？**  
 不是。嵌入模型会把相反的否定句也判成高度相似（`bge-m3` 实测约 `0.73`）。语义检索仅用于召回候选，必须核对原文否定词、条件、例外与人工纠正。
 
+**问：能在 ChatGPT Instant 即时模式或普通网页聊天中运行吗？**  
+完整运行需要具备本地 Python 执行能力的 AI 环境；能够安装插件或看到 Skill，不等于当前模式一定能执行本地程序（同一桌面客户端内不同模式的工具权限可能不同）。在 `2026-12-26` 的 Windows 桌面测试中（ChatGPT/Codex 统一客户端 `26.1218.6710.0`、个人 Plus），**Codex 模式**与已测的**本地非即时 ChatGPT 模式**可运行原生 Skill，而 **Instant 即时模式**未能通过原生 Skill、Skill 插件或本地 MCP 插件完成调用（并非所有非即时模型或未来版本均已测试）。建议使用已验证能执行本地 Skill 的模式；详见 `DECISIONS.md`（`D-026`）。
+
 **问：支持 macOS 和 Linux 吗？**  
 支持 Python 核心与标准系统目录（`v0.7.1+`）：Ubuntu Linux（`3.10` / `3.13`）与 macOS Apple Silicon（`3.12`）均已通过 GitHub Actions `56/56` 自动化回归 CI（原生 XDG / `~/Library/` 路径与符号链接安装脚本）。Windows 10/11 桌面端已完整实测；macOS / Linux 桌面客户端、Intel Mac 与 POSIX 端真实 `bge-m3` 模型仍未实测。

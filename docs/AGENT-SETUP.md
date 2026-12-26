@@ -9,10 +9,11 @@
 
 | Client Type | Support Status | Recommended Integration |
 |---|---|---|
-| **Skill + CLI** (e.g., Codex / Antigravity) | **Supported** | Create a directory link/junction to `<PROJECT_ROOT>/LindyAssistant` and call `run_lindy.py` via the Skill |
+| **Skill + CLI** (e.g., Codex, Antigravity, verified local non-Instant desktop modes) | **Supported** | Create a directory link/junction to `<PROJECT_ROOT>/LindyAssistant` and call `run_lindy.py` via the Skill |
+| **ChatGPT Instant mode** (desktop app) | **Not verified (`2026-12-26`)** | Installing/selecting a plugin does not guarantee local tool access; use Codex or a verified local non-Instant mode instead (see `DECISIONS.md` `D-026`) |
 | **CLI only** (terminal access, no native Skill) | **Supported** | Run `python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" <cmd> --json` directly |
 | **MCP only (no CLI)** | **Not natively supported** | Lindy Assistant does **not** ship an MCP Server; report this limit clearly instead of claiming support |
-| **File read / chat only** | Docs only | Cannot execute the CLI or access SQLite; give step-by-step manual commands and ask the user to paste output |
+| **File read / web chat only** | Docs only | Cannot execute the CLI or access SQLite; give step-by-step manual commands and ask the user to paste output |
 
 Also check:
 - **Network / downloads**: If offline, use a user-provided archive or local directory.

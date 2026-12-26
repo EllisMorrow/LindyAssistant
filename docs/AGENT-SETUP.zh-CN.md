@@ -9,10 +9,11 @@
 
 | 客户端类型 | 当前支持状态 | 推荐接入方式 |
 |---|---|---|
-| **Skill + CLI**（如 Codex / Antigravity） | **已支持** | 创建指向 `<PROJECT_ROOT>\LindyAssistant` 的联接，经 Skill 路由调用 `run_lindy.py` |
+| **Skill + CLI**（如 Codex、Antigravity、已验证的本地非即时桌面模式） | **已支持** | 创建指向 `<PROJECT_ROOT>\LindyAssistant` 的联接，经 Skill 路由调用 `run_lindy.py` |
+| **ChatGPT Instant 即时模式**（桌面端） | **本次测试未通（`2026-12-26`）** | 能安装或 `@` 选中插件不代表具备本地执行权限；建议改用 Codex 或已验证的本地非即时模式（见 `DECISIONS.md` `D-026`） |
 | **仅 CLI**（支持终端，无原生 Skill） | **已支持** | 直接调用 `python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" <cmd> --json` |
 | **无 CLI 但支持 MCP** | **尚未原生支持** | 当前林迪助手**未**提供原生通用 MCP Server；请如实告知限制，勿宣称已支持 |
-| **仅文件读取或聊天** | 仅可阅览文档 | 无法执行 CLI 或连接 SQLite；改为向用户输出逐步手动命令并请求贴回结果 |
+| **仅文件读取或普通网页聊天** | 仅可阅览文档 | 无法执行 CLI 或连接 SQLite；改为向用户输出逐步手动命令并请求贴回结果 |
 
 同时探测以下基础项：
 

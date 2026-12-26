@@ -78,3 +78,30 @@
   2. **语义相似 ≠ 逻辑一致**：本地嵌入模型会对反义否定句给出高相似度，仅用于跨表述召回候选，不可替代否定词、条件、例外与人工纠正核验。
   3. **可更换、可重建增强组件**：核心保持纯 Python 标准库零依赖；模型权重与派生向量库严格存放于仓库外，检索前自动增量同步，默认闲置 30 分钟释放；任何模型/运行库损坏或缺失均优雅降级至 FTS5。
   4. **开源许可与隐私**：项目正式采用 **`GPL-3.0-only`**（`SPDX-License-Identifier: GPL-3.0-only`，见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`）；第三方模型/运行库/外部工具保持各自原许可证；用户个人知识与资产始终本地归用户所有。
+
+## D-026：2026-12-26｜ChatGPT Instant 本地 Skill 与 MCP 接入可行性研究及暂缓开发决策
+- **English title**: `2026-12-26 — ChatGPT Instant local Skill and MCP integration feasibility assessment`
+- **状态**：已采纳（阶段性结论：暂缓正式开发 MCP 与 ChatGPT 插件；可按触发条件复核）
+- **背景与目的**：探索能否在 Windows 的 ChatGPT/Codex 统一桌面客户端中，使用 **ChatGPT Instant 即时模式**（个人 Plus 账户、不进入 Codex、不开放公网、不引入常驻服务）完整调用现有林迪助手 `v0.7.1`，减少日常轻量问答时的高推理额度消耗与模式切换成本。
+- **官方资料（核实日期：2026-12-26）**：
+  - OpenAI Help Center: `20001256-plugins-in-chatgpt`、`20001354-choosing-a-model-in-chatgpt`、`20001275-agentic-tools-in-chatgpt`、`20001733-bringing-chat-and-work-together-in-chatgpt`
+  - OpenAI Developers: `developers.openai.com/plugins/deploy/desktop-only`（公开目录提交含本地 `stdio` MCP 的桌面插件仅限批准的合作方组织）
+- **测试环境**：Windows 10/11 (x64) · ChatGPT/Codex 统一桌面客户端（包版本 `26.1218.6710.0`）· 个人 ChatGPT Plus · 林迪助手 `v0.7.1` / schema `v11`。
+- **职责区分**：**Skill**（行为与工作流规范）· **CLI**（本地确定性存储、权限、检索与证据核心）· **Plugin**（发现、分发与清单包装层）· **MCP**（标准化工具调用协议层）。能够安装或 `@` 选中插件，**不等于**当前会话的模型获得了本地脚本执行或工具调用权限。
+- **实测矩阵（严格区分事实、推断与未知）**：
+  - **Codex 编程模式**：原生 Skill 可用；直接注册的 `stdio` MCP 探针调用成功（已通过动态随机验证码、PID、UTC 时间与本地日志核实）。
+  - **ChatGPT 非即时模式**：原生 Skill 可用（用户日常实测）；直接注册的 `stdio` MCP 探针存在有效 `tools/call` 返回（本地日志记录 2 次独立 PID 调用，注：日志本身不记录 UI 模式名称）。
+  - **ChatGPT Instant — 方案 A（原生 Skill）**：未发现 Skill，无本地执行接口，无法访问本机目录，未进入林迪助手自身功能测试。
+  - **ChatGPT Instant — 直接注册 `stdio` MCP**：此前相关测试未发现工具（未能仅凭日志锁定当时具体推理档位，保留不确定性）。
+  - **ChatGPT Instant — 方案 B（Plugin + 原生 Skill + CLI 薄包装，零核心分叉）**：插件已安装并可通过 `@` 显式选中，但模型未获得 Skill 内容与本地执行能力，未读取 `SKILL.md`、未写入执行日志。
+  - **ChatGPT Instant — 方案 C（Plugin + 独立 `stdio` MCP 探针 `get_plugin_probe_status`）**：插件已安装并可显式选中；**关键日志证据显示桌面宿主已启动子进程并完成 `initialize`、`initialized`、`tools/list`（排除配置与路径错误），但发生了 0 次 `tools/call`**，模型未发现该工具。
+  - **未执行 / 未知事项**：未在当前 UI 中找到 `Higher Intelligence` 自动升档开关；未执行方案 B/C 在高推理模式下的同条件对照；未完成 Instant 20 项完整功能与学习质量对照；Instant 真实后端路由与精确共享额度扣费粒度仍未知。
+- **阶段性结论与工程决策**：
+  1. 截至 2026-12-26，在本次 Windows 桌面客户端（`26.1218.6710.0`）与个人 Plus 账户测试环境中，未能通过原生 Skill、Skill 插件或本地 MCP 插件实现 ChatGPT Instant 完整调用林迪助手。当前证据倾向于即时模式或会话执行环境的能力限制，但尚未完全排除插件发现、注册及权限差异。
+  2. **不将本次失败外推**为“所有用户、所有版本或未来模型均不支持”。
+  3. **暂缓正式开发 MCP 与 ChatGPT Plugin**：当前原生 `Skill + CLI` 已满足主要使用需求；不为重复提供相同功能而增加 MCP、Plugin 及双端维护成本。
+  4. **不引入公网服务或远程隧道**：避免破坏本地优先、隐私边界与零常驻服务原则。
+  5. 全部实验临时插件、临时市场、探针 MCP 与合成数据已卸载清理，脱敏归档保留于仓库外。
+- **低成本复核方法与重启研究触发条件**：
+  - 仅在满足以下任一条件时重新启动验证：① OpenAI 明确宣布 Instant 支持本地 Skill 执行；② OpenAI 开放 Instant 本地 `stdio` MCP；③ ChatGPT Desktop 插件机制或本地执行权限发生实质变化；④ 出现可信、可复现的同类插件成功案例；⑤ MCP 为其他重要 AI 客户端带来原生 Skill 无法实现的价值；⑥ 真实用户提出具有足够实际价值的兼容性需求。
+  - 复核时只需从仓库外归档包解压最小探针，临时注册验证 `tools/call`（带随机验证码与独立日志），测完即卸，无需先开发完整 MCP。

@@ -213,7 +213,7 @@ flowchart TD
 ```
 
 **Be honest about boundaries**:
-- **Skill + local Python runtime** — copying `SKILL.md` alone does not run.
+- **Skill + local Python runtime** — copying `SKILL.md` alone does not run, and your host AI mode must support local execution (e.g., Codex or verified local desktop modes; in our `2026-12-26` Windows Plus test, ChatGPT Instant did not expose local Skill/CLI/MCP execution — see [FAQ](docs/FAQ.md) and `DECISIONS.md` `D-026`).
 - **Indexing ≠ full learning; parsing ≠ AI understanding; progressive ≠ background autonomy.**
 - **Cross-window handoff ≠ infinite context or zero forgetting.**
 - **Does not** bundle an LLM, train model weights, clone your personality, or guarantee 100% recall/accuracy.
