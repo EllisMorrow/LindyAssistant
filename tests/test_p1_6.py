@@ -116,8 +116,8 @@ def run_p1_6_tests() -> None:
         rules_path.write_text(json.dumps(rules_data, ensure_ascii=False), encoding="utf-8")
 
         rc_fail, fail_out = run_cli("scan", "--graph", str(graph), "--rules", str(rules_path), "--data-root", str(data_root), "--json")
-        rc_read_fail, read_fail_out = run_cli("read", "--graph", str(graph), "--page", "Broken", "--rules", str(rules_path), "--json")
-        rc_read_ok, read_ok_out = run_cli("read", "--graph", str(graph), "--page", "Standalone", "--rules", str(rules_path), "--json")
+        rc_read_fail, read_fail_out = run_cli("read", "--graph", str(graph), "--page", "Broken", "--rules", str(rules_path), "--data-root", str(data_root), "--json")
+        rc_read_ok, read_ok_out = run_cli("read", "--graph", str(graph), "--page", "Standalone", "--rules", str(rules_path), "--data-root", str(data_root), "--json")
         checks["scan_partial_on_read_failure"] = (rc_fail == 3 and fail_out.get("ok") is False and fail_out.get("status") == "partial" and fail_out.get("failed_count") == 1)
         checks["read_returns_error_on_corrupt_file"] = (rc_read_fail == 3 and read_fail_out.get("ok") is False and read_fail_out.get("status") == "read_failed")
         checks["single_read_ignores_unrelated_corrupt_page"] = (rc_read_ok == 0 and read_ok_out.get("ok") is True)

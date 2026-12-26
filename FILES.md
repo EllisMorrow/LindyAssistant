@@ -1,4 +1,4 @@
-# FILES.md — Repository File Inventory (v0.4.0 / GPL-3.0-only)
+# FILES.md — Repository File Inventory (v0.4.1 / GPL-3.0-only)
 
 > Auto-generated from the public release tree; excludes `.git`, model weights, virtual environments, caches, and out-of-repo user data.
 
@@ -6,18 +6,18 @@
 |---|---:|---|
 | .githooks/pre-commit | 293 | 1f53229007a94ade |
 | .gitignore | 1269 | 88f4e1c033f028b9 |
-| AGENTS.md | 4249 | ab5e51748cd45c9e |
+| AGENTS.md | 4249 | a0eafe298a07f880 |
 | CONTRIBUTING.md | 2482 | 35fcddd94d369bd1 |
 | DECISIONS.md | 9975 | f304b41b577849ca |
 | LICENSE | 34674 | fb981668c18a279e |
-| LindyAssistant/LEARNING_GUIDE.md | 7263 | 802492bbbbd21e49 |
-| LindyAssistant/LEARNING_GUIDE.zh-CN.md | 25722 | fcc911c87e22342e |
-| LindyAssistant/SKILL.md | 9581 | a8875565c9490823 |
+| LindyAssistant/LEARNING_GUIDE.md | 8074 | 6f2e9155d1fe9e27 |
+| LindyAssistant/LEARNING_GUIDE.zh-CN.md | 26089 | 81371a38a2a8278a |
+| LindyAssistant/SKILL.md | 10032 | dbd67cf1fbf1b76e |
 | LindyAssistant/run_lindy.py | 551 | 673fccb3939b4bc3 |
-| PROGRESS.md | 2599 | 97da1be73058cddc |
+| PROGRESS.md | 2521 | f97280cacad50f86 |
 | PROJECT_CHARTER.md | 8064 | da42e23f0cd2b78f |
-| README.md | 11785 | 3a98bea82f5ec06f |
-| README.zh-CN.md | 10365 | 013adf07692a5038 |
+| README.md | 11785 | 3476028118fd1de7 |
+| README.zh-CN.md | 10365 | 28739684dd65e5f0 |
 | SECURITY.md | 1800 | 34ca95748c6b5000 |
 | THIRD_PARTY_NOTICES.md | 2741 | ce19bef065abc8bd |
 | config.example.json | 309 | a28499c0092e23d3 |
@@ -27,8 +27,8 @@
 | docs/AGENT-SETUP.zh-CN.md | 6155 | 536a6fbb04fc9dae |
 | docs/ARCHITECTURE.md | 9241 | 808ab659b36433e8 |
 | docs/ARCHITECTURE.zh-CN.md | 8454 | 0dc2083dba8876dd |
-| docs/CHANGELOG.md | 8163 | a1237e1029232540 |
-| docs/CHANGELOG.zh-CN.md | 10366 | 8a8eadcff7d95227 |
+| docs/CHANGELOG.md | 10798 | 87e7f42fba73c35e |
+| docs/CHANGELOG.zh-CN.md | 13888 | 201ce457329e8a72 |
 | docs/CLI-REFERENCE.md | 23581 | eb4d63b9e8a71d75 |
 | docs/CLI-REFERENCE.zh-CN.md | 26236 | 7bcdb8946ffebee7 |
 | docs/EXTENDING-TOOLS.md | 4601 | 2053a64e92843478 |
@@ -79,8 +79,8 @@
 | examples/demo_garden_en/rules.json | 114 | 8f92e567829463ec |
 | install.ps1 | 342 | 4d099be758fd8362 |
 | install.sh | 119 | 021b7ce420f30640 |
-| lindy_assistant/__init__.py | 144 | 96057a6bf4152c5c |
-| lindy_assistant/__main__.py | 159935 | 93ed2ee55ec8b97b |
+| lindy_assistant/__init__.py | 144 | f4c0b1ae9ffd465d |
+| lindy_assistant/__main__.py | 163474 | e0a37b1cf4f83062 |
 | lindy_assistant/adapters/__init__.py | 52 | cc6f9ca01266af0b |
 | lindy_assistant/adapters/quickkv.py | 2854 | 7eda142d7c04643c |
 | lindy_assistant/adapters/tine.py | 3177 | bfe3a146104a7ea8 |
@@ -93,16 +93,16 @@
 | lindy_assistant/graphs.py | 23564 | e74c8fb7d6e19072 |
 | lindy_assistant/i18n.py | 4025 | 6aab70a24caae1c6 |
 | lindy_assistant/images.py | 16452 | a2aded002e318bdf |
-| lindy_assistant/knowledge.py | 189125 | a173419610fadf79 |
+| lindy_assistant/knowledge.py | 195281 | bfa77900e74ee82a |
 | lindy_assistant/locator.py | 10369 | 9e1e5f459971e701 |
 | lindy_assistant/parser.py | 11287 | 404aa8fdee89e373 |
 | lindy_assistant/paths.py | 10783 | bdf5f72eead09034 |
 | lindy_assistant/resume.py | 20218 | 6f8d7a9c41ed1829 |
 | lindy_assistant/scope.py | 9454 | cd2a2fbd43be9ddc |
 | lindy_assistant/search_index.py | 38791 | e81ae9337cc53e91 |
-| lindy_assistant/semantic.py | 54500 | 6adc4f32deff11a9 |
+| lindy_assistant/semantic.py | 54500 | 9323b41bc4f93baf |
 | lindy_assistant/semantic_worker.py | 17511 | 062ffa1db4a82e45 |
-| lindy_assistant/store.py | 26126 | 3d32c9119e948953 |
+| lindy_assistant/store.py | 26198 | d840cee54b987333 |
 | lindy_assistant/tools.py | 6692 | a8259574a8c69f33 |
 | scripts/bench_retrieval.py | 18439 | 7c919eb4f3f41819 |
 | scripts/check_i18n_docs.py | 2639 | c89d02f57230e24e |
@@ -126,11 +126,12 @@
 | tests/test_graph_signature_large.py | 13972 | a1080b5a848b76b3 |
 | tests/test_i18n_v040.py | 7495 | 2e149ca41b6a3727 |
 | tests/test_knowledge_continuity.py | 15065 | 7cd56c8813a7d286 |
+| tests/test_knowledge_reliability_v041.py | 25917 | 361e70f868f4ae63 |
 | tests/test_p0_enhanced.py | 12773 | d251b57a3975a27d |
 | tests/test_p0_loop.py | 8503 | a27a978dce62eb94 |
 | tests/test_p1.py | 8138 | e043c560ec444a11 |
 | tests/test_p1_5.py | 9018 | 1810b3e3a0afc80a |
-| tests/test_p1_6.py | 9729 | 93007b3474439089 |
+| tests/test_p1_6.py | 9791 | f50dfe84c905a995 |
 | tests/test_p1_6_1.py | 5570 | bbc22da96b428f60 |
 | tests/test_p2_0.py | 6222 | 2453f610d9646f39 |
 | tests/test_p2_1.py | 8787 | e7c7d02caad5c4f1 |
