@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections import Counter
 from datetime import datetime, timezone
@@ -22,14 +23,19 @@ from pathlib import Path
 from typing import Any
 
 from ..fsutil import atomic_write_json, file_lock
-from ..scope import ScopeRules, can_read_body, classify_page, compute_rules_hash
+from ..admission import AdmissionPolicy
+from ..scope import ScopeRules, compute_rules_hash
 from .config import StructuredConfig
-from .engine_client import EngineClient, build_scope_filter_args, compute_index_digest
+from .engine_client import (
+    EngineClient, admitted_source, build_scope_filter_args, collect_allowed_rel_paths,
+    compute_index_digest, path_scope_state, write_scope_manifest,
+)
 
-PARSER_SCHEMA_VERSION = "3"
+PARSER_SCHEMA_VERSION = "4"
 SUPPORTED_EVENT_AGGREGATIONS = ("strict", "mean", "min", "max", "sum", "first", "latest")
 _MISSING_MARKERS = {"", "未填", "缺失", "missing", "none", "null", "暂无", "无数据", "-", "—"}
 _UNKNOWN_MARKERS = {"未知", "unknown", "?", "？", "待定", "不确定"}
+_PENDING_MARKERS = {"待跟踪", "待完成", "待反馈", "pending", "in progress"}
 _NA_MARKERS = {"不适用", "n/a", "n / a", "na", "not_applicable", "not applicable", "不涉及"}
 _NEGATION_PREFIXES = ("不", "无", "未", "非", "禁", "避免", "没有", "not ", "no ", "never ")
 
@@ -46,17 +52,17 @@ def _sha256_short(obj: Any) -> str:
 def _classify_value(val: str) -> str:
     s = val.strip()
     sl = s.casefold()
+    if sl in _PENDING_MARKERS:
+        return "pending"
     if sl in _NA_MARKERS:
         return "not_applicable"
     if sl in _UNKNOWN_MARKERS:
         return "unknown"
     if sl in _MISSING_MARKERS:
         return "missing"
-    try:
-        num = float(s.rstrip("%").strip())
+    num = _parse_numeric(s)
+    if num is not None:
         return "zero" if num == 0.0 else "numeric"
-    except ValueError:
-        pass
     if sl in ("0", "零"):
         return "zero"
     return "categorical"
@@ -65,7 +71,8 @@ def _classify_value(val: str) -> str:
 def _parse_numeric(val: str) -> float | None:
     s = val.strip().rstrip("%").strip()
     try:
-        return float(s)
+        number = float(s)
+        return number if math.isfinite(number) else None
     except ValueError:
         return None
 
@@ -98,18 +105,10 @@ _BULLET_LINE_RE = re.compile(r"^[ \t]*[-*+][ \t]+")
 
 
 def _path_body_allowed(rel: str, rules: ScopeRules | None) -> bool:
-    """Match engine_client/writer scope semantics: check rel, rel_no_ext, and stem; exclude always wins."""
-    if rules is None:
-        return True
-    rel_norm = rel.replace("\\", "/").lstrip("/")
-    rel_no_ext = rel_norm[:-3] if rel_norm.lower().endswith(".md") else rel_norm
-    stem = Path(rel_norm).stem
-    st_rel = classify_page(rel_norm, rules)
-    st_no_ext = classify_page(rel_no_ext, rules)
-    st_stem = classify_page(stem, rules)
-    if "exclude" in (st_rel, st_no_ext, st_stem):
+    try:
+        return rules is None or path_scope_state(rel, rules) == "readable"
+    except ValueError:
         return False
-    return can_read_body(st_rel) or can_read_body(st_no_ext) or can_read_body(st_stem)
 
 
 def _read_direct_node_event_id(lines: list[str], start: int, end: int) -> str:
@@ -121,7 +120,8 @@ def _read_direct_node_event_id(lines: list[str], start: int, end: int) -> str:
     if start <= 0 or start > len(lines):
         return ""
     head = lines[start - 1]
-    head_indent = len(head) - len(head.lstrip(" \t"))
+    head = head.expandtabs(2)
+    head_indent = len(head) - len(head.lstrip(" "))
     m_head = _EVENT_ID_LINE_RE.match(head)
     if m_head:
         return m_head.group(1).strip()
@@ -130,7 +130,8 @@ def _read_direct_node_event_id(lines: list[str], start: int, end: int) -> str:
         raw = lines[idx]
         if not raw.strip():
             continue
-        indent = len(raw) - len(raw.lstrip(" \t"))
+        expanded = raw.expandtabs(2)
+        indent = len(expanded) - len(expanded.lstrip(" "))
         if indent <= head_indent:
             break
         if _BULLET_LINE_RE.match(raw):
@@ -147,18 +148,19 @@ def _load_authorized_source_lines(
     vault_root: Path | None,
     rules: ScopeRules | None,
     file_cache: dict[str, list[str] | None],
+    admission_policy: AdmissionPolicy | None = None,
+    allowed_relative: set[str] | None = None,
 ) -> tuple[str, list[str] | None]:
     if vault_root is None:
         return "", None
     rel = str(rec.get("relative_path") or "").replace("\\", "/").strip()
     if not rel:
         return "", None
-    if not _path_body_allowed(rel, rules):
+    if (allowed_relative is not None and rel not in allowed_relative) or not _path_body_allowed(rel, rules):
         return rel, None
     if rel not in file_cache:
         try:
-            fp = (vault_root / rel).resolve()
-            fp.relative_to(vault_root.resolve())
+            fp = admitted_source(vault_root, rel, admission_policy)
             file_cache[rel] = fp.read_text(encoding="utf-8", errors="replace").splitlines() if fp.is_file() else None
         except (OSError, ValueError):
             file_cache[rel] = None
@@ -200,25 +202,21 @@ def _lookup_enclosing_event_id(
     start, _ = _parse_source_line_range(rec.get("source_line"))
     if start <= 1:
         return "", 0
-    anc_lines: set[int] = set()
-    for item in rec.get("record_values", []) or []:
-        nl = item.get("node_line")
-        if isinstance(nl, int) and 0 < nl < start:
-            anc_lines.add(nl)
-    if not anc_lines:
-        # Fallback: walk enclosing bullets strictly by indentation when engine omits node_line.
-        if start <= len(lines):
-            cur = lines[start - 1]
-            cur_indent = len(cur) - len(cur.lstrip(" \t"))
-            for ln in range(start - 1, 0, -1):
-                raw = lines[ln - 1]
-                if not raw.strip() or not _BULLET_LINE_RE.match(raw):
-                    continue
-                ind = len(raw) - len(raw.lstrip(" \t"))
-                if ind < cur_indent:
-                    anc_lines.add(ln)
-                    cur_indent = ind
-    for nl in sorted(anc_lines, reverse=True):
+    anc_lines: list[int] = []
+    if start <= len(lines):
+        cur_indent = len(lines[start - 1].expandtabs(2)) - len(lines[start - 1].expandtabs(2).lstrip(" "))
+        for line_no in range(start - 1, 0, -1):
+            raw = lines[line_no - 1]
+            if not _BULLET_LINE_RE.match(raw):
+                continue
+            expanded = raw.expandtabs(2)
+            indent = len(expanded) - len(expanded.lstrip(" "))
+            if indent < cur_indent:
+                anc_lines.append(line_no)
+                cur_indent = indent
+                if indent == 0:
+                    break
+    for nl in anc_lines:
         eid = _read_direct_node_event_id(lines, nl, nl)
         if eid:
             return eid, nl
@@ -231,12 +229,17 @@ def _resolve_event_identity(
     vault_root: Path | None = None,
     rules: ScopeRules | None = None,
     file_cache: dict[str, list[str] | None] | None = None,
+    admission_policy: AdmissionPolicy | None = None,
+    allowed_relative: set[str] | None = None,
 ) -> dict[str, Any]:
     """Resolve explicit own event ID vs enclosing ancestor ID vs honest UID/location fallback."""
     cache = file_cache if file_cache is not None else {}
     own_id = ""
     own_source = ""
+    start, end = _parse_source_line_range(rec.get("source_line"))
     for item in rec.get("record_values", []) or []:
+        if start and item.get("node_line") and item["node_line"] != start:
+            continue
         k = str(item.get("key_name", "")).strip().lower()
         if k == "lindy-event-id":
             v = str(item.get("value_name", "")).strip()
@@ -247,9 +250,11 @@ def _resolve_event_identity(
 
     lines: list[str] | None = None
     if vault_root is not None:
-        _, lines = _load_authorized_source_lines(rec, vault_root=vault_root, rules=rules, file_cache=cache)
+        _, lines = _load_authorized_source_lines(
+            rec, vault_root=vault_root, rules=rules, file_cache=cache,
+            admission_policy=admission_policy, allowed_relative=allowed_relative,
+        )
         if not own_id and lines:
-            start, end = _parse_source_line_range(rec.get("source_line"))
             src_eid = _read_direct_node_event_id(lines, start, end)
             if src_eid:
                 own_id = src_eid
@@ -319,16 +324,6 @@ def _extract_outcome_values(rec: dict[str, Any], outcome_key: str) -> list[str]:
     return [e["value"] for e in _extract_outcome_entries(rec, outcome_key)]
 
 
-def _extract_first_value(rec: dict[str, Any], key: str) -> str:
-    if not key:
-        return ""
-    k_cf = key.casefold()
-    for item in rec.get("record_values", []) or []:
-        if str(item.get("key_name", "")).strip().casefold() == k_cf:
-            return str(item.get("value_name", "")).strip()
-    return ""
-
-
 def _compute_unit_price(
     rec: dict[str, Any],
     *,
@@ -338,9 +333,10 @@ def _compute_unit_price(
     unit_conversions: dict[str, Any],
 ) -> tuple[float | None, str]:
     """Compute normalized unit price strictly from caller-supplied conversion factors."""
-    p_raw = _extract_first_value(rec, price_key)
-    q_raw = _extract_first_value(rec, qty_key)
-    u_raw = _extract_first_value(rec, unit_key)
+    fields = [set(_extract_outcome_values(rec, key)) for key in (price_key, qty_key, unit_key)]
+    if any(len(values) > 1 for values in fields):
+        return None, "ambiguous_unit_price_fields"
+    p_raw, q_raw, u_raw = (next(iter(values), "") for values in fields)
     p_num = _parse_numeric(p_raw)
     q_num = _parse_numeric(q_raw)
     if p_num is None or q_num is None or q_num <= 0:
@@ -356,9 +352,13 @@ def _compute_unit_price(
         factor = float(spec["factor"])
     else:
         return None, f"unconvertible_unit:{u_raw or 'empty'}"
-    if factor <= 0:
+    if not math.isfinite(factor) or factor <= 0:
         return None, "invalid_unit_factor"
-    return round(p_num / (q_num * factor), 4), "ok"
+    denominator = q_num * factor
+    if not math.isfinite(denominator) or denominator <= 0:
+        return None, "invalid_unit_denominator"
+    result = p_num / denominator
+    return (round(result, 4), "ok") if math.isfinite(result) else (None, "invalid_unit_price")
 
 
 def _studies_file(ext_dir: Path) -> Path:
@@ -407,9 +407,10 @@ def clear_rebuildable_caches(ext_dir: Path) -> dict[str, Any]:
             if fp.is_file():
                 fp.unlink()
                 removed.append(name)
-        for mf in ext_dir.glob("scope_allowlist_*.txt"):
-            mf.unlink()
-            removed.append(mf.name)
+        for pattern in ("scope_allowlist_*.txt", "index_snapshot_*.json"):
+            for path in ext_dir.glob(pattern):
+                path.unlink()
+                removed.append(path.name)
     return {
         "ok": True,
         "removed": sorted(removed),
@@ -465,12 +466,24 @@ def _stats_for_records(
     vault_root: Path | None = None,
     rules: ScopeRules | None = None,
     event_aggregation: str = "strict",
+    outcome_level: str = "",
+    negative_values: list[str] | None = None,
+    unit_basis: str = "distinct_event",
+    event_unit_key: str = "",
+    event_unit_level: str = "",
+    admission_policy: AdmissionPolicy | None = None,
+    allowed_relative: set[str] | None = None,
 ) -> dict[str, Any]:
     policy = (event_aggregation or "strict").strip().lower()
     if policy == "auto":
         policy = "strict"
     if policy not in SUPPORTED_EVENT_AGGREGATIONS:
         raise ValueError(f"invalid_event_aggregation:{policy}")
+
+    if unit_basis not in ("distinct_event", "record", "enclosing_event", "field"):
+        raise ValueError("invalid_unit_basis")
+    if unit_basis == "field" and not event_unit_key:
+        raise ValueError("event_unit_key_required")
 
     groups_by_event: dict[str, list[dict[str, Any]]] = {}
     explicit_id_files: dict[str, set[str]] = {}
@@ -479,13 +492,36 @@ def _stats_for_records(
     ancestor_only_count = 0
     fallback_count = 0
     file_cache: dict[str, list[str] | None] = {}
+    unresolved_unit_count = 0
     for rec in records:
-        info = _resolve_event_identity(rec, vault_root=vault_root, rules=rules, file_cache=file_cache)
+        info = _resolve_event_identity(
+            rec, vault_root=vault_root, rules=rules, file_cache=file_cache,
+            admission_policy=admission_policy, allowed_relative=allowed_relative,
+        )
         eid = str(info["identity_key"])
         is_explicit = bool(info["is_explicit"])
         enc_id = str(info.get("enclosing_event_id") or "")
         if enc_id:
             enclosing_event_ids.add(enc_id)
+        rel_norm = str(rec.get("relative_path") or "").replace("\\", "/").strip()
+        if is_explicit and rel_norm:
+            explicit_id_files.setdefault(eid, set()).add(rel_norm)
+        if unit_basis == "field":
+            unit_ids = {entry["value"] for entry in _extract_outcome_entries(rec, event_unit_key)
+                        if entry["value"] and _classify_value(entry["value"]) not in
+                        ("missing", "unknown", "pending", "not_applicable")
+                        and (not event_unit_level or entry.get("level") == event_unit_level)}
+            if len(unit_ids) != 1:
+                unresolved_unit_count += 1
+                continue
+            eid = next(iter(unit_ids))
+        elif unit_basis == "record":
+            eid = str(rec.get("record_uid") or rec.get("record_id") or f"{rel_norm}:{rec.get('source_line')}")
+        elif unit_basis == "enclosing_event":
+            if not enc_id and not is_explicit:
+                unresolved_unit_count += 1
+                continue
+            eid = f"{rel_norm}::{enc_id or eid}"
         if eid not in groups_by_event:
             groups_by_event[eid] = []
             if is_explicit:
@@ -495,10 +531,6 @@ def _stats_for_records(
             else:
                 fallback_count += 1
         groups_by_event[eid].append(rec)
-        if is_explicit:
-            rel_norm = str(rec.get("relative_path") or "").replace("\\", "/").strip()
-            if rel_norm:
-                explicit_id_files.setdefault(eid, set()).add(rel_norm)
 
     cross_file_conflicts = [
         {"event_id": eid, "files": sorted(files)}
@@ -525,6 +557,9 @@ def _stats_for_records(
         identity_precision = "none"
         denominator_basis = "none"
 
+    if unit_basis != "distinct_event":
+        identity_precision = denominator_basis = unit_basis
+
     outcome_cats: Counter[str] = Counter()
     numeric_vals: list[float] = []
     unit_prices: list[float] = []
@@ -532,11 +567,20 @@ def _stats_for_records(
     missing_count = 0
     zero_count = 0
     unknown_count = 0
+    pending_count = 0
+    unclassified_count = 0
+    success_denominator = 0
     na_count = 0
     negation_count = 0
     valid_count = 0
     positive_count = 0
     pos_set = {v.strip().casefold() for v in (positive_values or []) if v.strip()}
+
+    neg_set = {v.strip().casefold() for v in (negative_values or []) if v.strip()}
+    if neg_set and not pos_set:
+        raise ValueError("negative_values_require_positive_values")
+    if pos_set & neg_set:
+        raise ValueError("overlapping_positive_and_negative_values")
 
     multi_record_event_count = 0
     ambiguous_events: list[dict[str, Any]] = []
@@ -567,10 +611,14 @@ def _stats_for_records(
         if use_unit_price:
             up_pairs: list[tuple[float, dict[str, Any]]] = []
             for r in erecs:
-                up, _ = _compute_unit_price(
+                up, reason = _compute_unit_price(
                     r, price_key=price_key, qty_key=qty_key, unit_key=unit_key,
                     unit_conversions=unit_conversions or {},
                 )
+                if reason == "ambiguous_unit_price_fields":
+                    ambiguous_events.append({"event_id": eid, "metric": "unit_price", "reason": reason})
+                    up_pairs.clear()
+                    break
                 if up is not None:
                     up_pairs.append((up, r))
             if not up_pairs:
@@ -599,7 +647,6 @@ def _stats_for_records(
                     aggregated_by_policy = True
                 if chosen_up is not None:
                     unit_prices.append(round(chosen_up, 4))
-                    valid_count += 1
                     if len(examples) < 5:
                         examples.append({
                             "event_id": eid,
@@ -619,12 +666,24 @@ def _stats_for_records(
         rec_field_levels: list[dict[str, Any]] = []
         for r in erecs:
             entries = _extract_outcome_entries(r, outcome_key)
+            if outcome_level:
+                entries = [e for e in entries if e.get("level") == outcome_level]
             if entries:
                 distinct_locs = {(e.get("level", ""), e.get("line", 0)) for e in entries}
                 if len(distinct_locs) > 1:
                     same_key_multi_level_count += 1
                     rec_field_levels = entries
-                rec_vals.append((entries[-1]["value"], r))
+                if len({e["value"] for e in entries}) > 1:
+                    rec_field_levels = entries
+                rec_vals.extend((value, r) for value in dict.fromkeys(e["value"] for e in entries))
+        if any(
+            len({entry["value"] for entry in _extract_outcome_entries(r, outcome_key)
+                 if not outcome_level or entry.get("level") == outcome_level}) > 1
+            for r in erecs
+        ):
+            ambiguous_events.append({"event_id": eid, "metric": outcome_key, "reason": "multiple_values_in_record",
+                                     "field_levels": rec_field_levels[:6]})
+            continue
         if not rec_vals:
             missing_count += 1
             continue
@@ -672,6 +731,11 @@ def _stats_for_records(
 
         if chosen_num_override is not None:
             valid_count += 1
+            if pos_set:
+                if not neg_set or chosen_val.casefold() in pos_set | neg_set:
+                    success_denominator += 1
+                else:
+                    unclassified_count += 1
             if chosen_num_override == 0.0:
                 zero_count += 1
             numeric_vals.append(chosen_num_override)
@@ -697,7 +761,14 @@ def _stats_for_records(
 
         val = chosen_val
         kind = _classify_value(val)
-        if kind == "missing":
+        if kind not in ("missing", "unknown", "pending", "not_applicable") and pos_set:
+            if not neg_set or val.casefold() in pos_set | neg_set:
+                success_denominator += 1
+            else:
+                unclassified_count += 1
+        if kind == "pending":
+            pending_count += 1
+        elif kind == "missing":
             missing_count += 1
         elif kind == "unknown":
             unknown_count += 1
@@ -734,7 +805,7 @@ def _stats_for_records(
             is_pos = (val.casefold() in pos_set) if pos_set else False
             if is_pos:
                 positive_count += 1
-            elif pos_set:
+            elif pos_set and (not neg_set or val.casefold() in neg_set):
                 counterexamples.append({
                     "event_id": eid,
                     "outcome": val,
@@ -763,8 +834,10 @@ def _stats_for_records(
     summary: dict[str, Any] = {
         "associated_record_count": len(records),
         "distinct_event_count": len(groups_by_event),
+        "unresolved_unit_count": unresolved_unit_count,
+        "unit_basis": unit_basis,
         "multi_record_event_count": multi_record_event_count,
-        "ambiguous_event_count": len(ambiguous_events),
+        "ambiguous_event_count": len({event["event_id"] for event in ambiguous_events}),
         "ambiguous_events": ambiguous_events[:5],
         "event_aggregation_policy": policy,
         "aggregation_status": aggregation_status,
@@ -778,6 +851,11 @@ def _stats_for_records(
         "cross_file_event_id_conflicts": cross_file_conflicts[:5],
         "same_key_multi_level_count": same_key_multi_level_count,
         "valid_outcome_samples": valid_count,
+        "valid_unit_price_samples": len(unit_prices),
+        "valid_numeric_samples": len(numeric_vals),
+        "pending_count": pending_count,
+        "unclassified_count": unclassified_count,
+        "success_rate_samples": success_denominator if pos_set else len(numeric_vals),
         "missing_count": missing_count,
         "zero_count": zero_count,
         "unknown_count": unknown_count,
@@ -788,6 +866,8 @@ def _stats_for_records(
         "examples": examples,
         "counterexamples": counterexamples[:5],
     }
+    if neg_set:
+        summary.update(success_samples=positive_count, failure_samples=success_denominator - positive_count)
     if unit_prices:
         summary["unit_price_mean"] = round(sum(unit_prices) / len(unit_prices), 4)
         summary["unit_price_min"] = min(unit_prices)
@@ -796,9 +876,9 @@ def _stats_for_records(
         summary["numeric_mean"] = round(sum(numeric_vals) / len(numeric_vals), 4)
         summary["numeric_min"] = min(numeric_vals)
         summary["numeric_max"] = max(numeric_vals)
-    if pos_set and valid_count > 0:
-        summary["positive_rate"] = round(positive_count / valid_count, 4)
-    elif numeric_vals:
+    if pos_set and success_denominator:
+        summary["positive_rate"] = round(positive_count / success_denominator, 4)
+    elif not pos_set and numeric_vals:
         summary["positive_rate"] = round(positive_count / len(numeric_vals), 4)
     return summary
 
@@ -815,17 +895,69 @@ def run_structured_research(
     query_def: dict[str, Any],
     qkv_catalog_digest: str = "",
     refresh: bool = False,
+    admission_policy: AdmissionPolicy | None = None,
 ) -> dict[str, Any]:
     """Execute a scoped, deduplicated, cached quantitative research query."""
     if not cfg.can_query:
         return {"ok": False, "error": "structured_query_not_enabled"}
     if not cfg.allows_graph(graph_id):
         return {"ok": False, "error": f"graph_not_authorized_for_extension:{graph_id}"}
+    allowed_rel = collect_allowed_rel_paths(
+        vault_root, rules, extra_prefixes=cfg.allowed_prefixes, policy=admission_policy,
+    )
+    scope_args = build_scope_filter_args(
+        vault_root, rules, extra_prefixes=cfg.allowed_prefixes, manifest_dir=ext_dir,
+        graph_id=graph_id, allowed_rel=allowed_rel,
+    )
+    def source_snapshot() -> dict[str, list[int]]:
+        entries = {}
+        for rel in allowed_rel:
+            info = admitted_source(vault_root, rel, admission_policy).lstat()
+            entries[rel] = [info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino]
+        return entries
+
+    try:
+        sources = source_snapshot()
+        engine_signature = engine.executable_signature() if isinstance(engine, EngineClient) else []
+    except (OSError, ValueError):
+        return {"ok": False, "error": "source_scope_changed_retry"}
+    source_digest = _sha256_short(sources)
+    scope_hash = compute_rules_hash(rules) + ":" + _sha256_short(cfg.allowed_prefixes) + ":" + _sha256_short(allowed_rel)
+    index_digest = compute_index_digest(db_path)
+    sync_key = _sha256_short([graph_id, str(vault_root.resolve()), str(db_path.resolve())])
+    sync_file = ext_dir / f"index_snapshot_{sync_key}.json"
+    if isinstance(engine, EngineClient):
+        with file_lock(sync_file.with_suffix(".lock")):
+            index_digest = compute_index_digest(db_path)
+            try:
+                synced = json.loads(sync_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                synced = {}
+            expected = {"sources": sources, "db": index_digest, "engine": engine_signature}
+            if not index_digest or synced != expected:
+                manifest = Path(scope_args[scope_args.index("--include-paths-file") + 1])
+                changed_manifest = None
+                if (index_digest and isinstance(synced, dict) and synced.get("db") == index_digest
+                        and synced.get("engine") == engine_signature and isinstance(synced.get("sources"), dict)):
+                    caps = engine.capabilities()
+                    if caps.ok and "incremental_scope_scan" in (caps.data or {}).get("capabilities", []):
+                        changed = [rel for rel, info in sources.items() if synced["sources"].get(rel) != info]
+                        changed_manifest = write_scope_manifest(ext_dir, f"{graph_id}_changed", changed)
+                scan = engine.scan_vault(
+                    db_path, vault_root, vault_name=graph_id, include_paths_file=manifest, changed_paths_file=changed_manifest,
+                )
+                if not scan.ok:
+                    return {"ok": False, "error": scan.error or "source_reindex_failed"}
+                try:
+                    if source_snapshot() != sources:
+                        return {"ok": False, "error": "source_changed_during_index_retry"}
+                except (OSError, ValueError):
+                    return {"ok": False, "error": "source_scope_changed_retry"}
+                index_digest = compute_index_digest(db_path)
+                atomic_write_json(sync_file, {**expected, "db": index_digest})
     if not db_path.is_file():
         return {"ok": False, "error": "engine_index_not_found"}
 
-    scope_hash = compute_rules_hash(rules) + ":" + _sha256_short(cfg.allowed_prefixes)
-    index_digest = compute_index_digest(db_path)
     unit_basis = str(query_def.get("unit_basis") or "distinct_event")
     query_hash = _sha256_short(query_def)
     cache_key = _sha256_short({
@@ -833,6 +965,9 @@ def run_structured_research(
         "vault_root": str(vault_root.resolve()),
         "scope_hash": scope_hash,
         "query_hash": query_hash,
+        "source_digest": source_digest,
+        "db_path": str(db_path.resolve()),
+        "engine_signature": engine_signature,
         "index_digest": index_digest,
         "parser_version": PARSER_SCHEMA_VERSION,
         "qkv_catalog_digest": qkv_catalog_digest,
@@ -858,10 +993,6 @@ def run_structured_research(
                 res["cache_hit"] = True
                 return res
 
-    scope_args = build_scope_filter_args(
-        vault_root, rules, extra_prefixes=cfg.allowed_prefixes,
-        manifest_dir=ext_dir, graph_id=graph_id,
-    )
     start = str(query_def.get("start") or "").strip()
     end = str(query_def.get("end") or "").strip()
     date_args: list[str] = []
@@ -872,6 +1003,10 @@ def run_structured_research(
 
     outcome_key = str(query_def.get("outcome_key") or "").strip()
     pos_vals = [str(v) for v in (query_def.get("positive_values") or []) if str(v).strip()]
+    negatives = [str(v) for v in (query_def.get("negative_values") or []) if str(v).strip()]
+    outcome_level = str(query_def.get("outcome_level") or "")
+    event_unit_key = str(query_def.get("event_unit_key") or "").strip()
+    unit_level = str(query_def.get("event_unit_level") or "").strip()
     mode = str(query_def.get("mode") or "auto")
     if mode == "auto":
         if query_def.get("x") and query_def.get("y"):
@@ -881,31 +1016,41 @@ def run_structured_research(
         else:
             mode = "query"
 
+    allowed_relative = set(allowed_rel)
+    allowed_paths = {str(vault_root.resolve() / rel) for rel in allowed_rel}
+
     def _verify_rows_inside_vault_root(rows_to_check: list[dict[str, Any]]) -> str | None:
         import os as _os
         norm_root = _os.path.normcase(_os.path.normpath(str(vault_root.resolve())))
         root_prefix = norm_root.rstrip("\\/") + _os.sep
+        authorized = {_os.path.normcase(p) for p in allowed_paths}
         def _resolve_sp(raw_sp: str) -> str:
             p = Path(raw_sp)
             full = p.resolve() if p.is_absolute() else (vault_root / p).resolve()
             return _os.path.normcase(_os.path.normpath(str(full)))
         for r in rows_to_check:
             if not isinstance(r, dict):
-                continue
+                return "invalid_engine_source_row"
             sp = str(r.get("source_path") or "").strip()
             if not sp:
+                if mode != "cross":
+                    return "engine_source_missing"
                 # Cross rows may carry nested `sources` instead of top-level `source_path`
                 srcs = r.get("sources")
                 if isinstance(srcs, list):
                     for s in srcs:
                         if isinstance(s, dict) and s.get("source_path"):
                             nsp = _resolve_sp(str(s["source_path"]))
-                            if not (nsp.startswith(root_prefix) or nsp == norm_root):
-                                return f"source_root_violation:{s['source_path']}"
+                            if not nsp.startswith(root_prefix):
+                                return "source_root_violation"
+                            if nsp not in authorized:
+                                return "source_scope_violation"
                 continue
             nsp = _resolve_sp(sp)
-            if not (nsp.startswith(root_prefix) or nsp == norm_root):
-                return f"source_root_violation:{sp}"
+            if not nsp.startswith(root_prefix):
+                return "source_root_violation"
+            if nsp not in authorized:
+                return "source_scope_violation"
         return None
 
     if mode == "cross":
@@ -1001,6 +1146,9 @@ def run_structured_research(
                 group_recs, outcome_key=outcome_key, positive_values=pos_vals,
                 price_key=price_key, qty_key=qty_key, unit_key=unit_key, unit_conversions=unit_conv,
                 vault_root=vault_root, rules=rules, event_aggregation=event_agg,
+                outcome_level=outcome_level, negative_values=negatives,
+                unit_basis=unit_basis, event_unit_key=event_unit_key, event_unit_level=unit_level,
+                admission_policy=admission_policy, allowed_relative=allowed_relative,
             )
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
@@ -1010,11 +1158,17 @@ def run_structured_research(
         baseline_delta: dict[str, Any] | None = None
         if outcome_key and query_def.get("compare_baseline", True):
             bres = engine.query_all(db_path, "query", ["--key", outcome_key, *date_args], scope_args)
-            if bres.ok and bres.data:
+            if bres.ok and bres.data and not bres.data.get("truncated"):
+                viol = _verify_rows_inside_vault_root(bres.data.get("rows", []))
+                if viol:
+                    return {"ok": False, "error": viol}
                 baseline_stats = _stats_for_records(
                     bres.data.get("rows", []), outcome_key=outcome_key, positive_values=pos_vals,
                     price_key=price_key, qty_key=qty_key, unit_key=unit_key, unit_conversions=unit_conv,
                     vault_root=vault_root, rules=rules, event_aggregation=event_agg,
+                    outcome_level=outcome_level, negative_values=negatives,
+                    unit_basis=unit_basis, event_unit_key=event_unit_key, event_unit_level=unit_level,
+                    admission_policy=admission_policy, allowed_relative=allowed_relative,
                 )
                 baseline_delta = {}
                 if "positive_rate" in group_stats and "positive_rate" in baseline_stats:
@@ -1027,6 +1181,10 @@ def run_structured_research(
                     )
 
         caveats = ["descriptive_association_not_causation"]
+        if outcome_key and query_def.get("compare_baseline", True) and baseline_stats is None:
+            caveats.append("baseline_unavailable_or_truncated")
+        if group_stats["unresolved_unit_count"]:
+            caveats.append("records_excluded_unresolved_research_unit")
         if group_stats["identity_precision"] in ("location_or_uid_fallback", "mixed", "ancestor_scoped_only", "mixed_unverified"):
             caveats.append("unverified_event_identity_uid_fallback_not_exact_events")
         if group_stats.get("ancestor_only_record_count", 0) > 0:
@@ -1068,6 +1226,12 @@ def run_structured_research(
             "caveats": caveats,
         }
 
+    try:
+        if source_snapshot() != sources or compute_index_digest(db_path) != index_digest:
+            return {"ok": False, "error": "source_or_index_changed_during_query_retry"}
+    except (OSError, ValueError):
+        return {"ok": False, "error": "source_scope_changed_retry"}
+
     # Save versioned cache
     ext_dir.mkdir(parents=True, exist_ok=True)
     with file_lock(_compute_cache_file(ext_dir).with_suffix(".lock")):
@@ -1105,6 +1269,11 @@ def format_research_layer(result: dict[str, Any], *, level: int = 1) -> dict[str
         base["distinct_event_count"] = g.get("distinct_event_count", 0)
         base["associated_record_count"] = g.get("associated_record_count", 0)
         base["valid_outcome_samples"] = g.get("valid_outcome_samples", 0)
+        for key in ("valid_unit_price_samples", "valid_numeric_samples", "success_rate_samples",
+                    "pending_count", "unclassified_count", "unresolved_unit_count",
+                    "success_samples", "failure_samples"):
+            if g.get(key) or (key in ("success_samples", "failure_samples") and key in g):
+                base[key] = g[key]
         if level == 0:
             return base
         base["missing_count"] = g.get("missing_count", 0)

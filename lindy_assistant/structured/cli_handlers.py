@@ -7,6 +7,7 @@ and strict pre-query permission intersection.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sqlite3
 import sys
@@ -30,6 +31,7 @@ from .config import (
 )
 from .engine_client import (
     EngineClient,
+    admitted_source,
     build_scope_filter_args,
     collect_allowed_rel_paths,
     compute_index_digest,
@@ -45,6 +47,8 @@ from .quickkv_client import (
     load_quickkv_catalog_cache,
     refresh_quickkv_catalog,
     suggest_quickkv_candidates,
+    discover_quickkv_templates,
+    QuickKVCatalogCache,
 )
 from .research import (
     clear_rebuildable_caches,
@@ -77,6 +81,7 @@ def register_structured_subparsers(sub: argparse._SubParsersAction) -> None:
     p_st = sub.add_parser("structured-status", help="Read-only status of the optional structured-research extension.")
     p_st.add_argument("--graph", default=None)
     p_st.add_argument("--query", default="", help="Optional term to filter QuickKV candidate glossary locally.")
+    p_st.add_argument("--template-id", default="", help="Fetch one committed QuickKV snippet by stable ID.")
     p_st.add_argument("--discover", action="store_true", help="Compact 1-call overview of QuickKV modules, groups, roles, values (excluding categories), and numeric constraints.")
     p_st.add_argument("--limit", type=int, default=12, help="Max groups/modules returned by --discover/--query.")
     p_st.add_argument("--deep", action="store_true", help="Probe QuickKV and engine CLI capabilities.")
@@ -84,6 +89,9 @@ def register_structured_subparsers(sub: argparse._SubParsersAction) -> None:
     _add_common_flags(p_st)
 
     p_cfg = sub.add_parser("structured-config", help="Configure optional structured-research extension (default: disabled).")
+    p_cfg.add_argument("--graph", default=None)
+    p_cfg.add_argument("--template-topic", default=None)
+    p_cfg.add_argument("--template-id", default=None)
     p_cfg.add_argument("--mode", choices=STRUCTURED_MODES, default=None)
     p_cfg.add_argument("--allow-graph", action="append", default=None, help="Authorize a graph_id (repeatable).")
     p_cfg.add_argument("--clear-graphs", action="store_true")
@@ -111,6 +119,8 @@ def register_structured_subparsers(sub: argparse._SubParsersAction) -> None:
     p_cap.add_argument("--fields-json", default="{}")
     p_cap.add_argument("--ordered-fields-json", default="", help="Optional ordered [{key, values}] array (supports combo keys & duplicate keys).")
     p_cap.add_argument("--children-json", default="", help="Optional nested child nodes JSON array (arbitrary outline depth).")
+    p_cap.add_argument("--field-separator", default=" ")
+    p_cap.add_argument("--module-id", default="")
     p_cap.add_argument("--note", default="")
     p_cap.add_argument("--topic", default="")
     p_cap.add_argument("--event-date", default="", help="YYYY-MM-DD")
@@ -208,7 +218,7 @@ _ALLOWED_EVENT_KEYS = {
     "fields", "ordered_fields", "event_id", "main_term", "prefixes", "suffixes",
     "time_prefix", "note", "topic", "event_date", "target_rel_path", "target",
     "anchor", "source_kind", "expected_file_sha256", "domain", "data_nature",
-    "children", "module_id", "main_group_id", "prefix_group_ids", "suffix_group_ids",
+    "children", "field_separator", "module_id", "main_group_id", "prefix_group_ids", "suffix_group_ids",
 }
 
 
@@ -252,6 +262,7 @@ def _load_events_file(path_str: str) -> list[CaptureEvent]:
             ordered_fields=ordered_fields,
             event_id=str(obj.get("event_id", "")),
             main_term=str(obj.get("main_term", "")),
+            field_separator=str(obj.get("field_separator") or " "),
             time_prefix=str(obj.get("time_prefix", "")),
             prefixes=list(obj.get("prefixes") or []),
             suffixes=list(obj.get("suffixes") or []),
@@ -316,10 +327,27 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
             payload["engine_capabilities"] = ecaps.data if ecaps.ok else {"error": ecaps.error}
         if args.query or args.discover:
             cand = suggest_quickkv_candidates(qcache, args.query or "", limit=max(1, args.limit))
+            cand["freshness"] = "cached" if qcache.available else "unavailable"
             if args.discover:
                 # Prioritize non-empty modules so AI immediately sees active modules without calling QuickKV CLI!
                 cand["modules"].sort(key=lambda m: (0 if m.get("groups") else 1, -m.get("score", 0), m.get("name", "")))
             payload["quickkv_candidates"] = cand
+        if cfg.is_enabled and (args.query or args.template_id or args.discover):
+            gid, _, _, gerr = _load_graph_and_rules(paths, args.graph)
+            if not gerr and gid and cfg.allows_graph(gid):
+                bound_id = cfg.template_topics.get(gid, {}).get(args.query.strip().casefold(), "")
+                templates = discover_quickkv_templates(
+                    qkv_exe, query=args.query, template_id=args.template_id or bound_id,
+                    limit=args.limit, data_root=cfg.quickkv_data_root, mode=cfg.quickkv_mode,
+                )
+                if "groups" in templates and "modules" in templates:
+                    live = QuickKVCatalogCache(available=True, groups=templates.pop("groups"),
+                                               modules=templates.pop("modules"), catalog_digest=templates["digest"])
+                    payload["quickkv_candidates"] = {
+                        **suggest_quickkv_candidates(live, "", limit=max(1, args.limit)),
+                        "freshness": "live_committed",
+                    }
+                payload["quickkv_templates"] = templates
         if args.schema:
             payload["schema"] = {
                 "capture_event_example": {
@@ -359,7 +387,7 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
                     "Multi-value delimiter is native Chinese comma `、`; `/` inside paths is preserved.",
                     "Categories (`category: true`) are headers, NOT selectable values.",
                     "event_aggregation defaults to `strict` (never silently overwrites conflicting values); options: strict|mean|min|max|sum|first|latest.",
-                    "Target pages that are `catalog_only` return state `written_not_queryable` (never fake `indexed`).",
+                    "Existing targets require body scope. Explicit catalog-only and excluded targets reject capture.",
                     "All structured queries bind strictly to `--vault-root` (zero cross-vault leakage).",
                 ],
             }
@@ -396,6 +424,16 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
             cfg.allow_engine_query = args.allow_engine_query == "true"
         if args.private_adapter is not None:
             cfg.private_adapter = args.private_adapter
+        if args.template_topic is not None or args.template_id is not None:
+            gid, _, _, gerr = _load_graph_and_rules(paths, args.graph)
+            topic = (args.template_topic or "").strip().casefold()
+            if gerr or not gid or not cfg.allows_graph(gid) or not topic or args.template_id is None:
+                return _emit({"ok": False, "error": "template_binding_requires_authorized_graph_topic_and_id"}, 2)
+            bindings = cfg.template_topics.setdefault(gid, {})
+            if args.template_id.strip():
+                bindings[topic] = args.template_id.strip()
+            else:
+                bindings.pop(topic, None)
         try:
             saved = save_structured_config(paths, cfg)
         except ValueError as exc:
@@ -411,16 +449,21 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
     engine = _make_engine_client(paths, cfg)
     db_path = resolve_engine_db_path(paths, cfg, gid)
 
+    scanned_sources: set[str] | None = None
+
     def _run_scoped_scan() -> Any:
+        nonlocal scanned_sources
         exc_dirs = [p.strip("/\\") for p in rules.exclude_prefixes if p.strip("/\\") and "/" not in p.strip("/\\")]
         allowed_rel = collect_allowed_rel_paths(gpath, rules, extra_prefixes=cfg.allowed_prefixes, policy=adm_policy)
         mf = write_scope_manifest(ext, gid, allowed_rel)
-        return engine.scan_vault(
+        result = engine.scan_vault(
             db_path, gpath, vault_name=gid,
             prefixes=cfg.allowed_prefixes or None,
             exclude_dirs=exc_dirs or None,
             include_paths_file=mf,
         )
+        scanned_sources = set(allowed_rel) if result.ok else None
+        return result
 
     def _make_index_callback() -> Any | None:
         if getattr(args, "skip_index", False) or not engine.is_configured():
@@ -433,27 +476,30 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
     def _make_verify_queryable_callback() -> Any | None:
         if getattr(args, "skip_index", False) or not engine.is_configured():
             return None
-        def _vq(_written_file: Path, rel_path: str, _event_id: str) -> tuple[bool, str]:
-            # Verify through the EXACT same discovery + allowlist + vault-root scoped path as research!
-            allowed_rel = collect_allowed_rel_paths(gpath, rules, extra_prefixes=cfg.allowed_prefixes, policy=adm_policy)
-            norm_rel = rel_path.replace("\\", "/").lstrip("/")
-            if norm_rel not in {p.replace("\\", "/").lstrip("/") for p in allowed_rel}:
-                return False, f"allowlist_missing:{norm_rel}"
-            mf = write_scope_manifest(ext, gid, allowed_rel)
-            kres = engine.query_all(
-                db_path, "keys", [],
-                ["--vault-root", str(gpath.resolve()), "--include-paths-file", str(mf)],
-            )
-            if not kres.ok:
-                return False, f"scoped_query_failed:{kres.error}"
-            # Verify the written file itself is indexed in the scoped manifest query!
-            mf_one = write_scope_manifest(ext, f"{gid}_chk", [norm_rel])
+        def _vq(written_file: Path, rel_path: str, event_id: str) -> tuple[bool, str]:
+            if scanned_sources is None or rel_path not in scanned_sources:
+                return False, "event_source_outside_research_scope"
+            caps = engine.capabilities()
+            if not caps.ok or "scoped_node_lookup" not in (caps.data or {}).get("capabilities", []):
+                return False, "engine_scoped_node_lookup_unsupported"
+            source = admitted_source(gpath, rel_path, adm_policy)
+            if source != written_file:
+                return False, "event_source_changed"
+            raw = source.read_bytes()
+            lines = raw.decode("utf-8-sig").splitlines()
+            marker = f"lindy-event-id:: {event_id}"
+            matches = [index for index, line in enumerate(lines) if line.strip() == marker]
+            if len(matches) != 1 or matches[0] < 1:
+                return False, "event_marker_missing_or_ambiguous"
+            node_line = matches[0]
+            manifest = write_scope_manifest(ext, gid, [rel_path])
             chk = engine.query_all(
-                db_path, "keys", [],
-                ["--vault-root", str(gpath.resolve()), "--include-paths-file", str(mf_one)],
+                db_path, "query", ["--node-line", str(node_line), "--source-hash", hashlib.sha1(raw).hexdigest()],
+                ["--vault-root", str(gpath.resolve()), "--include-paths-file", str(manifest)],
+                max_rows=1,
             )
             if not chk.ok or not (chk.data and chk.data.get("rows")):
-                return False, f"event_not_found_in_scoped_index:{norm_rel}"
+                return False, "event_node_not_found_in_scoped_index"
             return True, ""
         return _vq
 
@@ -475,6 +521,7 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
                 verify_queryable_callback=None if args.dry_run else _make_verify_queryable_callback(),
                 engine_client=engine,
                 rules=rules,
+                admission_policy=adm_policy,
             )
             return _emit(out, 0 if out.get("ok") else 2)
         try:
@@ -495,6 +542,8 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
             event_id=args.event_id,
             main_term=args.main_term,
             time_prefix=args.time_prefix,
+            field_separator=args.field_separator,
+            module_id=args.module_id,
             prefixes=list(args.prefix or []),
             suffixes=list(args.suffix or []),
             note=args.note,
@@ -520,6 +569,7 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
             verify_queryable_callback=None if args.dry_run else _make_verify_queryable_callback(),
             engine_client=engine,
             rules=rules,
+            admission_policy=adm_policy,
         )
         rc = 0 if out.get("ok") else (4 if out.get("state") == "conflict" else 2)
         return _emit(out, rc)
@@ -548,7 +598,7 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
                 full_r = run_structured_research(
                     engine=engine, db_path=db_path, vault_root=gpath, ext_dir=ext,
                     graph_id=gid, rules=rules, cfg=cfg, query_def=merged_q,
-                    qkv_catalog_digest=qcache.catalog_digest, refresh=args.refresh,
+                    qkv_catalog_digest=qcache.catalog_digest, refresh=args.refresh, admission_policy=adm_policy,
                 )
                 if not full_r.get("ok"):
                     all_ok = False
@@ -602,6 +652,7 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
             query_def=qdef,
             qkv_catalog_digest=qcache.catalog_digest,
             refresh=args.refresh,
+            admission_policy=adm_policy,
         )
         return _emit(format_research_layer(full_res, level=args.level), 0 if full_res.get("ok") else 2)
 
@@ -644,7 +695,7 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
         if db_path.is_file() and cfg.can_query and engine.is_configured():
             sargs = build_scope_filter_args(
                 gpath, rules, extra_prefixes=cfg.allowed_prefixes,
-                manifest_dir=ext, graph_id=gid,
+                manifest_dir=ext, graph_id=gid, policy=adm_policy,
             )
             kres = engine.query_all(db_path, "keys", [], sargs)
             if kres.ok and kres.data:

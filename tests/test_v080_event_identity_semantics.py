@@ -16,6 +16,7 @@ and same-named parent/child field level hints (`field_levels`).
 """
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import tempfile
@@ -219,7 +220,7 @@ class EventIdentitySemanticsTests(unittest.TestCase):
               "record_values": [{"key_name": "score", "value_name": "5"}]}
         self.assertFalse(_resolve_event_identity(rx, vault_root=self.vault, rules=revoked)["is_explicit"])
 
-        # Same-named key at O000 and O002 -> compact `field_levels` hint emitted!
+        # Strict mode excludes conflicting values until the caller selects a level.
         (self.vault / "structured" / "review.md").write_text(
             "- item score：7.5\n"
             "  lindy-event-id:: rev-1\n"
@@ -236,12 +237,131 @@ class EventIdentitySemanticsTests(unittest.TestCase):
         self.assertEqual(st["same_key_multi_level_count"], 1)
         self.assertEqual(st["distinct_enclosing_event_count"], 1)
         self.assertEqual(
-            st["examples"][0]["field_levels"],
+            st["ambiguous_events"][0]["field_levels"],
             [{"value": "7.5", "level": "O000", "line": 1}, {"value": "9.5", "level": "O002", "line": 4}],
         )
+        self.assertEqual(st["valid_outcome_samples"], 0)
+        selected = _stats_for_records([rr], outcome_key="score", outcome_level="O002")
+        self.assertEqual(selected["numeric_mean"], 9.5)
         l2 = format_research_layer({"ok": True, "study_type": "query", "group": st, "caveats": []}, level=2)
         self.assertEqual(l2["same_key_multi_level_count"], 1)
         self.assertEqual(l2["distinct_enclosing_event_count"], 1)
+
+
+    def test_scope_conflicts_and_existing_ungranted_bodies_are_denied(self):
+        from unittest.mock import patch
+        from lindy_assistant.admission import AdmissionPolicy
+        from lindy_assistant.structured.config import StructuredConfig
+        from lindy_assistant.structured.engine_client import collect_allowed_rel_paths
+        from lindy_assistant.structured.writer import CaptureEvent, capture_structured_event
+
+        target = self.vault / "structured" / "hidden.md"
+        target.write_text("- marker：unchanged", encoding="utf-8")
+        cfg = StructuredConfig(mode="full", allowed_graphs=["synthetic"], write_mode="explicit_file")
+        event = CaptureEvent(event_id="scope1", target_rel_path="structured/hidden.md", fields={"value": "new"})
+        for rules in (
+            ScopeRules(core_prefixes=["structured/"], catalog_only_pages=["hidden"]),
+            ScopeRules(core_prefixes=["structured/"], exclude_pages=["structured/hidden"]),
+            ScopeRules(),
+        ):
+            self.assertNotIn("structured/hidden.md", collect_allowed_rel_paths(self.vault, rules))
+            with patch.object(Path, "read_bytes", side_effect=AssertionError("denied source body read")):
+                result = capture_structured_event(
+                    vault_root=self.vault, ext_dir=self.tmp / "sidecar", graph_id="synthetic", cfg=cfg,
+                    rules=rules, event=event,
+                )
+            self.assertEqual(result["error"], "target_write_scope_denied")
+        allowed = ScopeRules(core_prefixes=["structured/"])
+        blocked_dir = AdmissionPolicy(extra_exclude_dirs=("structured",))
+        self.assertEqual(collect_allowed_rel_paths(self.vault, allowed, policy=blocked_dir), [])
+        self.assertEqual(target.read_text(encoding="utf-8"), "- marker：unchanged")
+
+    def test_links_do_not_turn_external_markdown_into_admitted_source(self):
+        from lindy_assistant.structured.engine_client import admitted_source, collect_allowed_rel_paths
+
+        outside = self.tmp / "outside.md"
+        outside.write_text("- sample：outside", encoding="utf-8")
+        hard = self.vault / "structured" / "hard.md"
+        os.link(outside, hard)
+        rules = ScopeRules(core_prefixes=["structured/"])
+        self.assertEqual(collect_allowed_rel_paths(self.vault, rules), [])
+        with self.assertRaisesRegex(ValueError, "target_file_not_admitted"):
+            admitted_source(self.vault, "structured/hard.md")
+        soft = self.vault / "structured" / "soft.md"
+        try:
+            soft.symlink_to(outside)
+        except OSError:
+            return  # Windows may restrict symlink creation without Developer Mode.
+        self.assertEqual(collect_allowed_rel_paths(self.vault, rules), [])
+        with self.assertRaisesRegex(ValueError, "target_file_not_admitted"):
+            admitted_source(self.vault, "structured/soft.md")
+
+    def test_metric_denominators_and_explicit_prediction_unit(self):
+        def record(uid, prediction, outcome):
+            return {
+                "record_uid": uid,
+                "record_values": [
+                    {"key_name": key, "value_name": value}
+                    for key, value in (("prediction", prediction), ("result", outcome),
+                                       ("price", "8"), ("qty", "2"), ("unit", "kg"))
+                ],
+            }
+
+        stats = _stats_for_records(
+            [record("a", "p1", "success"), record("b", "p2", "pending"),
+             record("c", "p3", "failure"), record("d", "p4", "unclassified")],
+            outcome_key="result", positive_values=["success"], negative_values=["failure"],
+            unit_basis="field", event_unit_key="prediction",
+            price_key="price", qty_key="qty", unit_key="unit", unit_conversions={"kg": 1},
+        )
+        self.assertEqual(stats["valid_unit_price_samples"], 4)
+        self.assertEqual(stats["valid_outcome_samples"], 3)
+        self.assertEqual(stats["success_rate_samples"], 2)
+        self.assertEqual(stats["positive_rate"], 0.5)
+        self.assertEqual(stats["pending_count"], 1)
+        self.assertEqual(stats["unclassified_count"], 1)
+
+    def test_identity_and_semantic_occurrences(self):
+        from lindy_assistant.structured.writer import CaptureEvent, verify_semantic_fidelity
+
+        def event(value, **kwargs):
+            return CaptureEvent(ordered_fields=[{"key": "result", "value": value}], **kwargs)
+
+        sample = event("done")
+        self.assertNotEqual(sample.resolved_event_id(), event("pending").resolved_event_id())
+        self.assertNotEqual(sample.resolved_event_id(), event("done", time_prefix="20261229123000").resolved_event_id())
+        self.assertNotEqual(sample.resolved_event_id(), event("done", children=[{"fields": {"detail": "yes"}}]).resolved_event_id())
+        child = {"fields": {"result": "done"}}
+        old = {"values": [{"key_name": "result", "value_name": "done", "node_line": 1}]}
+        stale = verify_semantic_fidelity({}, [child, child], [old], expected_node_lines=[4, 5, 6])
+        self.assertFalse(stale["ok"])
+        one_child = {"values": [{"key_name": "result", "value_name": "done", "node_line": 5}]}
+        self.assertFalse(verify_semantic_fidelity({}, [child, child], [one_child], expected_node_lines=[4, 5, 6])["ok"])
+        wrong_time = {"effective_timestamp": "20261229133000", "values": [
+            {"key_name": "time", "value_name": "20261229123000", "node_line": 1},
+        ]}
+        self.assertFalse(verify_semantic_fidelity(
+            {"time": "20261229123000"}, [], [wrong_time],
+            expected_node_lines=[1], root_time_prefix="20261229123000",
+        )["ok"])
+
+
+    def test_engine_reports_row_cap_with_short_server_pages(self):
+        from lindy_assistant.structured.engine_client import EngineClient, EngineResult
+
+        class ShortPages(EngineClient):
+            def _require_capability(self, cap):
+                return None
+
+            def _run(self, args, **kwargs):
+                offset = int(args[args.index("--offset") + 1])
+                limit = min(2, int(args[args.index("--limit") + 1]))
+                return EngineResult(True, {"total": 10, "rows": list(range(offset, offset + limit))})
+
+        result = ShortPages().query_all(Path("synthetic.db"), "query", [], [], page_size=4, max_rows=5)
+        self.assertEqual(result.data["rows"], list(range(5)))
+        self.assertEqual(result.data["pages_fetched"], 3)
+        self.assertTrue(result.data["truncated"])
 
 
 if __name__ == "__main__":

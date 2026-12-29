@@ -33,6 +33,7 @@ class StructuredConfig:
     # Supports {year}, {month}, {day}, {topic} — avoids hardcoded year prefixes.
     write_template: str = "journals/{year}_{month}_{day}.md"
     default_anchor: str = ""
+    template_topics: dict[str, dict[str, str]] = field(default_factory=dict)
     # Never auto-mutates official QuickKV dictionary/modules unless explicitly opted in.
     allow_quickkv_write: bool = False
     allow_engine_query: bool = True
@@ -85,7 +86,14 @@ class StructuredConfig:
             ttl = max(0, int(data.get("cache_ttl_seconds", 3600)))
         except (TypeError, ValueError):
             ttl = 3600
+        raw_topics = data.get("template_topics")
+        topics = {
+            str(graph): {str(topic).strip().casefold(): tid.strip()
+                         for topic, tid in bindings.items() if str(topic).strip() and isinstance(tid, str) and tid.strip()}
+            for graph, bindings in raw_topics.items() if isinstance(bindings, dict)
+        } if isinstance(raw_topics, dict) else {}
         return cls(
+            template_topics=topics,
             schema_version=STRUCTURED_CONFIG_SCHEMA,
             mode=mode,
             allowed_graphs=sorted(set(graphs)),

@@ -522,9 +522,8 @@ def build_dynamic_resume(
                     "pending_index": pending_idx,
                     "review_suggested": review_cnt,
                     "discovery_hint": (
-                        "Use structured-status --discover --schema --json for 1-call modules/groups/roles/examples; "
-                        "use structured-research --compare-json with unit_conversions for 1-call comparisons; "
-                        "combine with recall --include-candidates for personal experience & corrections."
+                        'Use structured-status --query "<topic>" --json for saved QuickKV templates; '
+                        "add --schema for examples. Use recall for experience and corrections."
                     ),
                 }
         except (OSError, json.JSONDecodeError):

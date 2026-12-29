@@ -252,24 +252,7 @@ def refresh_quickkv_catalog(
     timeout_seconds: float = 6.0,
 ) -> QuickKVCatalogCache:
     prev = load_quickkv_catalog_cache(ext_dir)
-    ok_st, st_obj, st_err = _run_qkv_ro(qkv_exe, ["status"], data_root=data_root, mode=mode, timeout_seconds=timeout_seconds)
-    if not ok_st:
-        return QuickKVCatalogCache(
-            available=False,
-            catalog_digest=prev.catalog_digest,
-            previous_digest=prev.previous_digest,
-            updated_at=prev.updated_at,
-            version=prev.version,
-            groups=prev.groups,
-            modules=prev.modules,
-            diff={},
-            warning=st_err or "quickkv_unavailable",
-        )
-
-    version = ""
-    if isinstance(st_obj, dict) and isinstance(st_obj.get("data"), dict):
-        version = str(st_obj["data"].get("version", ""))
-
+    version = prev.version
     ok_g, g_obj, g_err = _run_qkv_ro(qkv_exe, ["comp", "group", "list"], data_root=data_root, mode=mode, timeout_seconds=timeout_seconds)
     ok_m, m_obj, m_err = _run_qkv_ro(qkv_exe, ["comp", "module", "list"], data_root=data_root, mode=mode, timeout_seconds=timeout_seconds)
     if not (ok_g and ok_m):
@@ -318,6 +301,28 @@ def refresh_quickkv_catalog(
     with file_lock(fp.with_suffix(".lock")):
         atomic_write_json(fp, cache.to_dict())
     return cache
+
+
+def discover_quickkv_templates(
+    qkv_exe: Path | None, *, query: str = "", template_id: str = "",
+    limit: int = 12, data_root: str = "", mode: str = "offline",
+) -> dict[str, Any]:
+    args = ["comp", "snippet", "list", "--summary", "--limit", str(max(1, min(50, limit)))]
+    if template_id:
+        args.extend(["--id", template_id])
+    elif query:
+        args.extend(["--query", query])
+    ok, result, error = _run_qkv_ro(qkv_exe, args, data_root=data_root, mode=mode)
+    if not ok or not isinstance(result, dict) or not isinstance(result.get("data"), dict):
+        return {"available": False, "freshness": "unavailable", "error": error or "invalid_template_response"}
+    data = result["data"]
+    return {
+        "available": True,
+        "freshness": "live_committed",
+        "updated_at": _utc_now(),
+        "digest": _sha256_obj(data),
+        **data,
+    }
 
 
 def suggest_quickkv_candidates(
@@ -873,7 +878,7 @@ def render_hierarchical_lines(
     return lines
 
 
-_QKV_CAP_CACHE: dict[tuple[str, int, int], bool] = {}
+_QKV_CAP_CACHE: dict[tuple[str, int, int, str, str], bool] = {}
 
 
 def _qkv_supports_native_compose(
@@ -888,7 +893,7 @@ def _qkv_supports_native_compose(
         return False
     try:
         st = qkv_exe.stat()
-        key = (str(qkv_exe.resolve()), st.st_size, st.st_mtime_ns)
+        key = (str(qkv_exe.resolve()), st.st_size, st.st_mtime_ns, data_root, mode)
     except OSError:
         return False
     if key in _QKV_CAP_CACHE:
@@ -904,14 +909,15 @@ def _qkv_supports_native_compose(
                 if name == "comp.compose":
                     supported = True
                     break
-    _QKV_CAP_CACHE[key] = supported
+    if ok:
+        _QKV_CAP_CACHE[key] = supported
     return supported
 
 
 def _build_compose_node(
     fields: dict[str, Any] | list[dict[str, Any]],
     *,
-    main_term: str = "",
+    main_term: Any = "",
     prefixes: list[str] | None = None,
     suffixes: list[str] | None = None,
     time_prefix: str = "",
@@ -921,8 +927,8 @@ def _build_compose_node(
 ) -> dict[str, Any]:
     """Translate Lindy event node into QuickKV `comp.compose` schema cleanly."""
     clean_tp = _collapse_single_line(time_prefix)
-    clean_main = _collapse_single_line(main_term)
-    if not clean_tp and clean_main:
+    clean_main = main_term if isinstance(main_term, dict) else _collapse_single_line(main_term)
+    if not clean_tp and isinstance(clean_main, str) and clean_main:
         mt_tp, mt_rest = _split_leading_time_prefix(clean_main)
         if mt_tp:
             clean_tp, clean_main = mt_tp.strip(), mt_rest.strip()
@@ -951,7 +957,7 @@ def _build_compose_node(
         node["children"] = [
             _build_compose_node(
                 ch.get("ordered_fields") if ch.get("ordered_fields") is not None else (ch.get("fields") or {}),
-                main_term=str(ch.get("main_term") or (ch["main"].get("text", "") if isinstance(ch.get("main"), dict) else ch.get("main", "")) or ""),
+                main_term=ch.get("main_term") or ch.get("main") or "",
                 prefixes=list(ch.get("prefixes") or []),
                 suffixes=list(ch.get("suffixes") or []),
                 time_prefix=str(ch.get("time_prefix") or ""),
@@ -979,6 +985,11 @@ def compose_and_validate(
     data_root: str = "",
     mode: str = "offline",
     strict_prefix_order: bool = True,
+    module_id: str = "",
+    field_separator: str = " ",
+    main_group_id: str = "",
+    prefix_group_ids: list[str] | None = None,
+    suffix_group_ids: list[str] | None = None,
     timeout_seconds: float = 6.0,
 ) -> dict[str, Any]:
     """Prefer native QuickKV `comp.compose` CLI when available; fall back honestly otherwise.
@@ -992,11 +1003,16 @@ def compose_and_validate(
         try:
             # Run time-prefix conflict check up front so ambiguous mixes are rejected cleanly
             _render_native_head(main_term=main_term, prefixes=prefixes, suffixes=suffixes, time_prefix=time_prefix)
+            def typed(choices, group_ids):
+                ids = group_ids or []
+                return [{"text": choice, "group_id": ids[i]} if i < len(ids) and ids[i] else choice
+                        for i, choice in enumerate(choices or [])]
+
             node = _build_compose_node(
                 fields,
-                main_term=main_term,
-                prefixes=prefixes,
-                suffixes=suffixes,
+                main_term={"text": main_term, "group_id": main_group_id} if main_group_id else main_term,
+                prefixes=typed(prefixes, prefix_group_ids),
+                suffixes=typed(suffixes, suffix_group_ids),
                 time_prefix=time_prefix,
                 note=note,
                 children=children,
@@ -1011,8 +1027,13 @@ def compose_and_validate(
                 "composer_source": "quickkv_native_compose",
                 "verification_status": "failed",
             }
+        payload = {"items": [{"id": event_id or "single", "nodes": [node]}], "strict_prefix_order": strict_prefix_order}
+        if module_id:
+            payload["module_id"] = module_id
+        if field_separator != " ":
+            payload["field_separator"] = field_separator
         payload_str = json.dumps(
-            {"items": [{"id": event_id or "single", "nodes": [node]}], "strict_prefix_order": strict_prefix_order},
+            payload,
             ensure_ascii=False,
         )
         ok, obj, err = _run_qkv_ro(
@@ -1074,6 +1095,9 @@ def compose_and_validate(
             "token_verification": ver,
             "recognition": None,
         }
+
+    if field_separator != " ":
+        return {"ok": False, "error": "native_quickkv_required_for_field_separator"}
 
     # Step 2: Explicit compat fallback for older QuickKV binaries lacking `comp.compose`
     try:

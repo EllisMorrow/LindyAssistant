@@ -144,7 +144,7 @@ class TestV080AcceptanceGold(unittest.TestCase):
         self.assertEqual(sunny["group"]["distinct_event_count"], 2)
         self.assertEqual(sunny["group"]["unit_price_mean"], 9.0)
         self.assertEqual(rainy["group"]["distinct_event_count"], 3)
-        self.assertEqual(rainy["group"]["valid_outcome_samples"], 2)
+        self.assertEqual(rainy["group"]["valid_unit_price_samples"], 2)
         self.assertEqual(rainy["group"]["unconvertible_count"], 1)
         self.assertEqual(rainy["group"]["unit_price_mean"], 10.0)
         self.assertNotIn("9999", json.dumps(rainy, ensure_ascii=False))

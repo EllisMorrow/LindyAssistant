@@ -41,7 +41,7 @@ python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" structured-config \
 
 | 命令 | 说明 |
 |---|---|
-| `structured-status` | L0 可用性、模式、授权图谱、QuickKV 目录摘要；可选 `--deep` 探测引擎能力、`--discover` 一次发现非空模块/角色/可选值/分类、`--schema` 输出写入结构、`--query` 本地筛选候选词组/模块 |
+| `structured-status` | L0 可用性、模式、授权图谱、QuickKV 目录摘要；可选 `--deep` 探测引擎能力、`--discover` 一次发现非空模块/角色/可选值/分类、`--schema` 输出写入结构、`--query` 发现相关片段与词组、`--template-id` 读取指定片段 |
 | `structured-config` | 设置运行模式、授权图谱、文件名前缀、写入模式（`journal` / `topic_prefix` / `explicit_file`）与隔离路径覆盖 |
 | `structured-capture` | 单条或零 LLM `--events-file` 批量写入（统一支持 `ordered_fields`、`time_prefix`、任意合理深度 `children`，拒绝未知字段与无效/空批）→ 原生 `+`/`-`/`、` 渲染 → 完整 `comp recognize` token 回检 → 可选 `lindy-engine parse` 预解析 → 原子幂等追加并诚实返回 `validation_status` 与磁盘对账 `disk_state` |
 | `structured-research` | 权限内独立引擎查询（`query` / `parent` / `cross` 及单次 `--compare-json` 多组对比）、完整分页、默认 `strict` 防静默覆盖聚合（显式可选 `mean`/`min`/`max`/`sum`/`first`/`latest`）、缺失/零值/未知/不适用/否定分离、基准对比、版本化缓存与 `--level 0\|1\|2\|3` 输出 |
@@ -58,3 +58,12 @@ python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" structured-config \
 4. **证据新鲜度与知识有效性分离**：新增事件、索引重建或词库改名仅更新旁路 `evidence_freshness`（`fresh` / `data_updated` / `vocab_changed` / `review_suggested`），绝不将已有核心知识级联标记为 `stale`。
 5. **统计诚实**：分开报告结构链数、关联记录数与去重独立事件数；区分缺失、未知、不适用、否定与零值；标注小样本警告与“描述性相关 ≠ 因果”，不自动将探索发现升格为正式个人原则。
 6. **公开与私有边界**：私有引擎实现、真实路径、词库与个人交易方案严格留在仓库外；可通过 `<DATA_ROOT>/structured_research/config.json` 中的 `engine_cli` / `engine_python` 指向外部引擎（`private_adapter` 为预留配置槽位，`v0.8.0` 暂不动态加载外部代码）。
+
+## 5. 模板、录入与统计口径
+
+- 已启用且授权图谱可运行 `structured-status --query "<主题>" --json` 查找 QuickKV 已保存的模板。用 `--template-id <ID>` 展开指定片段及相关词组。用 `structured-config --graph <图谱> --template-topic "<主题>" --template-id <ID>` 保存跨窗口关联，传入空 ID 可解除。知识或人工纠正也可以记录所用模板 ID，再通过 `recall` 召回。显式配置只保存关联，模板和词组随 QuickKV 的已保存版本实时读取。输出区分 `live_committed`、`cached` 和 `unavailable`。
+- 录入可传 QuickKV `module_id` 及词项的 `group_id`、`option_id`。默认用空格分隔同一行字段，可用 `--field-separator "，"` 或事件中的 `field_separator` 委托新版 QuickKV 渲染，`、` 仍分隔同键多值。需要分别录入内容相同的事件时，给每次事件分配不同 ID。重试复用原 ID。未指定 ID 时按日期和事件内容生成幂等 ID。
+- 现有目标必须有正文授权和文件准入资格。显式 `exclude` 与 `catalog_only` 会拒绝新建、追加与预解析。已授权批量录入先写入，再共用一次索引扫描。新版引擎按来源和实际节点回查。旧版引擎无法完成节点验证时，回执标明索引验证未完成。
+- 查询先检查授权来源清单与文件元数据，变化时更新派生索引。支持增量扫描的引擎仅重新解析变化的文件，并移除清单之外的索引项。清单、索引与文件状态一致时才复用缓存。`--refresh` 跳过结果缓存。
+- `outcome_level` 可选定统计层级。严格模式排除同一记录中的不同结果。提供 `positive_values` 和 `negative_values` 可限定成功率的有效分类，待跟踪、未知、缺失、不适用及其他未分类值单列。旧的仅设置 `positive_values` 的查询仍计算匹配占比。单位价格、数值结果和成功率分别报告有效样本数。
+- `unit_basis` 支持 `distinct_event`（默认）、`record`、`enclosing_event` 和 `field`。用 `field` 时提供 `event_unit_key`，可配合 `event_unit_level` 指定预测对象或反馈的显式关联字段。连接依据须出现在相应记录上下文中。

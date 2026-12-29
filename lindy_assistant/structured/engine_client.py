@@ -13,12 +13,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..admission import AdmissionPolicy, classify_dir_admission, classify_file_admission
+from ..admission import AdmissionPolicy, classify_dir_admission, classify_file_admission, is_reparse_or_symlink_stat
 from ..fsutil import atomic_write_text
 from ..scope import ScopeRules, can_read_body, classify_page
 
@@ -68,7 +69,9 @@ def _discovery_roots_for_rules(
     raw_dirs: list[str] = ["pages", "journals", *pol.extra_page_dirs, *pol.extra_journal_dirs]
     for pref in rules.core_prefixes:
         clean = pref.replace("\\", "/").strip("/").strip()
-        if not clean or ".." in clean.split("/") or "." in clean.split("/"):
+        try:
+            clean = normalize_rel_path(clean)
+        except ValueError:
             continue
         # Use the directory part (if pref ends with `/` or points to an existing dir, use it;
         # otherwise use its parent dir if it contains a slash).
@@ -80,12 +83,74 @@ def _discovery_roots_for_rules(
     out: list[str] = []
     seen_cf: set[str] = set()
     for d in raw_dirs:
-        norm = d.replace("\\", "/").strip("/")
-        if not norm or ".." in norm.split("/") or norm.casefold() in seen_cf:
+        try:
+            norm = normalize_rel_path(d.replace("\\", "/").strip("/"))
+        except ValueError:
             continue
-        seen_cf.add(norm.casefold())
+        norm_key = os.path.normcase(norm)
+        if norm_key in seen_cf:
+            continue
+        seen_cf.add(norm_key)
         out.append(norm)
     return out
+
+
+def normalize_rel_path(raw: str) -> str:
+    parts = raw.replace("\\", "/").split("/")
+    if any(not part or part in (".", "..") or ":" in part
+           or part != part.rstrip(" .") or any(ord(c) < 32 for c in part)
+           for part in parts):
+        raise ValueError("unsafe_relative_path")
+    return "/".join(parts)
+
+
+def path_scope_state(rel: str, rules: ScopeRules) -> str:
+    rel = normalize_rel_path(rel)
+    aliases = (rel, str(Path(rel).with_suffix("")).replace("\\", "/"), Path(rel).stem)
+    # Windows aliases are case-insensitive, including explicit restrictions.
+    norm = lambda value: os.path.normcase(value.replace("\\", "/")).replace("\\", "/")
+    names = tuple(norm(alias) for alias in aliases)
+    restrictions = ScopeRules(
+        exclude_pages=[norm(v) for v in rules.exclude_pages if v],
+        exclude_prefixes=[norm(v) for v in rules.exclude_prefixes if v],
+        catalog_only_pages=[norm(v) for v in rules.catalog_only_pages if v],
+    )
+    if any(classify_page(name, restrictions) == "exclude" for name in names):
+        return "excluded"
+    if any(name in restrictions.catalog_only_pages for name in names):
+        return "catalog"
+    if any(can_read_body(classify_page(alias, rules)) for alias in aliases):
+        return "readable"
+    return "ungranted"
+
+
+def admitted_source(vault_root: Path, rel: str, policy: AdmissionPolicy | None = None) -> Path:
+    parts = normalize_rel_path(rel).split("/")
+    path = vault_root.resolve()
+    for i, part in enumerate(parts):
+        path /= part
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            # Capture may create a new file and its parent directories.
+            if i < len(parts) - 1:
+                for j in range(i, len(parts) - 1):
+                    allowed, _ = classify_dir_admission(parts[j], "/".join(parts[:j+1]), os.stat(vault_root), policy=policy)
+                    if not allowed:
+                        raise ValueError("target_directory_not_admitted")
+            if not parts[-1].lower().endswith(".md") or parts[-1].startswith("."):
+                raise ValueError("target_file_not_admitted")
+            return vault_root.resolve().joinpath(*parts)
+        prefix = "/".join(parts[:i+1])
+        if i == len(parts) - 1:
+            allowed, _, _ = classify_file_admission(part, prefix, info, policy=policy)
+            if not allowed or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("target_file_not_admitted")
+        else:
+            allowed, _ = classify_dir_admission(part, prefix, info, policy=policy)
+            if not allowed or not stat.S_ISDIR(info.st_mode):
+                raise ValueError("target_directory_not_admitted")
+    return path
 
 
 def collect_allowed_rel_paths(
@@ -154,13 +219,12 @@ def collect_allowed_rel_paths(
                     continue
                 if extra_prefixes and not any(entry.name.casefold().startswith(p.casefold()) for p in extra_prefixes):
                     continue
-                if classify_page(rel_child, rules) == "exclude":
+                try:
+                    if (path_scope_state(rel_child, rules) == "readable" and stat.S_ISREG(st_e.st_mode)
+                            and (dpath / entry.name).lstat().st_nlink <= 1):
+                        allowed_set.add(rel_child)
+                except (OSError, ValueError):
                     continue
-                stem = Path(entry.name).stem
-                if classify_page(stem, rules) == "exclude":
-                    continue
-                if can_read_body(classify_page(stem, rules)) or can_read_body(classify_page(rel_child, rules)):
-                    allowed_set.add(rel_child)
     return sorted(allowed_set)
 
 
@@ -171,11 +235,19 @@ def write_scope_manifest(
 ) -> Path:
     """Persist content-addressed immutable allowlist manifest (prevents parallel clobbering)."""
     ext_dir.mkdir(parents=True, exist_ok=True)
-    content = "\n".join(allowed_rel_paths) + ("\n" if allowed_rel_paths else "")
-    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()[:12]
-    mf = ext_dir / f"scope_allowlist_{graph_id}_{digest}.txt"
-    if not mf.is_file():
+    content = "".join(normalize_rel_path(rel) + "\n" for rel in allowed_rel_paths)
+    expected = content.encode("utf-8")
+    digest = hashlib.sha256(expected).hexdigest()[:16]
+    namespace = hashlib.sha256(graph_id.encode("utf-8")).hexdigest()[:12]
+    mf = ext_dir / f"scope_allowlist_{namespace}_{digest}.txt"
+    try:
+        info = mf.lstat()
+    except FileNotFoundError:
         atomic_write_text(mf, content)
+    else:
+        if (not stat.S_ISREG(info.st_mode) or is_reparse_or_symlink_stat(info)
+                or info.st_nlink > 1 or info.st_size != len(expected) or mf.read_bytes() != expected):
+            atomic_write_text(mf, content)
     return mf
 
 
@@ -186,6 +258,8 @@ def build_scope_filter_args(
     *,
     manifest_dir: Path | None = None,
     graph_id: str = "",
+    policy: AdmissionPolicy | None = None,
+    allowed_rel: list[str] | None = None,
 ) -> list[str]:
     """Build strict pre-query CLI scope arguments from ScopeRules (manifest file when available)."""
     args: list[str] = []
@@ -199,7 +273,8 @@ def build_scope_filter_args(
     for d in sorted(excluded_dirs):
         args.extend(["--exclude-dir", d])
 
-    allowed_rel = collect_allowed_rel_paths(vault_root, rules, extra_prefixes=extra_prefixes)
+    if allowed_rel is None:
+        allowed_rel = collect_allowed_rel_paths(vault_root, rules, extra_prefixes=extra_prefixes, policy=policy)
     # Bind every query strictly to the current vault_root so copied/stale DB vaults can NEVER leak!
     args.extend(["--vault-root", str(vault_root.resolve())])
     if manifest_dir is not None and graph_id:
@@ -207,13 +282,13 @@ def build_scope_filter_args(
         args.extend(["--include-paths-file", str(mf)])
         return args
 
-    # Fallback for callers without a manifest directory (small vaults)
-    if allowed_rel:
-        for rel in allowed_rel:
-            args.extend(["--include-path", rel])
-    else:
-        args.extend(["--include-path", "__lindy_no_authorized_pages__.md"])
+    # The engine interprets glob metacharacters in inline path arguments.
+    if not allowed_rel or any(any(char in rel for char in "*?[") for rel in allowed_rel):
+        raise ValueError("scope_manifest_required_for_exact_paths")
+    for rel in allowed_rel:
+        args.extend(["--include-path", normalize_rel_path(rel)])
     return args
+
 
 
 class EngineClient:
@@ -250,6 +325,18 @@ class EngineClient:
         if py and self.engine_root is not None and (self.engine_root / "src").is_dir():
             return [py, "-m", "lindy_engine.app.cli"]
         return None
+
+    def executable_signature(self) -> list[Any]:
+        base = self._base_cmd()
+        if not base:
+            return []
+        tracked = [Path(base[0])]
+        if self.engine_root is not None and not self.engine_cli:
+            source = self.engine_root / "src" / "lindy_engine"
+            tracked.extend(source / rel for rel in ("app/cli.py", "core/parser.py", "core/rewriter.py",
+                                                    "core/rule_engine.py", "services/index_service.py"))
+        return [[str(path.resolve()), path.stat().st_mtime_ns, path.stat().st_size]
+                for path in tracked if path.is_file()]
 
     def is_configured(self) -> bool:
         return self._base_cmd() is not None
@@ -352,6 +439,7 @@ class EngineClient:
         prefixes: list[str] | None = None,
         exclude_dirs: list[str] | None = None,
         include_paths_file: Path | None = None,
+        changed_paths_file: Path | None = None,
         time_prefix: str = "",
     ) -> EngineResult:
         blocked = self._require_capability("scan")
@@ -370,6 +458,11 @@ class EngineClient:
             args.extend(["--exclude-dir", d])
         if include_paths_file is not None:
             args.extend(["--include-paths-file", str(include_paths_file)])
+        if changed_paths_file is not None:
+            blocked_i = self._require_capability("incremental_scope_scan")
+            if blocked_i is not None:
+                return blocked_i
+            args.extend(["--changed-paths-file", str(changed_paths_file)])
         if time_prefix:
             args.extend(["--time-prefix", time_prefix])
         return self._run(args, timeout=120.0)
@@ -403,8 +496,12 @@ class EngineClient:
             if blocked_p is not None:
                 return blocked_p
 
+        if page_size < 1 or max_rows < 1:
+            return EngineResult(ok=False, data=None, error="invalid_engine_pagination")
         offset = 0
-        all_rows: list[dict[str, Any]] = []
+        page_count = 0
+        truncated = False
+        all_rows: list[Any] = []
         meta: dict[str, Any] = {}
         while True:
             args = [
@@ -413,23 +510,27 @@ class EngineClient:
                 *cmd_args,
                 *scope_args,
                 "--offset", str(offset),
-                "--limit", str(page_size),
+                "--limit", str(min(page_size, max_rows - offset)),
             ]
             res = self._run(args)
             if not res.ok or res.data is None:
                 return res
             data = res.data
+            page_count += 1
+            truncated = truncated or bool(data.get("truncated"))
             if not meta:
                 meta = {k: v for k, v in data.items() if k != "rows"}
             rows = data.get("rows")
-            if not isinstance(rows, list):
-                return res
-            all_rows.extend(rows)
-            total = int(data.get("total", len(all_rows)))
+            if not isinstance(rows, list) or not isinstance(data.get("total"), int):
+                return EngineResult(ok=False, data=None, error="engine_pagination_metadata_missing")
+            total = data["total"]
+            if total < 0 or (page_count > 1 and total != meta.get("total")):
+                return EngineResult(ok=False, data=None, error="engine_result_changed_during_pagination")
+            all_rows.extend(rows[:max_rows - len(all_rows)])
             if not rows or len(all_rows) >= total or len(all_rows) >= max_rows:
                 meta["rows"] = all_rows
                 meta["total"] = total
-                meta["truncated"] = len(all_rows) < total
-                meta["pages_fetched"] = (offset // page_size) + 1
+                meta["truncated"] = truncated or len(all_rows) < total or len(rows) > max_rows - offset
+                meta["pages_fetched"] = page_count
                 return EngineResult(ok=True, data=meta, returncode=0)
-            offset += page_size
+            offset += len(rows)

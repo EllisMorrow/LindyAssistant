@@ -11,16 +11,20 @@ Write state machine (never confuses file write with engine indexing!):
 """
 from __future__ import annotations
 
+from collections import Counter
 import hashlib
 import json
 import os
 import re
+import tempfile
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from ..fsutil import atomic_write_json, atomic_write_text, file_lock
+from ..admission import AdmissionPolicy
+from .engine_client import admitted_source, normalize_rel_path, path_scope_state
 from .config import StructuredConfig
 from .quickkv_client import (
     compose_and_validate,
@@ -59,10 +63,7 @@ def _detect_newline_and_bom(raw: bytes) -> tuple[bool, str]:
 
 
 def _safe_rel_path(rel_str: str) -> str:
-    clean = rel_str.replace("\\", "/").lstrip("/")
-    if not clean or ".." in clean.split("/") or (":" in clean.split("/")[0]):
-        raise ValueError(f"unsafe_target_path:{rel_str}")
-    return clean
+    return normalize_rel_path(rel_str)
 
 
 @dataclass
@@ -73,6 +74,7 @@ class CaptureEvent:
     prefixes: list[str] = field(default_factory=list)
     suffixes: list[str] = field(default_factory=list)
     time_prefix: str = ""
+    field_separator: str = " "
     ordered_fields: list[dict[str, Any]] | None = None
     note: str = ""
     topic: str = ""
@@ -99,25 +101,27 @@ class CaptureEvent:
         now = datetime.now(timezone.utc)
         return f"{now.year:04d}", f"{now.month:02d}", f"{now.day:02d}"
 
-    def resolved_event_id(self) -> str:
+    def resolved_event_id(self, *, legacy: bool = False) -> str:
         if self.event_id.strip():
-            return _EVENT_ID_SAFE_RE.sub("-", self.event_id.strip())[:120]
-        canonical = json.dumps(
-            {
-                "main_term": self.main_term,
-                "prefixes": self.prefixes,
-                "suffixes": self.suffixes,
-                "fields": self.fields,
-                "note": self.note,
-                "event_date": self.event_date,
-                "topic": self.topic,
-                "target": self.target_rel_path,
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-        return "evt-" + hashlib.sha256(canonical).hexdigest()[:16]
+            event_id = self.event_id.strip()
+            if len(event_id) > 120 or _EVENT_ID_SAFE_RE.search(event_id):
+                raise ValueError("invalid_event_id")
+            return event_id
+        payload = {
+            "main_term": self.main_term, "prefixes": self.prefixes, "suffixes": self.suffixes,
+            "fields": self.fields, "note": self.note, "event_date": self.event_date,
+            "topic": self.topic, "target": self.target_rel_path,
+        }
+        if not legacy:
+            payload.update(
+                fields=list(self.fields.items()), ordered_fields=self.ordered_fields,
+                children=self.children, time_prefix=self.time_prefix, field_separator=self.field_separator,
+                anchor=self.anchor, module_id=self.module_id,
+                group_ids=[self.main_group_id, self.prefix_group_ids, self.suffix_group_ids],
+                data_nature=self.data_nature, event_date="-".join(self.resolved_date()),
+            )
+        canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return "evt-" + hashlib.sha256(canonical).hexdigest()[:16 if legacy else 24]
 
 
 def resolve_target_rel_path(cfg: StructuredConfig, event: CaptureEvent) -> str:
@@ -253,6 +257,9 @@ def verify_semantic_fidelity(
     parsed_records: list[dict[str, Any]],
     *,
     expected_token_ok: bool = True,
+    expected_node_lines: list[int] | None = None,
+    root_time_prefix: str = "",
+    native_tokens: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Verify exact semantic preservation across ALL 6 corruption classes (never trusts ok:true alone!).
 
@@ -278,7 +285,10 @@ def verify_semantic_fidelity(
             return "是" if spec else "否"
         return str(spec).strip()
 
-    def _node_pairs(fp: dict[str, Any] | list[dict[str, Any]]) -> list[tuple[str, str]]:
+    native_literals = {token["path"]: token["literal"] for token in (native_tokens or [])
+                       if isinstance(token, dict) and "path" in token and "literal" in token}
+
+    def _node_pairs(fp: dict[str, Any] | list[dict[str, Any]], native_path: str) -> list[tuple[str, str]]:
         out: list[tuple[str, str]] = []
         items: list[tuple[Any, list[Any]]] = []
         if isinstance(fp, dict):
@@ -290,12 +300,13 @@ def verify_semantic_fidelity(
                     rv = fobj.get("values")
                     vl = rv if isinstance(rv, list) else ([rv] if rv is not None else ([fobj["value"]] if "value" in fobj and fobj["value"] is not None else []))
                     items.append((fobj["key"], vl))
-        for k_spec, vlist in items:
-            kl = _tok_lit(k_spec)
-            for x in vlist:
+        for index, (k_spec, vlist) in enumerate(items):
+            field_path = f"{native_path}.fields[{index}]"
+            kl = native_literals.get(f"{field_path}.key", _tok_lit(k_spec))
+            for value_index, x in enumerate(vlist):
                 if x is None:
                     continue
-                vl = _tok_lit(x)
+                vl = native_literals.get(f"{field_path}.values[{value_index}]", _tok_lit(x))
                 if kl and vl != "":
                     out.append((kl, vl))
         return out
@@ -303,10 +314,13 @@ def verify_semantic_fidelity(
     # Index each parsed record's full (key -> set(values)), effective_timestamp, and line bounds
     rec_views: list[tuple[dict[str, set[str]], str]] = []
     global_pairs: dict[str, set[str]] = {}
+    pairs_by_line: dict[int, Counter] = {}
+    times_by_line: dict[int, set[str]] = {}
     for r in parsed_records:
         if not isinstance(r, dict):
             continue
         rmap: dict[str, set[str]] = {}
+        record_pairs: dict[int, Counter] = {}
         for v in (r.get("values") or r.get("record_values") or []):
             if isinstance(v, dict):
                 kn = str(v.get("key_name") or "").strip()
@@ -314,6 +328,14 @@ def verify_semantic_fidelity(
                 if kn:
                     rmap.setdefault(kn, set()).add(vn)
                     global_pairs.setdefault(kn, set()).add(vn)
+                    line = v.get("node_line")
+                    if isinstance(line, int):
+                        record_pairs.setdefault(line, Counter())[(kn, vn)] += 1
+        for line, pairs in record_pairs.items():
+            pairs_by_line[line] = pairs_by_line.get(line, Counter()) | pairs
+        for node in r.get("lineage_json") or []:
+            if isinstance(node, dict) and node.get("effective_timestamp"):
+                times_by_line.setdefault(node.get("line_no"), set()).add(str(node["effective_timestamp"]))
         ctx_j = r.get("context_json") if isinstance(r.get("context_json"), dict) else {}
         eff_ts = str(r.get("effective_timestamp") or ctx_j.get("effective_timestamp") or "").strip()
         rec_views.append((rmap, eff_ts))
@@ -321,6 +343,8 @@ def verify_semantic_fidelity(
     missing_pairs: list[str] = []
     broken_ancestry: list[str] = []
     broken_timestamps: list[str] = []
+    remaining_lines = iter(expected_node_lines or [])
+    used_legacy_views: Counter = Counter()
 
     def _walk(
         fp: dict[str, Any] | list[dict[str, Any]],
@@ -328,14 +352,28 @@ def verify_semantic_fidelity(
         ancestor_pairs: list[tuple[str, str]],
         inherited_ts: str,
         path_label: str,
+        time_prefix: str = "",
     ) -> None:
-        here = _node_pairs(fp)
+        here = _node_pairs(fp, path_label.replace("root", "items[0].nodes[0]", 1))
         local_ts = inherited_ts
+        explicit_time = re.search(r"(?<!\d)\d{14}(?!\d)", time_prefix)
+        if explicit_time:
+            local_ts = explicit_time.group()
+        line = next(remaining_lines, None) if expected_node_lines is not None else None
         for kl, vl in here:
             if vl not in global_pairs.get(kl, set()):
                 missing_pairs.append(f"{path_label}:{kl}:{vl}")
             if kl.endswith("时间") and re.fullmatch(r"\d{14}", vl):
                 local_ts = vl
+        if expected_node_lines is not None and here:
+            wrong_counts = Counter(here) - pairs_by_line.get(line, Counter())
+            missing_pairs.extend(f"{path_label}:{key}:{value}" for key, value in wrong_counts.elements())
+        elif here:
+            signature = tuple(sorted(here))
+            used_legacy_views[signature] += 1
+            matching_records = sum(all(vl in rmap.get(kl, set()) for kl, vl in here) for rmap, _ in rec_views)
+            if used_legacy_views[signature] > matching_records:
+                broken_ancestry.append(f"{path_label}:missing_distinct_occurrence")
         # Verify ancestry co-occurrence: if both ancestor_pairs and here are non-empty,
         # at least one parsed record MUST contain ALL of here AND ALL of ancestor_pairs!
         req_chain = ancestor_pairs + here
@@ -350,18 +388,20 @@ def verify_semantic_fidelity(
         if here and local_ts:
             matched_ts = any(
                 all(vl in rmap.get(kl, set()) for kl, vl in here)
-                and (eff_ts == local_ts or eff_ts.startswith(local_ts[:8]))
+                and (eff_ts == local_ts)
                 for rmap, eff_ts in rec_views
             )
+            if expected_node_lines is not None and line in times_by_line:
+                matched_ts = times_by_line[line] == {local_ts}
             # Only flag if the timestamp existed on disk (not a missing-pair duplicate error)
             if not matched_ts and not any(m.startswith(f"{path_label}:") for m in missing_pairs):
                 broken_timestamps.append(f"{path_label}:expected_ts={local_ts}")
         for idx, ch in enumerate(chs or []):
             if isinstance(ch, dict):
                 cf = ch.get("ordered_fields") if ch.get("ordered_fields") is not None else (ch.get("fields") or {})
-                _walk(cf, ch.get("children") or [], req_chain, local_ts, f"{path_label}.children[{idx}]")
+                _walk(cf, ch.get("children") or [], req_chain, local_ts, f"{path_label}.children[{idx}]", str(ch.get("time_prefix") or ""))
 
-    _walk(fields_payload, children, [], "", "root")
+    _walk(fields_payload, children, [], "", "root", root_time_prefix)
 
     ok = expected_token_ok and not missing_pairs and not broken_ancestry and not broken_timestamps
     return {
@@ -379,16 +419,40 @@ def _target_research_visibility(rel_path: str, rules: Any | None) -> tuple[str, 
     """Return `(research_visibility, reason)` for a target vault-relative path."""
     if rules is None:
         return "unknown_rules", ""
-    from ..scope import can_read_body, classify_page
-
-    stem = Path(rel_path).stem
-    st_rel = classify_page(rel_path, rules)
-    st_stem = classify_page(stem, rules)
-    if st_rel == "exclude" or st_stem == "exclude":
+    state = path_scope_state(rel_path, rules)
+    if state == "excluded":
         return "excluded", "target_page_is_excluded_by_scope_rules"
-    if can_read_body(st_stem) or can_read_body(st_rel):
+    if state == "readable":
         return "queryable", ""
     return "catalog_only_not_queryable", "target_page_is_catalog_only_grant_body_or_use_authorized_structured_page"
+
+
+def _finish_index(record, target_file, rel_path, event_id, visibility, reason, index_callback, verify_callback):
+    if index_callback is None:
+        record["state"] = "index_pending" if visibility in ("queryable", "unknown_rules") else "written_not_queryable"
+        return "", visibility, reason
+    try:
+        ok, error = index_callback(target_file)
+    except Exception as exc:
+        ok, error = False, str(exc)
+    if not ok:
+        record.update(state="index_pending", index_error=error)
+        return error, visibility, reason
+    if visibility not in ("queryable", "unknown_rules"):
+        record.update(state="written_not_queryable", visibility_reason=reason)
+        return "", visibility, reason
+    if verify_callback is not None:
+        try:
+            ok, error = verify_callback(target_file, rel_path, event_id)
+        except Exception as exc:
+            ok, error = False, str(exc)
+        if not ok:
+            reason = error or "post_write_query_check_failed"
+            record.update(state="written_not_queryable", visibility_reason=reason)
+            return reason, "not_verified_in_index", reason
+    record.update(state="indexed", indexed_at=_utc_now())
+    record.pop("index_error", None)
+    return "", visibility, reason
 
 
 def capture_structured_event(
@@ -404,6 +468,7 @@ def capture_structured_event(
     verify_queryable_callback: Any | None = None,
     engine_client: Any | None = None,
     rules: Any | None = None,
+    admission_policy: AdmissionPolicy | None = None,
 ) -> dict[str, Any]:
     """Validate, idempotently write, read-back verify, and optionally index one event.
 
@@ -423,17 +488,19 @@ def capture_structured_event(
             "error": f"graph_not_authorized_for_extension:{graph_id}",
         }
 
-    event_id = event.resolved_event_id()
     try:
+        event_id = event.resolved_event_id()
         rel_path = resolve_target_rel_path(cfg, event)
     except ValueError as exc:
-        return {"ok": False, "state": "failed", "event_id": event_id, "error": str(exc)}
+        return {"ok": False, "state": "failed", "error": str(exc)}
 
-    target_file = (vault_root / rel_path).resolve()
     try:
-        target_file.relative_to(vault_root.resolve())
-    except ValueError:
-        return {"ok": False, "state": "failed", "event_id": event_id, "error": "target_escapes_vault_root"}
+        target_file = admitted_source(vault_root, rel_path, admission_policy)
+        scope_state = path_scope_state(rel_path, rules) if rules is not None else "readable"
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "state": "failed", "event_id": event_id, "error": str(exc)}
+    if scope_state in ("excluded", "catalog") or (scope_state == "ungranted" and target_file.exists()):
+        return {"ok": False, "state": "failed", "event_id": event_id, "error": "target_write_scope_denied"}
 
     # Step 1: Prepare unified field payload (dict OR ordered_fields preserving duplicate/combo keys!)
     if event.ordered_fields is not None:
@@ -463,6 +530,11 @@ def capture_structured_event(
         time_prefix=event.time_prefix,
         note=event.note,
         children=event.children or None,
+        module_id=event.module_id,
+        field_separator=event.field_separator,
+        main_group_id=event.main_group_id,
+        prefix_group_ids=event.prefix_group_ids,
+        suffix_group_ids=event.suffix_group_ids,
         data_root=cfg.quickkv_data_root,
         mode=cfg.quickkv_mode,
     )
@@ -484,7 +556,7 @@ def capture_structured_event(
         prefix_group_ids=event.prefix_group_ids,
         suffix_group_ids=event.suffix_group_ids,
     )
-    if cat_check["checked"] and not cat_check["valid"]:
+    if cat_check["checked"] and not cat_check["valid"] and composed.get("composer_source") != "quickkv_native_compose":
         return {
             "ok": False,
             "state": "failed",
@@ -506,6 +578,13 @@ def capture_structured_event(
 
     block_lines = list(composed["lines"])
     content_sha256 = hashlib.sha256("\n".join(block_lines).encode("utf-8")).hexdigest()[:16]
+    if not event.event_id.strip():
+        # Preserve retries from the old hash format only when the receipt proves
+        # that the prior event had the same rendered content and destination.
+        prior_id = event.resolved_event_id(legacy=True)
+        prior = _load_ledger(ext_dir, graph_id).get(prior_id, {})
+        if prior.get("target_rel_path") == rel_path and prior.get("content_sha256") == content_sha256:
+            event_id = prior_id
     # Attach stable event id as Logseq-style inline property on the head block for idempotency & dedup
     if block_lines:
         block_lines.insert(1, f"  lindy-event-id:: {event_id}")
@@ -514,6 +593,16 @@ def capture_structured_event(
     def _event_id_present_on_disk(text: str, eid: str) -> bool:
         return re.search(rf"^[ \t]*lindy-event-id::[ \t]*{re.escape(eid)}[ \t\r]*$", text, re.MULTILINE) is not None
 
+    def _event_block_matches(text: str) -> bool:
+        lines = text.splitlines()
+        marker = f"lindy-event-id:: {event_id}"
+        locations = [index for index, line in enumerate(lines) if line.strip() == marker]
+        if len(locations) != 1 or locations[0] == 0:
+            return False
+        start = locations[0] - 1
+        indent = lines[start][:len(lines[start]) - len(lines[start].lstrip(" \t"))]
+        return lines[start:start + len(block_lines)] == [indent + line for line in block_lines]
+
     def _run_engine_preparse(draft_text: str) -> dict[str, Any]:
         if engine_client is None or not hasattr(engine_client, "parse_markdown") or not engine_client.is_configured():
             return {"status": "not_run", "missing_pairs": [], "broken_ancestry": [], "broken_timestamps": []}
@@ -521,11 +610,22 @@ def capture_structured_event(
         if not pres.ok or not pres.data:
             return {"status": "failed", "error": pres.error, "missing_pairs": [], "broken_ancestry": [], "broken_timestamps": []}
         recs = pres.data.get("records") if isinstance(pres.data.get("records"), list) else []
+        draft_lines = draft_text.splitlines()
+        marker = f"lindy-event-id:: {event_id}"
+        markers = [index for index, text in enumerate(draft_lines) if text.strip() == marker]
+        if len(markers) != 1 or markers[0] == 0:
+            return {"status": "failed", "error": "event_marker_missing_or_ambiguous"}
+        start = markers[0] - 1
+        node_lines = [index + 1 for index in range(start, min(len(draft_lines), start + len(block_lines)))
+                      if re.match(r"^[ 	]*[-*+]\s", draft_lines[index])]
         sem = verify_semantic_fidelity(
             fields_payload,
             event.children or None,
             recs,
             expected_token_ok=qkv_vstatus not in ("blocked", "warning"),
+            expected_node_lines=node_lines,
+            root_time_prefix=event.time_prefix,
+            native_tokens=composed.get("expected_tokens"),
         )
         sem["time_prefix_fingerprint"] = pres.data.get("time_prefix_fingerprint", "")
         return sem
@@ -615,13 +715,19 @@ def capture_structured_event(
     ledger_lock = _ledger_path(ext_dir, graph_id).with_suffix(".lock")
     ext_dir.mkdir(parents=True, exist_ok=True)
     with file_lock(lock_path):
+        try:
+            admitted_source(vault_root, rel_path, admission_policy)
+            if scope_state == "ungranted" and target_file.exists():
+                return {"ok": False, "state": "failed", "event_id": event_id, "error": "target_write_scope_denied"}
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "state": "failed", "event_id": event_id, "error": str(exc)}
         with file_lock(ledger_lock):
             ledger = _load_ledger(ext_dir, graph_id)
             prev = ledger.get(event_id)
-        if prev is not None and prev.get("state") in ("written", "verified", "indexed", "index_pending"):
+        if prev is not None and prev.get("state") in ("written", "verified", "indexed", "index_pending", "written_not_queryable"):
             # Same event_id with DIFFERENT content -> explicit conflict (never silently drop edits!)
             prev_csha = str(prev.get("content_sha256", ""))
-            if prev_csha and prev_csha != content_sha256:
+            if (prev_csha and prev_csha != content_sha256) or prev.get("target_rel_path") != rel_path:
                 return {
                     "ok": False,
                     "state": "conflict",
@@ -633,46 +739,36 @@ def capture_structured_event(
                 }
             # Reconcile ledger state against ACTUAL disk content (detect manual edit/deletion!)
             disk_state = "deleted_on_disk"
+            same_block = False
             if target_file.is_file():
                 try:
                     raw_now = target_file.read_bytes()
-                    now_sha = _sha256_bytes(raw_now)
                     txt_now = (raw_now[3:] if raw_now.startswith(b"\xef\xbb\xbf") else raw_now).decode("utf-8", errors="replace")
-                    if _event_id_present_on_disk(txt_now, event_id):
-                        if prev.get("file_sha256") and prev["file_sha256"] != now_sha:
-                            disk_state = "modified_on_disk"
-                        else:
-                            disk_state = "present_matched"
+                    same_block = _event_block_matches(txt_now)
+                    if same_block:
+                        disk_state = "present_matched" if prev.get("file_sha256") == _sha256_bytes(raw_now) else "modified_on_disk"
+                    elif _event_id_present_on_disk(txt_now, event_id):
+                        disk_state = "modified_on_disk"
                 except OSError:
                     disk_state = "unreadable_on_disk"
 
             # Idempotent retry: NEVER duplicate the record!
-            if prev.get("state") == "index_pending" and index_callback is not None:
-                try:
-                    idx_ok, idx_err = index_callback(target_file)
-                except Exception as exc:
-                    idx_ok, idx_err = False, str(exc)
-                if idx_ok:
-                    with file_lock(ledger_lock):
-                        ledger = _load_ledger(ext_dir, graph_id)
-                        cur = ledger.get(event_id, prev)
-                        cur["state"] = "indexed"
-                        cur["indexed_at"] = _utc_now()
-                        cur.pop("index_error", None)
-                        ledger[event_id] = cur
-                        _save_ledger(ext_dir, graph_id, ledger)
-                        prev = cur
+            if prev.get("state") in ("index_pending", "verified", "written_not_queryable") and index_callback is not None and same_block:
+                idx_err, vis_now, vis_reason_now = _finish_index(
+                    prev, target_file, rel_path, event_id, research_visibility, visibility_reason,
+                    index_callback, verify_queryable_callback,
+                )
+                with file_lock(ledger_lock):
+                    ledger = _load_ledger(ext_dir, graph_id)
+                    ledger[event_id] = prev
+                    _save_ledger(ext_dir, graph_id, ledger)
                 return {
-                    "ok": True,
-                    "duplicate_prevented": True,
-                    "disk_state": disk_state,
-                    "event_id": event_id,
-                    "state": prev["state"],
-                    "target_rel_path": prev.get("target_rel_path", rel_path),
-                    "index_error": "" if idx_ok else idx_err,
+                    "ok": True, "duplicate_prevented": True, "disk_state": disk_state,
+                    "event_id": event_id, "state": prev["state"], "target_rel_path": rel_path,
+                    "index_error": idx_err, "research_visibility": vis_now, "visibility_reason": vis_reason_now,
                 }
             return {
-                "ok": disk_state != "deleted_on_disk",
+                "ok": same_block,
                 "duplicate_prevented": True,
                 "disk_state": disk_state,
                 "event_id": event_id,
@@ -707,6 +803,8 @@ def capture_structured_event(
                 }
             # Full-line on-disk idempotency check (prevents ev-1 colliding with ev-10!)
             if _event_id_present_on_disk(text_body, event_id):
+                if not _event_block_matches(text_body):
+                    return {"ok": False, "state": "conflict", "event_id": event_id, "error": "event_id_content_conflict"}
                 with file_lock(ledger_lock):
                     ledger = _load_ledger(ext_dir, graph_id)
                     ledger[event_id] = {
@@ -771,32 +869,37 @@ def capture_structured_event(
 
         out_bytes = (b"\xef\xbb\xbf" if has_bom else b"") + new_text.encode("utf-8")
 
-        target_file.parent.mkdir(parents=True, exist_ok=True)
-        # Atomic write using unique temp file + os.replace
-        tmp_path = target_file.with_name(f".{target_file.name}.{os.getpid()}.{hashlib.sha256(event_id.encode('utf-8')).hexdigest()[:8]}.lindy.tmp")
+        tmp_path = None
         try:
-            with tmp_path.open("wb") as fh:
+            admitted_source(vault_root, rel_path, admission_policy)
+            target_file.parent.mkdir(parents=True, exist_ok=True)
+            fd, name = tempfile.mkstemp(prefix=f".{target_file.name}.", suffix=".lindy.tmp", dir=target_file.parent)
+            tmp_path = Path(name)
+            with os.fdopen(fd, "wb") as fh:
                 fh.write(out_bytes)
                 fh.flush()
                 os.fsync(fh.fileno())
+            admitted_source(vault_root, rel_path, admission_policy)
+            if target_file.exists() != existed or (existed and target_file.read_bytes() != raw_bytes):
+                return {"ok": False, "state": "conflict", "event_id": event_id, "error": "file_modified_concurrently"}
             os.replace(tmp_path, target_file)
-        except OSError as exc:
-            try:
-                tmp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+        except (OSError, ValueError) as exc:
             return {
-                "ok": False,
-                "state": "failed",
-                "event_id": event_id,
+                "ok": False, "state": "failed", "event_id": event_id,
                 "error": f"write_failed:{exc.__class__.__name__}",
             }
+        finally:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
         # Full-line read-back verify
         verify_bytes = target_file.read_bytes()
         verify_sha = _sha256_bytes(verify_bytes)
         verify_text = (verify_bytes[3:] if verify_bytes.startswith(b"\xef\xbb\xbf") else verify_bytes).decode("utf-8", errors="replace")
-        if not _event_id_present_on_disk(verify_text, event_id):
+        if verify_bytes != out_bytes or not _event_block_matches(verify_text):
             return {
                 "ok": False,
                 "state": "failed",
@@ -825,55 +928,10 @@ def capture_structured_event(
             ledger[event_id] = record
             _save_ledger(ext_dir, graph_id, ledger)
 
-        idx_err = ""
-        vis_now = research_visibility
-        vis_reason_now = visibility_reason
-        if index_callback is not None:
-            try:
-                idx_ok, idx_err = index_callback(target_file)
-            except Exception as exc:
-                idx_ok, idx_err = False, str(exc)
-            if idx_ok and research_visibility == "queryable":
-                # Actual closed-loop read-back verification through the REAL scoped research path!
-                if verify_queryable_callback is not None:
-                    try:
-                        vq_ok, vq_err = verify_queryable_callback(target_file, rel_path, event_id)
-                    except Exception as exc:
-                        vq_ok, vq_err = False, str(exc)
-                    if vq_ok:
-                        record["state"] = "indexed"
-                        record["indexed_at"] = _utc_now()
-                        rc = ext_dir / "research_cache.json"
-                        if rc.is_file():
-                            try:
-                                rc.unlink()
-                            except OSError:
-                                pass
-                    else:
-                        record["state"] = "written_not_queryable"
-                        vis_now = "not_verified_in_index"
-                        vis_reason_now = vq_err or "post_write_query_check_failed"
-                        record["visibility_reason"] = vis_reason_now
-                        idx_err = vis_reason_now
-                else:
-                    record["state"] = "indexed"
-                    record["indexed_at"] = _utc_now()
-            elif idx_ok and research_visibility in ("catalog_only_not_queryable", "excluded"):
-                # NEVER report `indexed` when the target page is NOT queryable under current rules!
-                record["state"] = "written_not_queryable"
-                record["visibility_reason"] = visibility_reason
-            elif idx_ok:
-                record["state"] = "indexed"
-                record["indexed_at"] = _utc_now()
-            else:
-                record["state"] = "index_pending"
-                record["index_error"] = idx_err
-        elif research_visibility in ("catalog_only_not_queryable", "excluded"):
-            record["state"] = "written_not_queryable"
-            record["visibility_reason"] = visibility_reason
-        else:
-            record["state"] = "index_pending"
-        record["research_visibility"] = vis_now
+        idx_err, vis_now, vis_reason_now = _finish_index(
+            record, target_file, rel_path, event_id, research_visibility, visibility_reason,
+            index_callback, verify_queryable_callback,
+        )
         record["role_validation_status"] = role_validation_status
         with file_lock(ledger_lock):
             ledger = _load_ledger(ext_dir, graph_id)
@@ -915,6 +973,7 @@ def capture_structured_batch(
     verify_queryable_callback: Any | None = None,
     engine_client: Any | None = None,
     rules: Any | None = None,
+    admission_policy: AdmissionPolicy | None = None,
 ) -> dict[str, Any]:
     if not events:
         return {"ok": False, "error": "empty_events_batch", "total": 0, "succeeded": 0, "failed": 0, "results": []}
@@ -927,13 +986,37 @@ def capture_structured_batch(
             event=ev,
             qkv_exe=qkv_exe,
             dry_run=dry_run,
-            index_callback=index_callback,
-            verify_queryable_callback=verify_queryable_callback,
+            index_callback=None,
+            verify_queryable_callback=None,
             engine_client=engine_client,
             rules=rules,
+            admission_policy=admission_policy,
         )
         for ev in events
     ]
+    pending = [result for result in results if result.get("ok") and result.get("state") == "index_pending"]
+    if pending and index_callback is not None and not dry_run:
+        try:
+            scan = index_callback(vault_root / pending[0]["target_rel_path"])
+        except Exception as exc:
+            scan = (False, str(exc))
+        ledger_lock = _ledger_path(ext_dir, graph_id).with_suffix(".lock")
+        for result in pending:
+            rel = result["target_rel_path"]
+            eid = result["event_id"]
+            visibility, reason = _target_research_visibility(rel, rules)
+            update = {}
+            error, visibility, reason = _finish_index(
+                update, vault_root.resolve() / rel, rel, eid, visibility, reason,
+                lambda _: scan, verify_queryable_callback,
+            )
+            with file_lock(ledger_lock):
+                ledger = _load_ledger(ext_dir, graph_id)
+                if ledger.get(eid, {}).get("state") == "index_pending":
+                    ledger[eid].update(update, research_visibility=visibility)
+                    _save_ledger(ext_dir, graph_id, ledger)
+            result.update(state=update["state"], research_visibility=visibility, visibility_reason=reason, index_error=error)
+
     succeeded = sum(1 for r in results if r.get("ok"))
     indexed_verified = sum(1 for r in results if r.get("ok") and r.get("state") == "indexed")
     written_not_queryable = sum(1 for r in results if r.get("ok") and r.get("state") == "written_not_queryable")
