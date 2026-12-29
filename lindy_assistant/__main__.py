@@ -977,7 +977,12 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_brst.add_argument("--force", action="store_true", help=argparse.SUPPRESS)
     p_brst.add_argument("--json", action="store_true")
 
+    from .structured.cli_handlers import STRUCTURED_COMMANDS, dispatch_structured_command, register_structured_subparsers
+    register_structured_subparsers(sub)
+
     args = parser.parse_args(argv)
+    if args.cmd in STRUCTURED_COMMANDS:
+        return dispatch_structured_command(args)
 
     if args.cmd == "status":
         paths = resolve_paths(args.data_root, trial=args.trial)
@@ -1909,6 +1914,34 @@ def _main_impl(argv: list[str] | None = None) -> int:
             graph_dir, gid, cache_file, page_name=args.page, force_fresh=args.fresh_index, write_cache=not args.read_only, policy=adm_pol_rd
         )
         md_path, md_err = page_index.resolve(args.page)
+
+        # Resolve explicitly authorized `core_prefixes` subdirectory paths (e.g. `structured/2026_12_28`)
+        # strictly gated by admission rules + `exclude` precedence (zero impact when core_prefixes is empty).
+        if md_err == "not_found" and "/" in args.page.replace("\\", "/") and rules.core_prefixes:
+            from .admission import classify_dir_admission, classify_file_admission
+            rel_try = args.page.replace("\\", "/").strip("/")
+            if not rel_try.lower().endswith(".md"):
+                rel_try_md = rel_try + ".md"
+            else:
+                rel_try_md = rel_try
+            parts_t = rel_try_md.split("/")
+            if ".." not in parts_t and "." not in parts_t and classify_page(rel_try_md, rules) != "exclude":
+                cur_p = graph_dir.resolve()
+                ok_t = True
+                for i_s, seg in enumerate(parts_t[:-1]):
+                    cur_p = cur_p / seg
+                    if not cur_p.is_dir():
+                        ok_t = False
+                        break
+                    ok_d, _ = classify_dir_admission(seg, "/".join(parts_t[: i_s + 1]), os.lstat(cur_p), vault_format="logseq", policy=adm_pol_rd)
+                    if not ok_d:
+                        ok_t = False
+                        break
+                cand_f = cur_p / parts_t[-1]
+                if ok_t and cand_f.is_file():
+                    ok_f, _, _ = classify_file_admission(parts_t[-1], rel_try_md, os.lstat(cand_f), policy=adm_pol_rd)
+                    if ok_f and (can_read_body(classify_page(rel_try_md, rules)) or can_read_body(classify_page(cand_f.stem, rules))):
+                        md_path, md_err = cand_f, None
 
         # P3.1 hard guard: NEVER bypass an ambiguous same-name collision via Tine (auto OR explicit tine)!
         if md_err == "ambiguous":

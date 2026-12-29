@@ -242,6 +242,6 @@ flowchart TD
 |---|---|
 | [快速开始](docs/QUICK-START.zh-CN.md) · [用户指南](docs/USER-GUIDE.zh-CN.md) · [研究提示词](docs/PROMPTS.zh-CN.md) | [CLI 参考](docs/CLI-REFERENCE.zh-CN.md) · [架构设计](docs/ARCHITECTURE.zh-CN.md) · [权限控制](docs/PERMISSIONS.zh-CN.md) |
 | [试用指南](docs/TRIAL-GUIDE.zh-CN.md) · [安装说明](docs/INSTALLATION.zh-CN.md) · [AI 部署](docs/AGENT-SETUP.zh-CN.md) | [接入指南](docs/AGENT-ONBOARDING.zh-CN.md) · [语义模型](docs/SEMANTIC-MODELS.zh-CN.md) · [隐私安全](docs/PRIVACY-AND-SECURITY.zh-CN.md) |
-| [多 Agent 迁移](docs/MULTI-AGENT-AND-MIGRATION.zh-CN.md) · [常见问题](docs/FAQ.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) | [外部工具](docs/EXTERNAL-TOOLS.zh-CN.md) · [路线图](docs/ROADMAP.zh-CN.md) · [变更记录](docs/CHANGELOG.zh-CN.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) |
+| [多 Agent 迁移](docs/MULTI-AGENT-AND-MIGRATION.zh-CN.md) · [常见问题](docs/FAQ.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) | [外部工具](docs/EXTERNAL-TOOLS.zh-CN.md) · [结构化研究](docs/STRUCTURED-RESEARCH.zh-CN.md) · [路线图](docs/ROADMAP.zh-CN.md) · [变更记录](docs/CHANGELOG.zh-CN.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) |
 
 **许可证**：[GNU GPL v3.0 only（`GPL-3.0-only`）](LICENSE)。第三方说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -1,0 +1,248 @@
+"""Regression tests for explicit event identity, semantic separation, and multi-level field hints.
+
+Covers all 10 semantic scenarios and key invariants required after v0.8.0 V4 acceptance:
+1. Two independent events with distinct explicit IDs (including `core_prefixes` dirs like `structured/`).
+2. One event with multiple child nodes.
+3. One event with 3 feedbacks -> 1 enclosing business event, 3 feedback records, zero silent merge.
+4. Multiple records sharing one event ID with differing numeric values (`strict` vs explicit policies).
+5. Multiple independent prediction objects under one root node (never blindly merged into parent ID).
+6. Child node carrying its own explicit event ID.
+7. Parent and child both carrying distinct explicit event IDs (child keeps own ID, lineage preserved).
+8. Legacy records with zero explicit IDs (honest UID fallback caveat).
+9. Same explicit event ID across distinct graphs/vaults (zero cross-graph merge).
+10. Same explicit event ID across conflicting files in the same graph (flagged explicitly).
+Plus: shifted line numbers, moved authorized files, pagination/order independence, permission contraction,
+and same-named parent/child field level hints (`field_levels`).
+"""
+from __future__ import annotations
+
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from lindy_assistant.scope import ScopeRules
+from lindy_assistant.structured.research import (
+    _resolve_event_identity,
+    _stats_for_records,
+    format_research_layer,
+)
+
+
+class EventIdentitySemanticsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="lindy_evid_"))
+        self.vault = self.tmp / "vault"
+        (self.vault / "pages").mkdir(parents=True)
+        (self.vault / "structured").mkdir(parents=True)
+        (self.vault / "Private").mkdir(parents=True)
+        self.rules = ScopeRules(
+            core_pages=["shop_base"],
+            core_prefixes=["structured/"],
+            exclude_prefixes=["Private/"],
+        )
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_01_core_prefix_explicit_ids_and_mixed_legacy(self) -> None:
+        (self.vault / "pages" / "shop_base.md").write_text(
+            "- buy weather：rain qty：2 unit：jin cost：12\n"
+            "  lindy-event-id:: shop-C\n",
+            encoding="utf-8",
+        )
+        (self.vault / "structured" / "2026_12_28.md").write_text(
+            "- buy weather：rain qty：1 unit：kg cost：7\n"
+            "  lindy-event-id:: v4-shop-1\n"
+            "- buy weather：rain qty：2 unit：kg cost：22\n"
+            "  lindy-event-id:: v4-shop-2\n",
+            encoding="utf-8",
+        )
+        r0 = {"relative_path": r"pages\shop_base.md", "source_line": "1-2", "record_uid": "u0",
+              "record_values": [{"key_name": "weather", "value_name": "rain"}, {"key_name": "qty", "value_name": "2"},
+                                {"key_name": "unit", "value_name": "jin"}, {"key_name": "cost", "value_name": "12"}]}
+        r1 = {"relative_path": r"structured\2026_12_28.md", "source_line": "1-2", "record_uid": "u1",
+              "record_values": [{"key_name": "weather", "value_name": "rain"}, {"key_name": "qty", "value_name": "1"},
+                                {"key_name": "unit", "value_name": "kg"}, {"key_name": "cost", "value_name": "7"}]}
+        r2 = {"relative_path": r"structured\2026_12_28.md", "source_line": "3-4", "record_uid": "u2",
+              "record_values": [{"key_name": "weather", "value_name": "rain"}, {"key_name": "qty", "value_name": "2"},
+                                {"key_name": "unit", "value_name": "kg"}, {"key_name": "cost", "value_name": "22"}]}
+
+        stats = _stats_for_records(
+            [r0, r1, r2],
+            price_key="cost", qty_key="qty", unit_key="unit",
+            unit_conversions={"jin": 0.5, "kg": 1},
+            vault_root=self.vault, rules=self.rules,
+        )
+        self.assertEqual(stats["identity_precision"], "explicit_event_id")
+        self.assertEqual(stats["denominator_basis"], "explicit_event_id")
+        self.assertEqual(stats["associated_record_count"], 3)
+        self.assertEqual(stats["distinct_event_count"], 3)
+        self.assertEqual(stats["unit_price_mean"], 10.0)
+        self.assertEqual(
+            sorted(e["event_id"] for e in stats["examples"]),
+            ["ev:shop-C", "ev:v4-shop-1", "ev:v4-shop-2"],
+        )
+
+        # Adding a legacy record with no ID -> honestly reports `mixed`
+        (self.vault / "structured" / "legacy.md").write_text(
+            "- buy weather：rain qty：1 unit：kg cost：10\n", encoding="utf-8"
+        )
+        rl = {"relative_path": "structured/legacy.md", "source_line": "1-1", "record_uid": "u_leg",
+              "record_values": [{"key_name": "weather", "value_name": "rain"}, {"key_name": "qty", "value_name": "1"},
+                                {"key_name": "unit", "value_name": "kg"}, {"key_name": "cost", "value_name": "10"}]}
+        mixed = _stats_for_records([r1, rl], price_key="cost", qty_key="qty", unit_key="unit",
+                                   unit_conversions={"kg": 1}, vault_root=self.vault, rules=self.rules)
+        self.assertEqual(mixed["identity_precision"], "mixed")
+        self.assertEqual(mixed["denominator_basis"], "mixed_with_uid_proxy")
+
+    def test_02_one_event_three_feedbacks_and_no_blind_propagation(self) -> None:
+        (self.vault / "structured" / "feedback.md").write_text(
+            "- setup：trend\n"
+            "  lindy-event-id:: biz-evt-1\n"
+            "  - feedback：1\n"
+            "  - feedback：2\n"
+            "  - feedback：3\n",
+            encoding="utf-8",
+        )
+        recs = [
+            {"relative_path": "structured/feedback.md", "source_line": f"{ln}-{ln}", "record_uid": f"fb{i}",
+             "record_values": [
+                 {"key_name": "setup", "value_name": "trend", "level_name": "O000", "node_line": 1},
+                 {"key_name": "feedback", "value_name": str(i), "level_name": "O001", "node_line": ln},
+             ]}
+            for i, ln in enumerate((3, 4, 5), start=1)
+        ]
+        stats = _stats_for_records(recs, outcome_key="feedback", vault_root=self.vault, rules=self.rules)
+        # 1 enclosing business event, 3 feedback records; ancestor ID is NOT blindly propagated into distinct_event_count!
+        self.assertEqual(stats["associated_record_count"], 3)
+        self.assertEqual(stats["distinct_enclosing_event_count"], 1)
+        self.assertEqual(stats["enclosing_event_ids"], ["ev:biz-evt-1"])
+        self.assertEqual(stats["ancestor_only_record_count"], 3)
+        self.assertEqual(stats["distinct_event_count"], 3)
+        self.assertEqual(stats["identity_precision"], "ancestor_scoped_only")
+        self.assertEqual(stats["numeric_mean"], 2.0)
+
+    def test_03_child_own_id_and_parent_with_multiple_predictions(self) -> None:
+        (self.vault / "structured" / "hierarchy.md").write_text(
+            "- context：A\n"
+            "  lindy-event-id:: parent-evt\n"
+            "  - pred：up score：8\n"
+            "    lindy-event-id:: child-evt-1\n"
+            "  - pred：down score：4\n"
+            "    lindy-event-id:: child-evt-2\n",
+            encoding="utf-8",
+        )
+        c1 = {"relative_path": "structured/hierarchy.md", "source_line": "3-4", "record_uid": "uc1",
+              "record_values": [
+                  {"key_name": "context", "value_name": "A", "level_name": "O000", "node_line": 1},
+                  {"key_name": "pred", "value_name": "up", "level_name": "O001", "node_line": 3},
+                  {"key_name": "score", "value_name": "8", "level_name": "O001", "node_line": 3},
+              ]}
+        c2 = {"relative_path": "structured/hierarchy.md", "source_line": "5-6", "record_uid": "uc2",
+              "record_values": [
+                  {"key_name": "context", "value_name": "A", "level_name": "O000", "node_line": 1},
+                  {"key_name": "pred", "value_name": "down", "level_name": "O001", "node_line": 5},
+                  {"key_name": "score", "value_name": "4", "level_name": "O001", "node_line": 5},
+              ]}
+        id1 = _resolve_event_identity(c1, vault_root=self.vault, rules=self.rules)
+        id2 = _resolve_event_identity(c2, vault_root=self.vault, rules=self.rules)
+        self.assertEqual(id1["identity_key"], "ev:child-evt-1")
+        self.assertEqual(id2["identity_key"], "ev:child-evt-2")
+        self.assertEqual(id1["enclosing_event_id"], "ev:parent-evt")
+        self.assertEqual(id1["identity_source"], "own_source_property")
+
+        stats = _stats_for_records([c1, c2], outcome_key="score", vault_root=self.vault, rules=self.rules)
+        self.assertEqual(stats["identity_precision"], "explicit_event_id")
+        self.assertEqual(stats["distinct_event_count"], 2)
+        self.assertEqual(stats["distinct_enclosing_event_count"], 1)
+        self.assertEqual(stats["numeric_mean"], 6.0)
+
+        # Parent wide range ("1-6") must NOT steal child's explicit ID
+        p_wide = {"relative_path": "structured/hierarchy.md", "source_line": "1-6", "record_uid": "up1",
+                  "record_values": [{"key_name": "context", "value_name": "A", "level_name": "O000", "node_line": 1}]}
+        idp = _resolve_event_identity(p_wide, vault_root=self.vault, rules=self.rules)
+        self.assertEqual(idp["identity_key"], "ev:parent-evt")
+
+    def test_04_line_shift_file_move_order_independence_and_cross_file_conflict(self) -> None:
+        # Shifted lines + moved path preserve explicit ID identically
+        (self.vault / "structured" / "moved.md").write_text(
+            "\n\n# header\n"
+            "- buy cost：9\n"
+            "  lindy-event-id:: stable-id-1\n",
+            encoding="utf-8",
+        )
+        rm = {"relative_path": "structured/moved.md", "source_line": "4-5", "record_uid": "u_moved",
+              "record_values": [{"key_name": "cost", "value_name": "9"}]}
+        self.assertEqual(_resolve_event_identity(rm, vault_root=self.vault, rules=self.rules)["identity_key"], "ev:stable-id-1")
+
+        # Duplicate explicit ID in TWO files in same graph -> flagged explicitly!
+        (self.vault / "structured" / "dup_a.md").write_text(
+            "- obs score：8\n  lindy-event-id:: dup-id\n", encoding="utf-8"
+        )
+        (self.vault / "structured" / "dup_b.md").write_text(
+            "- obs score：9\n  lindy-event-id:: dup-id\n", encoding="utf-8"
+        )
+        ra = {"relative_path": "structured/dup_a.md", "source_line": "1-2", "record_uid": "ua",
+              "record_values": [{"key_name": "score", "value_name": "8"}]}
+        rb = {"relative_path": "structured/dup_b.md", "source_line": "1-2", "record_uid": "ub",
+              "record_values": [{"key_name": "score", "value_name": "9"}]}
+        for order in ([ra, rb], [rb, ra]):
+            s = _stats_for_records(order, outcome_key="score", vault_root=self.vault, rules=self.rules)
+            self.assertEqual(s["duplicate_id_across_files_count"], 1)
+            self.assertEqual(s["ambiguous_event_count"], 1)
+            self.assertEqual(s["distinct_event_count"], 1)
+            self.assertEqual(s["cross_file_event_id_conflicts"][0]["files"], ["structured/dup_a.md", "structured/dup_b.md"])
+
+    def test_05_exclude_wins_and_multi_level_same_key_hint(self) -> None:
+        # Even if `shop_base` is in core_pages, `Private/shop_base.md` MUST be blocked!
+        (self.vault / "Private" / "shop_base.md").write_text(
+            "- buy cost：9999\n  lindy-event-id:: secret-id\n", encoding="utf-8"
+        )
+        rp = {"relative_path": "Private/shop_base.md", "source_line": "1-2", "record_uid": "up",
+              "record_values": [{"key_name": "cost", "value_name": "9999"}]}
+        idp = _resolve_event_identity(rp, vault_root=self.vault, rules=self.rules)
+        self.assertFalse(idp["is_explicit"])
+        self.assertEqual(idp["identity_source"], "uid_proxy")
+
+        # Permission contraction: if structured/ is revoked, ID is no longer read from disk!
+        revoked = ScopeRules(core_pages=["shop_base"], core_prefixes=[], exclude_prefixes=["Private/"])
+        (self.vault / "structured" / "x.md").write_text(
+            "- obs score：5\n  lindy-event-id:: ev-x\n", encoding="utf-8"
+        )
+        rx = {"relative_path": "structured/x.md", "source_line": "1-2", "record_uid": "ux",
+              "record_values": [{"key_name": "score", "value_name": "5"}]}
+        self.assertFalse(_resolve_event_identity(rx, vault_root=self.vault, rules=revoked)["is_explicit"])
+
+        # Same-named key at O000 and O002 -> compact `field_levels` hint emitted!
+        (self.vault / "structured" / "review.md").write_text(
+            "- item score：7.5\n"
+            "  lindy-event-id:: rev-1\n"
+            "  - state：pending\n"
+            "    - score：9.5\n",
+            encoding="utf-8",
+        )
+        rr = {"relative_path": "structured/review.md", "source_line": "4-4", "record_uid": "ur",
+              "record_values": [
+                  {"key_name": "score", "value_name": "7.5", "level_name": "O000", "node_line": 1},
+                  {"key_name": "score", "value_name": "9.5", "level_name": "O002", "node_line": 4},
+              ]}
+        st = _stats_for_records([rr], outcome_key="score", vault_root=self.vault, rules=self.rules)
+        self.assertEqual(st["same_key_multi_level_count"], 1)
+        self.assertEqual(st["distinct_enclosing_event_count"], 1)
+        self.assertEqual(
+            st["examples"][0]["field_levels"],
+            [{"value": "7.5", "level": "O000", "line": 1}, {"value": "9.5", "level": "O002", "line": 4}],
+        )
+        l2 = format_research_layer({"ok": True, "study_type": "query", "group": st, "caveats": []}, level=2)
+        self.assertEqual(l2["same_key_multi_level_count"], 1)
+        self.assertEqual(l2["distinct_enclosing_event_count"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

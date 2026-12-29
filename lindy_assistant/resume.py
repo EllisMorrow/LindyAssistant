@@ -490,6 +490,46 @@ def build_dynamic_resume(
         if not trimmed_any:
             break
 
+    # Zero-overhead L0 discovery hook for optional structured-research extension (only when enabled!).
+    sr_cfg_path = paths.data_root / "structured_research" / "config.json"
+    if sr_cfg_path.is_file():
+        try:
+            sr_raw = json.loads(sr_cfg_path.read_text(encoding="utf-8"))
+            sr_mode = str(sr_raw.get("mode", "disabled")) if isinstance(sr_raw, dict) else "disabled"
+            if sr_mode != "disabled":
+                sr_dir = sr_cfg_path.parent
+                sr_studies = sr_dir / "studies.json"
+                sr_ev = sr_dir / f"evidence_links_{graph_id}.json"
+                sr_ledger = sr_dir / f"capture_ledger_{graph_id}.json"
+                studies_cnt = len(json.loads(sr_studies.read_text(encoding="utf-8"))) if sr_studies.is_file() else 0
+                pending_idx = 0
+                if sr_ledger.is_file():
+                    led = json.loads(sr_ledger.read_text(encoding="utf-8"))
+                    if isinstance(led, dict):
+                        pending_idx = sum(1 for v in led.values() if isinstance(v, dict) and v.get("state") == "index_pending")
+                review_cnt = 0
+                if sr_ev.is_file():
+                    ev_all = json.loads(sr_ev.read_text(encoding="utf-8"))
+                    if isinstance(ev_all, dict):
+                        for bucket in ev_all.values():
+                            if isinstance(bucket, list):
+                                review_cnt += sum(1 for b in bucket if isinstance(b, dict) and b.get("evidence_freshness") == "review_suggested")
+                allowed_g = sr_raw.get("allowed_graphs") or []
+                payload["structured_research"] = {
+                    "mode": sr_mode,
+                    "graph_enabled": graph_id in allowed_g or "*" in allowed_g,
+                    "saved_studies": studies_cnt,
+                    "pending_index": pending_idx,
+                    "review_suggested": review_cnt,
+                    "discovery_hint": (
+                        "Use structured-status --discover --schema --json for 1-call modules/groups/roles/examples; "
+                        "use structured-research --compare-json with unit_conversions for 1-call comparisons; "
+                        "combine with recall --include-candidates for personal experience & corrections."
+                    ),
+                }
+        except (OSError, json.JSONDecodeError):
+            pass
+
     returned_chars = _size(payload)
     payload["budget"] = {
         "budget_basis": "chars_not_exact_tokens",

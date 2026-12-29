@@ -20,6 +20,7 @@ _RULE_LIST_KEYS = (
     "exclude_prefixes",
     "catalog_only_pages",
     "core_pages",
+    "core_prefixes",
     "progressive_pages",
     "reference_pages",
 )
@@ -31,6 +32,7 @@ class ScopeRules:
     exclude_prefixes: list[str] = field(default_factory=list)
     catalog_only_pages: list[str] = field(default_factory=list)
     core_pages: list[str] = field(default_factory=list)
+    core_prefixes: list[str] = field(default_factory=list)
     progressive_pages: list[str] = field(default_factory=list)
     reference_pages: list[str] = field(default_factory=list)
     _has_explicit_allow: bool = field(default=False, repr=False, compare=False)
@@ -50,8 +52,10 @@ class ScopeRules:
             if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
                 raise ValueError(f"invalid_rules_structure:{key}_must_be_string_list")
             parsed[key] = list(val)
-        has_allow = ("core_pages" in data and data.get("core_pages") is not None) or (
-            "progressive_pages" in data and data.get("progressive_pages") is not None
+        has_allow = (
+            ("core_pages" in data and data.get("core_pages") is not None)
+            or ("core_prefixes" in data and data.get("core_prefixes") is not None)
+            or ("progressive_pages" in data and data.get("progressive_pages") is not None)
         )
         return cls(**parsed, _has_explicit_allow=has_allow)
 
@@ -68,6 +72,9 @@ def classify_page(page_name: str, rules: ScopeRules) -> ScopeState:
         return "catalog_only"
     if page_name in rules.core_pages:
         return "core"
+    for prefix in rules.core_prefixes:
+        if prefix and page_name.startswith(prefix):
+            return "core"
     if page_name in rules.progressive_pages:
         return "progressive"
     if page_name in rules.reference_pages:
@@ -130,6 +137,7 @@ def merge_rules(base: ScopeRules, extra: ScopeRules | None) -> ScopeRules:
             catalog_only_pages=cat_pages,
             reference_pages=ref_pages,
             core_pages=_strip_restricted(_uniq(base.core_pages)),
+            core_prefixes=[pf for pf in _uniq(base.core_prefixes) if pf not in excl_prefixes],
             progressive_pages=_strip_restricted(_uniq(base.progressive_pages)),
             _has_explicit_allow=base._has_explicit_allow,
         )
@@ -148,12 +156,17 @@ def merge_rules(base: ScopeRules, extra: ScopeRules | None) -> ScopeRules:
         p for p in _uniq(base.progressive_pages + base.core_pages + extra.progressive_pages + extra.core_pages)
         if p in allowed_distill and p not in merged_core_set
     ])
+    merged_core_prefixes = [
+        pf for pf in _uniq(base.core_prefixes)
+        if pf in set(extra.core_prefixes) and pf not in excl_prefixes
+    ]
     return ScopeRules(
         exclude_pages=excl_pages,
         exclude_prefixes=excl_prefixes,
         catalog_only_pages=cat_pages,
         reference_pages=ref_pages,
         core_pages=merged_core,
+        core_prefixes=merged_core_prefixes,
         progressive_pages=merged_prog,
         _has_explicit_allow=True,
     )
@@ -166,6 +179,7 @@ def rules_to_dict(rules: ScopeRules) -> dict[str, list[str]]:
         "catalog_only_pages": sorted(set(rules.catalog_only_pages)),
         "reference_pages": sorted(set(rules.reference_pages)),
         "core_pages": sorted(set(rules.core_pages)),
+        "core_prefixes": sorted(set(rules.core_prefixes)),
         "progressive_pages": sorted(set(rules.progressive_pages)),
     }
 

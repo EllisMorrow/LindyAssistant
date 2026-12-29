@@ -105,3 +105,14 @@
 - **低成本复核方法与重启研究触发条件**：
   - 仅在满足以下任一条件时重新启动验证：① OpenAI 明确宣布 Instant 支持本地 Skill 执行；② OpenAI 开放 Instant 本地 `stdio` MCP；③ ChatGPT Desktop 插件机制或本地执行权限发生实质变化；④ 出现可信、可复现的同类插件成功案例；⑤ MCP 为其他重要 AI 客户端带来原生 Skill 无法实现的价值；⑥ 真实用户提出具有足够实际价值的兼容性需求。
   - 复核时只需从仓库外归档包解压最小探针，临时注册验证 `tools/call`（带随机验证码与独立日志），测完即卸，无需先开发完整 MCP。
+
+## D-027：2026-12-27｜可选结构化研究扩展架构决策（`v0.8.0`，保持 schema `v11`）
+- **English title**: `2026-12-27 — Optional structured-research extension architecture (v0.8.0, schema v11 unchanged)`
+- **状态**：已采纳（默认 `disabled`，零核心侵入）
+- **决策**：
+  1. **旁路扩展而非改库**：新增 `lindy_assistant/structured/` 独立包与 6 个分层 CLI 命令（`structured-status`/`config`/`capture`/`research`/`evidence`/`refresh`），所有配置、QuickKV 摘要缓存、幂等写入台账、研究结果缓存与旁路证据关联均存于 `<DATA_ROOT>/structured_research/`，**不修改核心 `state.db` schema `v11`**。
+  2. **公开/私有严格解耦**：公开仓库仅保留通用协议接口与标准库适配器，零私有引擎源码、零个人路径、零领域硬编码；外部引擎（`lindy_engine`）通过 CLI + `capabilities` 契约接入。
+  3. **查询前权限拦截**：引擎无 `scope_filter` 能力时 fail-closed 拒绝查询；有效范围为 `ScopeRules ∩ allowed_prefixes`，查询前落地，绝不后置过滤。
+  4. **单行多 KV 语义一致性**：经真实 `lindy-engine` `parse_document()` 往返实测发现，同一事件若拆成兄弟列表项会裂解为多条独立记录，导致 `query`/`cross` 与结果字段分离；统一渲染为**单条多键值大纲行 + 下行 `lindy-event-id::` 块属性**，确保 QuickKV 识别、引擎记录聚合与幂等去重三者一致。
+  5. **统计证据与知识状态分离**：新增事件、索引重建与词库变更只更新旁路 `evidence_freshness`（`fresh`/`data_updated`/`vocab_changed`/`review_suggested`），绝不将已有核心知识级联标记为 `stale`。
+  6. **空 WAL 稳定摘要**：`compute_index_digest()` 仅在 `-wal` 字节数大于 0 时纳入其修改时间，避免只读打开数据库产生空 `-wal` 时误触发缓存失效。
