@@ -1,6 +1,6 @@
 [English](ARCHITECTURE.md) · [简体中文](ARCHITECTURE.zh-CN.md)
 
-# Architecture, Module Boundaries & Tool Orchestration (`v0.8.1` / schema `v11` / `REL_INDEX_VERSION=1`)
+# Architecture, Module Boundaries & Tool Orchestration (`v0.9.0` / schema `v11` / `REL_INDEX_VERSION=1`)
 
 > **Separation of responsibilities**: `LindyAssistant/SKILL.md` provides the AI workflow contract; the host AI agent handles reasoning and (when capable) vision; the local `lindy_assistant/` Python stdlib package handles storage, permissions, retrieval, provenance, and handoff; SQLite and derived Markdown persist long-term assets; optional external CLIs/MCPs (Tine, Caelune, QuickKV, and the `lindy_engine` compatibility slot) plug in on demand.
 
@@ -28,12 +28,13 @@
 | `lindy_assistant/cues.py` | Sparse retrieval cues (`alias`, `phenomenon_cue`, `confusable`), noise/secret filtering, deduplication, `fact_hash` invalidation, `cue_rev` optimistic locking, and scoped `query_aliases` resolution. Fails closed on missing/unreadable rules. |
 | `lindy_assistant/images.py` | Stdlib image evidence tracking: safe relative path resolution, reference validation, streaming SHA-256, deduplicated cache (never caches visual judgments), and change/missing suspension & recovery. |
 | `lindy_assistant/knowledge.py` | Ingestion, single `primary` + multi-role supporting evidence (`supporting`/`condition`/`exception`/`case`), live freshness & scope checks, optimistic-lock revisions, manual correction protection, derived Markdown rendering, compact recall, and weighted ranking. |
+| `lindy_assistant/evolution.py` | Stdlib-only topic navigation (`recall --nav`/`--overview --topic`), bounded live-permission-filtered bidirectional evolution tracing (`--trace-chain`), separate read-only superseded history recall (`--include-superseded`), and 3-layer topic learning boundaries (`evidence` / `gaps` / `understanding: unverified_by_program`). Zero new DB tables. |
 | `lindy_assistant/checkpoints.py` | Cross-agent task checkpoints (`task-save`/`task-list`/`task-show`), `--expected-rev` optimistic locking, staleness tracking, and restricted free-text redaction. |
 | `lindy_assistant/backup.py` | WAL-safe backup export, SHA-256 verification, and empty-directory-only restore (restored graphs default to `binding_verified: false`). |
 | `lindy_assistant/discovery.py` | Multi-signal related-page discovery built on `PageIndex` (never echoes `exclude`). |
 | `lindy_assistant/tools.py` | Manages `tine`, `caelune`, `lindy_engine`, and `quickkv` with layered status (`configured` / `path_exists` / `executable` / `functional`). |
 | `lindy_assistant/adapters/tine.py` | Read-only Tine Beta CLI adapter (timeout protection, `DEVNULL` stdin, never kills running desktop app). |
-| `lindy_assistant/adapters/quickkv.py` | Read-only QuickKV CLI adapter (`--read-only --json`) for personal glossary/key-value lookups. |
+| `lindy_assistant/adapters/quickkv.py` | Read-only QuickKV CLI adapter (`--read-only --json`, `QKV_READ_ONLY=1`) with fail-closed `data_root`/`mode` validation and response `profile.root` verification to prevent fallback to an active desktop instance. |
 | `scripts/install.py` | Cross-platform stdlib Skill installer/uninstaller (Windows junctions via `install.ps1`, POSIX symlinks via `install.sh`). Links only the single physical source `<PROJECT_ROOT>/LindyAssistant`; never copies just `SKILL.md` or touches user data. |
 | `scripts/setup_check.py` | Standalone read-only environment and client-link checker. |
 

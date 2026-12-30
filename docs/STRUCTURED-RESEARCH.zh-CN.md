@@ -1,6 +1,6 @@
 [English](STRUCTURED-RESEARCH.md) · [简体中文](STRUCTURED-RESEARCH.zh-CN.md)
 
-# 可选结构化研究扩展（`v0.8.1`）
+# 可选结构化研究扩展（`v0.9.0`）
 
 > **默认状态**：**`disabled`（完全关闭）**。未开启的普通用户**零**额外依赖、**零**额外扫描、**零**核心数据库变更（`state.db` 保持 schema `v11`）、**零**日常 Token 开销。
 
@@ -19,7 +19,7 @@
 
 所有扩展状态独立保存在 `<DATA_ROOT>/structured_research/`（与 `state.db` 完全分离）：
 
-完整联动已针对 QuickKV v2.1.3 的 Windows CLI（`comp.compose`、片段查询和逐位置回检）及林迪引擎 v0.3.11（Python 3.13+，`parse`、`scope_filter`、`scope_manifest`、`vault_root_filter`、`scoped_node_lookup`、`parent_chain_truncation`、`incremental_scope_scan`）验证。引擎仓库由其维护者控制访问，公开安装包不包含引擎。缺少 QuickKV 时可用基础 Markdown 渲染，回执会标明角色未验证。缺少兼容引擎时无法执行结构化研究。基础学习、召回和接续可照常运行。
+完整联动已针对 QuickKV v2.1.3 的 Windows CLI（`comp.compose`、片段查询和逐位置回检）及林迪引擎 v0.3.11（Python 3.13+，`parse`、`scope_filter`、`scope_manifest`、`vault_root_filter`、`scoped_node_lookup`、`parent_chain_truncation`、`incremental_scope_scan`）验证。较旧的 QuickKV `v2.1.2` 不支持 `comp snippet list --summary/--limit/--query/--id` 参数。显式配置的 `quickkv_data_root` / `mode` 在 `qkv-search`、`tool-status --deep` 与结构化研究路径均执行 fail-closed 校验（绝不静默回退到活动桌面实例）。引擎仓库由其维护者控制访问，公开安装包不包含引擎。缺少 QuickKV 时可用基础 Markdown 渲染，回执会标明角色未验证。缺少兼容引擎时无法执行结构化研究。基础学习、召回和接续可照常运行。
 
 ```sh
 # 1. 只读检查状态（默认 disabled）

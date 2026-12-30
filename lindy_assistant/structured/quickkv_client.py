@@ -20,6 +20,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from ..adapters.quickkv import validate_qkv_isolation, verify_qkv_response_root
 from ..backup import _scan_text_for_secrets
 from ..fsutil import atomic_write_json, file_lock
 
@@ -60,18 +61,21 @@ def _run_qkv_ro(
 ) -> tuple[bool, dict[str, Any] | None, str]:
     if qkv_exe is None or not qkv_exe.exists():
         return False, None, "quickkv_unavailable"
+    resolved_root, validated_mode, iso_err = validate_qkv_isolation(data_root=data_root, mode=mode or None)
+    if iso_err is not None:
+        return False, None, iso_err
     env = os.environ.copy()
     env["QKV_READ_ONLY"] = "1"
-    if mode in ("auto", "ipc", "offline"):
-        env["QKV_MODE"] = mode
-    if data_root and not data_root.startswith("<"):
-        env["QKV_DATA_ROOT"] = str(Path(os.path.expandvars(data_root)))
+    if validated_mode is not None:
+        env["QKV_MODE"] = validated_mode
+    if resolved_root is not None:
+        env["QKV_DATA_ROOT"] = resolved_root
 
     cmd = [str(qkv_exe), "--read-only", "--json"]
-    if data_root and not data_root.startswith("<"):
-        cmd.extend(["--data-root", str(Path(os.path.expandvars(data_root)))])
-    if mode in ("auto", "ipc", "offline"):
-        cmd.extend(["--mode", mode])
+    if resolved_root is not None:
+        cmd.extend(["--data-root", resolved_root])
+    if validated_mode is not None:
+        cmd.extend(["--mode", validated_mode])
     cmd.extend(args)
 
     try:
@@ -113,6 +117,9 @@ def _run_qkv_ro(
             if isinstance(err_obj, dict):
                 reason = str(err_obj.get("code") or err_obj.get("message") or "")
         return False, parsed, reason or (err.strip()[:160] or f"rc={proc.returncode}")
+    if resolved_root is not None and isinstance(parsed, dict) and "profile" in parsed:
+        if not verify_qkv_response_root(parsed, resolved_root):
+            return False, None, "quickkv_data_root_mismatch"
     return True, parsed, ""
 
 

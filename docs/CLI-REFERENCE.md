@@ -1,6 +1,6 @@
 [English](CLI-REFERENCE.md) · [简体中文](CLI-REFERENCE.zh-CN.md)
 
-# CLI Reference (`v0.8.1` / schema `v11` / `REL_INDEX_VERSION=1`)
+# CLI Reference (`v0.9.0` / schema `v11` / `REL_INDEX_VERSION=1`)
 
 Structured research is disabled by default. The extension reference documents `structured-status`, `structured-config`, `structured-capture`, `structured-research`, `structured-evidence`, `structured-refresh`, `structured-cache` and `structured-backup`. [Structured research guide](STRUCTURED-RESEARCH.md)
 
@@ -72,8 +72,8 @@ Truncated queries return `truncated: true` and withhold incomplete statistics. P
 - `tool-set --tool {tine,caelune,lindy_engine,quickkv} --path <PATH> [--data-root DIR] [--trial] [--json]` — updates `<DATA_ROOT>/config.json` only; never modifies external tools.
 
 ### `qkv-search`
-- **Flags**: `--query <Q> [--limit N] [--data-root DIR] [--trial] [--json]`
-- **Purpose**: Read-only QuickKV CLI lookup for personal terms, abbreviations, or key-value glossaries (returns `quickkv_unavailable` when offline).
+- **Flags**: `--query <Q> [--limit N] [--quickkv-data-root DIR] [--mode {auto,ipc,offline}] [--data-root DIR] [--trial] [--json]`
+- **Purpose**: Read-only QuickKV CLI lookup (`QKV_READ_ONLY=1`). Honors `--quickkv-data-root` / `--mode` or `structured_research/config.json` isolation settings and fails closed on invalid/missing/mismatched roots (never silently falls back to the active desktop instance). Returns `quickkv_unavailable` when unconfigured.
 
 ---
 
@@ -148,7 +148,11 @@ Truncated queries return `truncated: true` and withhold incomplete statistics. P
 ## 7. Retrieval & Dynamic Overview
 
 ### `recall`
-- **Flags**: `[--graph G] [--rules JSON] [--topic T] [--query Q] [--queries Q1 Q2 ...] [--limit 20] [--max-chars N] [--include-candidates | --candidates-only | --formal-only] [--catalog | --cards | --compact] [--explain] [--semantic {auto,on,off}] [--layer|--layers map judgment case] [--prefer-layer {map,judgment,case}] [--exclude-ids ID...] [--id|--ids ID_OR_PREFIX...] [--alias-file JSON] [--data-root DIR] [--trial] [--json]`
+- **Flags**: `[--graph G] [--rules JSON] [--topic T] [--query Q] [--queries Q1 Q2 ...] [--limit 20] [--max-chars N] [--include-candidates | --candidates-only | --formal-only] [--catalog | --cards | --compact | --nav] [--trace-chain [--max-hops 10]] [--include-superseded] [--explain] [--semantic {auto,on,off}] [--layer|--layers map judgment case] [--prefer-layer {map,judgment,case}] [--exclude-ids ID...] [--id|--ids ID_OR_PREFIX...] [--alias-file JSON] [--data-root DIR] [--trial] [--json]`
+- **Topic navigation, evolution chains & superseded history**:
+  - `--nav` (alias `--overview`, standalone with `--topic <T>`, default `max_chars=2800`): Read-only semantic experience series (evolution families with branch counts, `map` anchors, same-source groups, standalone items; omits `gist` when identical to `label` and uses `st` consistently), authorized 1-hop `related_topics`, and topic-scoped 3-layer learning boundary (`evidence`, `gaps` including real `checkpoint_pending_overlap`, `understanding: unverified_by_program`). Never scans unrelated topics, never leaks `exclude` counts/bools/names, and adds sidecar `structured_evidence` only when `structured_research` is enabled for this graph.
+  - `--trace-chain [--max-hops 10]`: On `--id` expansion, attaches bounded live-permission-filtered `supersedes_id` evolution chains (`queried: true`, `chain_tail: true`, `earlier`, `later`, `branches`, `date_basis: record_updated_not_event_time`). Stops silently at restricted nodes; flags `chain_truncated: true` only on real hop/node/char limits among authorized nodes.
+  - `--include-superseded`: Returns authorized `status='superseded'` historical items in a separate read-only `superseded` partition (`history_role: superseded_not_current`); never mixes into active `items` or revives them.
 - **Progressive layered recall**:
   - `--catalog` (L0 minimal catalog, default `max_chars=1200`): Deterministic SQL aggregation (no LLM, no body loading, `mode=ro` compatible). Includes candidates by default for awareness; use `--formal-only`, `--candidates-only`, or `--topic <T>` (mutually exclusive). Incompatible flags return `rc=2`. Reports exact final CLI JSON length in `budget.returned_chars`, payload size in `budget.payload_chars`, and `min_budget_for_empty` when `budget_too_small`.
   - `--cards` (L1 low-cost index cards, default `max_chars=2000`): Reuses `--compact` ranking, formal-first ordering, live permission checks, and exact budget control. Returns unique short `id`, `k`/`st`, `r` (revision), `tp`, `t`, `ly`, and compact flags `f` (`cond`/`exc`/`img`/`src`/`sup`, plus permission-filtered 1-hop flags `corr`/`sup_by`/`ss`) — **no truncated body snippets** (to avoid cutting off negations/conditions). Marks `role: "index_cards_expand_before_deciding"`. When optional offline semantic search is ready and `--semantic` is `auto` or `on`, runs **auto incremental sync** (zero model load when fresh) and fuses with FTS5 via RRF (`k=60`), returning `semantic_status` (e.g., `hybrid_rrf`, `not_installed`).

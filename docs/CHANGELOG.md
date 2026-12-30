@@ -4,6 +4,26 @@
 
 > Clean open-source baseline and concise release summary with SQLite schema compatibility notes.
 
+## v0.9.0 — Knowledge Evolution, Learning Boundaries & Experience Navigation (schema `v11` / `REL_INDEX_VERSION=1`)
+
+### Summary
+
+- **Topic navigation & 3-layer learning boundaries (`lindy_assistant/evolution.py`)**: `recall --nav` / `--overview --topic <T>` groups authorized items into evolution families (with neutral branch counts), `map` anchors, same-source groups, and standalone items; omits redundant `gist` values; surfaces real `checkpoint_pending_overlap`, partial/stale source pages, and tracked image counts; and always marks `scope_completeness: "unknown"` and `understanding.status: "unverified_by_program"`. Optional `structured_evidence` sidecar appears only when `structured_research` is enabled for the queried graph.
+- **Bounded multi-step evolution chains**: `recall --id <ID...> --trace-chain [--max-hops 10]` performs cycle-safe bidirectional BFS over `supersedes_id` with live per-node permission checks, silent stops at restricted nodes (zero side-channel truncation flags), `queried` vs. `chain_tail` labeling, and `date_basis: "record_updated_not_event_time"`.
+- **Read-only historical recall**: `recall --include-superseded` retrieves authorized `status='superseded'` items in a dedicated `superseded` partition with collision-free short IDs (`history_role: "superseded_not_current"`), never mixing them into active results or reviving them.
+- **Fail-closed QuickKV data-root isolation (`adapters/quickkv.py`, `structured/quickkv_client.py`, `tools.py`, `__main__.py`)**: Fixes read-only QuickKV calls (`qkv-search`, `tool-status --deep`, and placeholder/missing/corrupt config handling in `_run_qkv_ro`) that could otherwise omit `--data-root` and query an unintended active desktop instance. Validates explicit roots, enforces `QKV_READ_ONLY=1`, verifies response `profile.root`, and keeps default unconfigured desktop usage compatible.
+- **Reliability & tests**: Fixed `read_coverage_pages_known` cross-topic reporting, `complete: false` and stale `primary_fp` checks, prefix-collision safety on `--trace-chain`, and `related_topics` SQL scoping. Added `tests/test_evolution_nav_boundary.py` (**`61`** isolated synthetic suites total). Zero `state.db` schema migration (`v11`), zero new dependencies.
+
+## v0.8.1 — Structured Research Truncation & Event Lineage (schema `v11` / `REL_INDEX_VERSION=1`)
+
+- Report parent-chain truncation and withhold incomplete statistics and comparisons.
+- Bind capture verification to the current event node and lineage.
+- Separate match ratios from classified success rates.
+
+## v0.8.0 — Optional Structured Research (schema `v11` / `REL_INDEX_VERSION=1`)
+
+- Added opt-in structured research (`disabled` by default) with native QuickKV templates, Markdown capture, Lindy Engine queries, and sidecar evidence links.
+
 ## v0.7.1 — Cross-Platform Native Paths, Unicode Normalization & 3-OS Automated CI (schema `v11` / `REL_INDEX_VERSION=1`)
 
 ### Summary

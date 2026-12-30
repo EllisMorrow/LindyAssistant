@@ -4,6 +4,26 @@
 
 > 本仓库为林迪助手第一代完整基线的干净起点；以下保留面向用户与维护者的核心版本摘要与数据库 schema 兼容性说明。
 
+## v0.9.0 — 长期知识演变、学习边界与经验导航（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+### 变更摘要
+
+- **主题语义导航与三层学习边界（`lindy_assistant/evolution.py`）**：`recall --nav` / `--overview --topic <T>` 将已授权条目聚合为演变链族（多分支保持中立计数）、`map` 锚点、同源分组与独立条目；概要与标题重复时自动省略；补齐真实 `checkpoint_pending_overlap`、部分/陈旧页与已追踪图片证据；`scope_completeness` 保持 `"unknown"`、`understanding.status` 固定为 `"unverified_by_program"`。仅在本图谱启用 `structured_research` 时附带只读 `structured_evidence` 摘要。
+- **有界多步演变追溯**：`recall --id <ID...> --trace-chain [--max-hops 10]` 沿 `supersedes_id` 做防环双向 BFS，逐节点实时鉴权，遇受限节点静默停止（零侧信道截断标志），区分 `queried`、`chain_tail` 与 `date_basis: "record_updated_not_event_time"`。
+- **独立历史回查**：`recall --include-superseded` 在独立 `superseded` 分区只读返回已授权的 `status='superseded'` 历史记录（`history_role: "superseded_not_current"`），复用无冲突短 ID，绝不混入现行知识或自动复活。
+- **QuickKV 数据目录隔离强校验（`adapters/quickkv.py`、`structured/quickkv_client.py`、`tools.py`、`__main__.py`）**：修复部分 QuickKV 只读调用（`qkv-search`、`tool-status --deep` 及 `_run_qkv_ro` 占位符/缺失/损坏配置路径）未遵守显式数据目录、可能查询到非预期活动实例的问题。强校验绝对路径与目录存在性、强制 `QKV_READ_ONLY=1`、校验响应 `profile.root`，同时兼容未配置隔离目录的合法桌面使用方式。
+- **可靠性与测试**：修复跨主题 `read_coverage_pages_known`、`complete: false` 与过期 `primary_fp` 检测、`--trace-chain` 前缀碰撞以及 `related_topics` SQL 约束。新增 `tests/test_evolution_nav_boundary.py`（全量共 **`61`** 套隔离合成测试）。数据库 schema 保持 `v11`，无新增核心依赖。
+
+## v0.8.1 — 结构化研究截断与事件层级校验（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+- 父子查询贯通截断状态，暂停不完整统计与比较。
+- 写后验证绑定本次事件的节点与父子链。
+- 匹配比例和分类成功率采用不同字段。
+
+## v0.8.0 — 可选结构化研究扩展（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
+
+- 新增默认关闭的结构化研究扩展，支持 QuickKV 模板、Markdown 采集、林迪引擎查询及旁路证据关联。
+
 ## v0.7.1 — 跨平台原生目录、Unicode 归一化与三平台自动化 CI（schema 保持 `v11` / `REL_INDEX_VERSION=1`）
 
 ### 变更摘要
