@@ -2,6 +2,8 @@
 
 # Beginner's Guide (12 Steps)
 
+Optional structured research connects QuickKV templates, Markdown records and Lindy Engine queries. Start with `structured-status --query "<topic>" --json` to find a template. Review setup and scope before capturing or querying. [Structured research guide](STRUCTURED-RESEARCH.md)
+
 > **Core idea**: **Your knowledge and experience should belong to you and carry across AI agents.**  
 > This guide is written for readers with no command-line background. Follow these 12 steps by talking to your AI assistant in plain English. All examples use fictional **gardening notes**. For exact CLI flags, see [CLI-REFERENCE.md](CLI-REFERENCE.md).
 

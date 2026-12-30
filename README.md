@@ -15,7 +15,7 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.7.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.1)
+[![Version](https://img.shields.io/badge/version-v0.8.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
@@ -146,7 +146,9 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.7.1`) & Use Cases
+## Core Capabilities (`v0.8.0`) & Use Cases
+
+v0.8.0 adds **optional structured research**, disabled by default. Reuse native QuickKV templates by topic, query multi-variable and multi-level records in Markdown through Lindy Engine, and check events, denominators and evidence locally. Records and study definitions can be reused across host models and sessions. Core learning and recall work independently. [Structured research guide](docs/STRUCTURED-RESEARCH.md)
 
 Useful anywhere **context flips the right answer** — professional research, software outage postmortems, long-term project decisions, personal study, photography, baking, or gardening.
 
@@ -225,7 +227,7 @@ flowchart TD
 
 ## Platform Support Matrix
 
-| Platform | Python CI (`56/56` suites) | Local desktop Skill links | Optional real `bge-m3` model |
+| Platform | Python CI (`60` suites) | Local desktop Skill links | Optional real `bge-m3` model |
 |---|---|---|---|
 | **Windows 10/11 (x64)** | CI automated (`3.10`, `3.13`) | Fully verified (Codex / Antigravity) | Verified on maintainer host |
 | **Linux (Ubuntu x64)** | CI automated (`3.10`, `3.13`, XDG paths) | Symlink installer CI-tested; desktop apps untested | Runtime deps unverified in CI *(manual workflow)* |
@@ -245,3 +247,5 @@ flowchart TD
 | [Multi-Agent & Migration](docs/MULTI-AGENT-AND-MIGRATION.md) · [FAQ](docs/FAQ.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) | [External Tools](docs/EXTERNAL-TOOLS.md) · [Structured Research](docs/STRUCTURED-RESEARCH.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) |
 
 **License**: [GNU GPL v3.0 only (`GPL-3.0-only`)](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+[Changelog](CHANGELOG.md)

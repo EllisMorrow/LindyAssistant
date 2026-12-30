@@ -15,7 +15,7 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.7.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.7.1)
+[![版本](https://img.shields.io/badge/version-v0.8.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
@@ -146,7 +146,9 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.7.1`）与适用场景
+## 核心能力（`v0.8.0`）与适用场景
+
+v0.8.0 新增默认关闭的**结构化研究**。按主题复用 QuickKV 原生模板，通过林迪引擎查询原始 Markdown 中的多变量、多层级记录，再用本地程序核对事件、样本分母及证据。跨窗口和跨模型复用同一份记录与研究定义。核心学习和召回可以独立使用。 [结构化研究指南](docs/STRUCTURED-RESEARCH.zh-CN.md)
 
 适用于所有“**换个条件，答案就会变**”的长期实践：专业研究、软件故障复盘、长期项目管理、个人学习、摄影、烘焙与园艺等。
 
@@ -225,7 +227,7 @@ flowchart TD
 
 ## 操作系统支持矩阵
 
-| 平台 | Python CI（`56/56` 回归） | 桌面端 Skill 联接 | 可选真实 `bge-m3` 模型 |
+| 平台 | Python CI（`60` 回归） | 桌面端 Skill 联接 | 可选真实 `bge-m3` 模型 |
 |---|---|---|---|
 | **Windows 10/11（x64）** | CI 自动验证（`3.10` / `3.13`） | 完整实测（Codex / Antigravity） | 已在维护者本机实测 |
 | **Linux（Ubuntu x64）** | CI 自动验证（`3.10` / `3.13`，XDG 路径） | 符号链接脚本已 CI 测试；桌面客户端未实测 | 常规 CI 不下载模型（提供手动验证工作流） |
@@ -245,3 +247,5 @@ flowchart TD
 | [多 Agent 迁移](docs/MULTI-AGENT-AND-MIGRATION.zh-CN.md) · [常见问题](docs/FAQ.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) | [外部工具](docs/EXTERNAL-TOOLS.zh-CN.md) · [结构化研究](docs/STRUCTURED-RESEARCH.zh-CN.md) · [路线图](docs/ROADMAP.zh-CN.md) · [变更记录](docs/CHANGELOG.zh-CN.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) |
 
 **许可证**：[GNU GPL v3.0 only（`GPL-3.0-only`）](LICENSE)。第三方说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+[本版更新日志](CHANGELOG.zh-CN.md)

@@ -1,6 +1,8 @@
 [English](CLI-REFERENCE.md) · [简体中文](CLI-REFERENCE.zh-CN.md)
 
-# CLI Reference (`v0.5.1` / schema `v11` / `REL_INDEX_VERSION=1`)
+# CLI Reference (`v0.8.0` / schema `v11` / `REL_INDEX_VERSION=1`)
+
+Structured research is disabled by default. The extension reference documents `structured-status`, `structured-config`, `structured-capture`, `structured-research`, `structured-evidence`, `structured-refresh`, `structured-cache` and `structured-backup`. [Structured research guide](STRUCTURED-RESEARCH.md)
 
 > All flags and JSON keys below are verified against `lindy_assistant/__main__.py` and `python LindyAssistant/run_lindy.py <cmd> --help`.  
 > **Quick synthetic demo**: `python scripts/demo.py [--json]` (stdlib only, uses `examples/demo_garden/` and an auto-cleaned temp dir).  

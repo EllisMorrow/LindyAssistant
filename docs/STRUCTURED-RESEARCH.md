@@ -19,12 +19,14 @@ When explicitly enabled, the extension connects three independent local tools th
 
 All extension state lives under `<DATA_ROOT>/structured_research/` (separate from `state.db`).
 
+The full integration targets QuickKV v2.1.3 for Windows (native `comp.compose`, snippet discovery and per-occurrence verification) and Lindy Engine v0.3.10 (Python 3.13+, with `parse`, `scope_filter`, `scope_manifest`, `vault_root_filter`, `scoped_node_lookup` and `incremental_scope_scan`). Engine access is managed by its maintainer. The public Assistant distribution ships without the engine. Basic Markdown rendering is available without QuickKV, with role verification marked accordingly. Structured queries require a compatible engine. Core learning, recall and resume still work.
+
 ```sh
 # 1. Check status (read-only; disabled by default)
 python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" structured-status --deep --json
 
 # 2. Configure optional tools (paths stay outside Git)
-python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" tool-set --tool quickkv --path "<QUICKKV_EXE>"
+python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" tool-set --tool quickkv --path "<QKV_CLI_EXE>"
 python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" tool-set --tool lindy_engine --path "<ENGINE_ROOT>"
 
 # 3. Explicitly opt in for one graph (modes: disabled | read_only | capture | full)
@@ -32,6 +34,8 @@ python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" structured-config \
   --mode full --allow-graph "<GRAPH_ID>" \
   --write-mode journal --write-template "journals/{year}_{month}_{day}.md" --json
 ```
+
+Inspect scope with `rules-show --graph <GRAPH_ID>`. Grant body access to the intended notes as needed and preview via `structured-capture --dry-run`.
 
 To **disable** without deleting anything: `structured-config --mode disabled`.  
 To **clear only rebuildable caches** (keeps `config.json`, `studies.json`, write ledgers, and evidence links): `structured-cache clear`.  

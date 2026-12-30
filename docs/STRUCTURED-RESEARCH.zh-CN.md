@@ -19,12 +19,14 @@
 
 所有扩展状态独立保存在 `<DATA_ROOT>/structured_research/`（与 `state.db` 完全分离）：
 
+完整联动已针对 QuickKV v2.1.3 的 Windows CLI（`comp.compose`、片段查询和逐位置回检）及林迪引擎 v0.3.10（Python 3.13+，`parse`、`scope_filter`、`scope_manifest`、`vault_root_filter`、`scoped_node_lookup`、`incremental_scope_scan`）验证。引擎仓库由其维护者控制访问，公开安装包不包含引擎。缺少 QuickKV 时可用基础 Markdown 渲染，回执会标明角色未验证。缺少兼容引擎时无法执行结构化研究。基础学习、召回和接续可照常运行。
+
 ```sh
 # 1. 只读检查状态（默认 disabled）
 python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" structured-status --deep --json
 
 # 2. 配置可选外部工具（真实路径仅存于仓库外）
-python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" tool-set --tool quickkv --path "<QUICKKV_EXE>"
+python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" tool-set --tool quickkv --path "<QKV_CLI_EXE>"
 python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" tool-set --tool lindy_engine --path "<ENGINE_ROOT>"
 
 # 3. 为指定图谱显式开启（模式：disabled | read_only | capture | full）
@@ -32,6 +34,8 @@ python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" structured-config \
   --mode full --allow-graph "<GRAPH_ID>" \
   --write-mode journal --write-template "journals/{year}_{month}_{day}.md" --json
 ```
+先用 `rules-show --graph <GRAPH_ID>` 核查授权。按需授予目标笔记正文读取权限，再用 `structured-capture --dry-run` 预览。
+
 
 - **关闭（保留全部配置、研究定义、台账与证据）**：执行 `structured-config --mode disabled`。
 - **仅清理可重建缓存（保留 `config.json`、`studies.json`、写入台账与证据关联）**：执行 `structured-cache clear`。

@@ -1,6 +1,8 @@
 [English](CLI-REFERENCE.md) · [简体中文](CLI-REFERENCE.zh-CN.md)
 
-# CLI 命令参考（`v0.5.1` / schema `v11` / `REL_INDEX_VERSION=1`）
+# CLI 命令参考（`v0.8.0` / schema `v11` / `REL_INDEX_VERSION=1`）
+
+结构化研究命令默认关闭。命令及参数见扩展参考，包括 `structured-status`、`structured-config`、`structured-capture`、`structured-research`、`structured-evidence`、`structured-refresh`、`structured-cache` 和 `structured-backup`。 [结构化研究指南](STRUCTURED-RESEARCH.zh-CN.md)
 
 > 所有参数均经 `python LindyAssistant/run_lindy.py <cmd> --help` 与源码逐项核对。  
 > **快速合成体验**（免长参数）：`python scripts/demo.py [--json]`（仅标准库，使用 `examples/demo_garden/` 与自动清理的唯一临时目录）。  

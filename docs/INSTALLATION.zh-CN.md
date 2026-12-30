@@ -2,6 +2,8 @@
 
 # 安装、部署、升级与卸载指南
 
+基础安装只需要 Python 和完整仓库。结构化研究需要单独启用和授权。完整联动请使用 QuickKV v2.1.3 与林迪引擎 v0.3.10。 [结构化研究指南](STRUCTURED-RESEARCH.zh-CN.md)
+
 > **产品定位**：林迪助手以 **AI Skill** 为核心使用入口，配套同仓库的轻量级本地 **Python 程序**（仅复制 `SKILL.md` 无法独立运行；不内置大语言模型）。  
 > **AI 自适应从零部署入口**：[AGENT-SETUP.md](AGENT-SETUP.md) · **外部工具与官方下载**：[EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md) · **第三方 MCP/CLI 扩展**：[EXTENDING-TOOLS.md](EXTENDING-TOOLS.md)  
 > 面向全新电脑上的用户与 AI Agent，所有路径均使用占位符。**基础模式零第三方 Python 依赖**（仅使用标准库）；如需进一步增强跨表述口语召回，可在用户明确批准后在独立隔离 `.venv` 中启用可选离线语义增强（见第 8 节）。  

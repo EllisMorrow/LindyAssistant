@@ -33,4 +33,4 @@
 - Bilingual docs check: `python scripts/check_i18n_docs.py`
 - Privacy & model-weight check: `python scripts/privacy_check.py --staged --check-identity` (hook: `git config --local core.hooksPath .githooks`; never use `--no-verify`)
 - Core regression spot-checks: `python tests/test_p0_loop.py` · `python tests/test_p3_3.py` · `python tests/test_p3_3_4.py`
-- Full suite: run all `56` synthetic test suites (`tests/test_*.py`, isolated temp dirs; automated across Ubuntu `3.10`/`3.13`, Windows `3.10`/`3.13`, and macOS `3.12` via `.github/workflows/ci.yml`)
+- Full suite: run all `60` synthetic test suites (`tests/test_*.py`, isolated temp dirs; automated across Ubuntu `3.10`/`3.13`, Windows `3.10`/`3.13`, and macOS `3.12` via `.github/workflows/ci.yml`)
