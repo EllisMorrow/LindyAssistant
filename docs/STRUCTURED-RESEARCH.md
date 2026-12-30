@@ -1,6 +1,6 @@
 [English](STRUCTURED-RESEARCH.md) · [简体中文](STRUCTURED-RESEARCH.zh-CN.md)
 
-# Optional Structured Research Extension (`v0.8.0`)
+# Optional Structured Research Extension (`v0.8.1`)
 
 > **Default state**: **`disabled`**. Core Lindy Assistant users who do not enable this extension incur **zero** extra dependencies, scans, schema changes (`state.db` remains schema `v11`), or token overhead.
 
@@ -19,7 +19,7 @@ When explicitly enabled, the extension connects three independent local tools th
 
 All extension state lives under `<DATA_ROOT>/structured_research/` (separate from `state.db`).
 
-The full integration targets QuickKV v2.1.3 for Windows (native `comp.compose`, snippet discovery and per-occurrence verification) and Lindy Engine v0.3.10 (Python 3.13+, with `parse`, `scope_filter`, `scope_manifest`, `vault_root_filter`, `scoped_node_lookup` and `incremental_scope_scan`). Engine access is managed by its maintainer. The public Assistant distribution ships without the engine. Basic Markdown rendering is available without QuickKV, with role verification marked accordingly. Structured queries require a compatible engine. Core learning, recall and resume still work.
+The full integration targets QuickKV v2.1.3 for Windows (native `comp.compose`, snippet discovery and per-occurrence verification) and Lindy Engine v0.3.11 (Python 3.13+, with `parse`, `scope_filter`, `scope_manifest`, `vault_root_filter`, `scoped_node_lookup` and `incremental_scope_scan`). Engine access is managed by its maintainer. The public Assistant distribution ships without the engine. Basic Markdown rendering is available without QuickKV, with role verification marked accordingly. Structured queries require a compatible engine. Core learning, recall and resume still work.
 
 ```sh
 # 1. Check status (read-only; disabled by default)
@@ -61,7 +61,7 @@ To **remove user extension assets permanently** (after backing up what you want 
 3. **Facts ≠ Knowledge & Integration Boundary**: Raw events stay in Markdown and the engine index; they are **not** copied into 100k knowledge cards or embeddings. Only curated lessons, exceptions, corrections, and representative cases enter `knowledge_items`. Core `resume` (L0 hook when enabled, zero bytes when disabled), pre-query `ScopeRules` intersection, `structured-cache`, and `structured-backup` are program-wired; choosing between `recall`, `read-batch`, `evidence_pack`, manual corrections, checkpoints, and `structured-*` commands is orchestrated by the host AI.
 4. **Evidence freshness ≠ Knowledge validity**: New events, index rebuilds, or QuickKV dictionary renames update sidecar `evidence_freshness` (`fresh` / `data_updated` / `vocab_changed` / `review_suggested`) and **never** mark core knowledge `stale`.
 5. **Statistical honesty**: Chain count, associated record count, and distinct event count are reported separately. Missing, unknown, N/A, negation, and zero are never merged. Exploratory associations are labeled descriptive—not causal—and never auto-promoted to formal principles.
-6. **Public/private boundary**: Private engine implementations, personal paths, dictionaries, and trading schemas live strictly outside this repository. Users point to an external engine via `engine_cli` / `engine_python` in `<DATA_ROOT>/structured_research/config.json` (`private_adapter` is a reserved configuration slot, not dynamically loaded in `v0.8.0`).
+6. **Public/private boundary**: Private engine implementations, personal paths, dictionaries, and trading schemas live strictly outside this repository. Users point to an external engine via `engine_cli` / `engine_python` in `<DATA_ROOT>/structured_research/config.json` (`private_adapter` is a reserved configuration slot, not dynamically loaded in `v0.8.1`).
 
 ## 5. Templates, Capture and Research Units
 
@@ -69,5 +69,7 @@ To **remove user extension assets permanently** (after backing up what you want 
 - Capture accepts the QuickKV `module_id` and choices with `group_id` and `option_id`. Space remains the default field separator. Pass `--field-separator "，"` or the event's `field_separator` to use the updated native renderer. `、` still delimits values of one key. Assign different explicit IDs to separate events with identical content and reuse the ID for a retry. Without an explicit ID, capture derives an idempotency key from the date and event contents.
 - Existing write targets require body scope and filesystem admission. Explicit `exclude` and `catalog_only` block creation, append and pre-parse. A batch shares one index scan after writing. The updated engine verifies the event's source and node. Older engines report that index verification remains incomplete.
 - Research checks the authorized source list and file metadata before reusing the result cache. The index updates when those inputs change. Engines with incremental scan support reparse changed files and prune index entries outside the current manifest. `--refresh` bypasses the result cache.
-- Set `outcome_level` to select a level. Strict aggregation excludes conflicting outcomes within a record. Use both `positive_values` and `negative_values` to define the classified rate. Pending, unknown, missing, N/A and other unclassified values are reported separately. Existing positive-only queries retain match-share semantics. Unit price, numeric outcomes and rates report their own sample counts.
+- Set `outcome_level` to select a level. Strict aggregation excludes conflicting outcomes within a record. Use both `positive_values` and `negative_values` to define the classified rate. Pending, unknown, missing, N/A and other unclassified values are reported separately. Positive-only queries emit `match_ratio`. Define both positive and negative values for `success_rate`. Unclassified values do not count as failures. Unit price, numeric outcomes and rates report their own sample counts.
 - `unit_basis` accepts `distinct_event` (default), `record`, `enclosing_event`, or `field`. With `field`, set `event_unit_key` and optionally `event_unit_level` for a shared prediction or feedback identity. The linking field must appear in each relevant record's context.
+
+- Multi-condition parent queries require the `parent_chain_truncation` capability. If resource limits or pagination produce `truncated: true`, output preserves the flag and observed counts while withholding incomplete statistics and comparisons. Earlier research caches are invalidated.

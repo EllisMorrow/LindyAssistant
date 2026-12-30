@@ -258,6 +258,7 @@ def verify_semantic_fidelity(
     *,
     expected_token_ok: bool = True,
     expected_node_lines: list[int] | None = None,
+    draft_lines: list[str] | None = None,
     root_time_prefix: str = "",
     native_tokens: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -314,6 +315,18 @@ def verify_semantic_fidelity(
     # Index each parsed record's full (key -> set(values)), effective_timestamp, and line bounds
     rec_views: list[tuple[dict[str, set[str]], str]] = []
     global_pairs: dict[str, set[str]] = {}
+    positioned_views: list[tuple[dict[int, Counter], tuple[int, ...], str]] = []
+    parents: dict[int, int | None] = {}
+    outline: list[tuple[int, int]] = []
+    for line_no, raw in enumerate(draft_lines or [], 1):
+        if not re.match(r"^[ \t]*[-*+]\s", raw):
+            continue
+        leading = raw[:len(raw) - len(raw.lstrip(" \t"))]
+        indent = leading.count(" ") + 4 * leading.count("\t")
+        while outline and outline[-1][0] >= indent:
+            outline.pop()
+        parents[line_no] = outline[-1][1] if outline else None
+        outline.append((indent, line_no))
     pairs_by_line: dict[int, Counter] = {}
     times_by_line: dict[int, set[str]] = {}
     for r in parsed_records:
@@ -339,6 +352,9 @@ def verify_semantic_fidelity(
         ctx_j = r.get("context_json") if isinstance(r.get("context_json"), dict) else {}
         eff_ts = str(r.get("effective_timestamp") or ctx_j.get("effective_timestamp") or "").strip()
         rec_views.append((rmap, eff_ts))
+        lineage = tuple(node["line_no"] for node in (r.get("lineage_json") or [])
+                        if isinstance(node, dict) and isinstance(node.get("line_no"), int))
+        positioned_views.append((record_pairs, lineage, eff_ts))
 
     missing_pairs: list[str] = []
     broken_ancestry: list[str] = []
@@ -353,6 +369,7 @@ def verify_semantic_fidelity(
         inherited_ts: str,
         path_label: str,
         time_prefix: str = "",
+        expected_path: tuple[tuple[int | None, Counter], ...] = (),
     ) -> None:
         here = _node_pairs(fp, path_label.replace("root", "items[0].nodes[0]", 1))
         local_ts = inherited_ts
@@ -374,10 +391,31 @@ def verify_semantic_fidelity(
             matching_records = sum(all(vl in rmap.get(kl, set()) for kl, vl in here) for rmap, _ in rec_views)
             if used_legacy_views[signature] > matching_records:
                 broken_ancestry.append(f"{path_label}:missing_distinct_occurrence")
+        path = (*expected_path, (line, Counter(here)))
+        if expected_node_lines is not None:
+            required_lines = tuple(node_line for node_line, _ in path)
+            if draft_lines is not None:
+                outline_ok = line in parents and (not expected_path or parents[line] == expected_path[-1][0])
+            else:
+                outline_ok = line is not None
+            def matches_positioned(view):
+                pairs, lineage, _ = view
+                if any(expected - pairs.get(node_line, Counter()) for node_line, expected in path):
+                    return False
+                # The engine can absorb same-scope nodes. Their precise field origins
+                # and the draft outline support those nodes when lineage omits them.
+                observed = tuple(node_line for node_line in required_lines if node_line in lineage)
+                required = observed if draft_lines is not None else required_lines
+                return bool(required) and any(
+                    lineage[i:i + len(required)] == required for i in range(len(lineage))
+                )
+            matches = [view for view in positioned_views if matches_positioned(view)] if here else []
+            if not outline_ok or (here and expected_path and not matches):
+                broken_ancestry.append(f"{path_label}:expected_event_lineage")
         # Verify ancestry co-occurrence: if both ancestor_pairs and here are non-empty,
         # at least one parsed record MUST contain ALL of here AND ALL of ancestor_pairs!
         req_chain = ancestor_pairs + here
-        if here and ancestor_pairs:
+        if expected_node_lines is None and here and ancestor_pairs:
             matched_chain = any(
                 all(vl in rmap.get(kl, set()) for kl, vl in req_chain)
                 for rmap, _ in rec_views
@@ -391,15 +429,17 @@ def verify_semantic_fidelity(
                 and (eff_ts == local_ts)
                 for rmap, eff_ts in rec_views
             )
-            if expected_node_lines is not None and line in times_by_line:
-                matched_ts = times_by_line[line] == {local_ts}
+            if expected_node_lines is not None:
+                matched_ts = times_by_line[line] == {local_ts} if line in times_by_line else any(
+                    eff_ts == local_ts for _, _, eff_ts in matches
+                )
             # Only flag if the timestamp existed on disk (not a missing-pair duplicate error)
             if not matched_ts and not any(m.startswith(f"{path_label}:") for m in missing_pairs):
                 broken_timestamps.append(f"{path_label}:expected_ts={local_ts}")
         for idx, ch in enumerate(chs or []):
             if isinstance(ch, dict):
                 cf = ch.get("ordered_fields") if ch.get("ordered_fields") is not None else (ch.get("fields") or {})
-                _walk(cf, ch.get("children") or [], req_chain, local_ts, f"{path_label}.children[{idx}]", str(ch.get("time_prefix") or ""))
+                _walk(cf, ch.get("children") or [], req_chain, local_ts, f"{path_label}.children[{idx}]", str(ch.get("time_prefix") or ""), path)
 
     _walk(fields_payload, children, [], "", "root", root_time_prefix)
 
@@ -624,6 +664,7 @@ def capture_structured_event(
             recs,
             expected_token_ok=qkv_vstatus not in ("blocked", "warning"),
             expected_node_lines=node_lines,
+            draft_lines=draft_lines,
             root_time_prefix=event.time_prefix,
             native_tokens=composed.get("expected_tokens"),
         )

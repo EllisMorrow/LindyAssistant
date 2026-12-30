@@ -1,6 +1,6 @@
 [English](STRUCTURED-RESEARCH.md) · [简体中文](STRUCTURED-RESEARCH.zh-CN.md)
 
-# 可选结构化研究扩展（`v0.8.0`）
+# 可选结构化研究扩展（`v0.8.1`）
 
 > **默认状态**：**`disabled`（完全关闭）**。未开启的普通用户**零**额外依赖、**零**额外扫描、**零**核心数据库变更（`state.db` 保持 schema `v11`）、**零**日常 Token 开销。
 
@@ -19,7 +19,7 @@
 
 所有扩展状态独立保存在 `<DATA_ROOT>/structured_research/`（与 `state.db` 完全分离）：
 
-完整联动已针对 QuickKV v2.1.3 的 Windows CLI（`comp.compose`、片段查询和逐位置回检）及林迪引擎 v0.3.10（Python 3.13+，`parse`、`scope_filter`、`scope_manifest`、`vault_root_filter`、`scoped_node_lookup`、`incremental_scope_scan`）验证。引擎仓库由其维护者控制访问，公开安装包不包含引擎。缺少 QuickKV 时可用基础 Markdown 渲染，回执会标明角色未验证。缺少兼容引擎时无法执行结构化研究。基础学习、召回和接续可照常运行。
+完整联动已针对 QuickKV v2.1.3 的 Windows CLI（`comp.compose`、片段查询和逐位置回检）及林迪引擎 v0.3.11（Python 3.13+，`parse`、`scope_filter`、`scope_manifest`、`vault_root_filter`、`scoped_node_lookup`、`parent_chain_truncation`、`incremental_scope_scan`）验证。引擎仓库由其维护者控制访问，公开安装包不包含引擎。缺少 QuickKV 时可用基础 Markdown 渲染，回执会标明角色未验证。缺少兼容引擎时无法执行结构化研究。基础学习、召回和接续可照常运行。
 
 ```sh
 # 1. 只读检查状态（默认 disabled）
@@ -61,7 +61,7 @@ python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" structured-config \
 3. **事实与知识不重复及接入边界**：原始事件留在 Markdown 与引擎索引，不批量转成知识卡片或向量。仅长期经验、规则、人工纠正、重要反例与典型案例进入 `knowledge_items`。`resume`（启用时注入 L0，关闭时零字节）、查询前 `ScopeRules` 交集、`structured-cache` 与 `structured-backup` 由程序直接接线；`recall`、`read-batch`、`evidence_pack`、人工纠正、检查点与 `structured-*` 的协同调用由宿主 AI 按意图编排。
 4. **证据新鲜度与知识有效性分离**：新增事件、索引重建或词库改名仅更新旁路 `evidence_freshness`（`fresh` / `data_updated` / `vocab_changed` / `review_suggested`），绝不将已有核心知识级联标记为 `stale`。
 5. **统计诚实**：分开报告结构链数、关联记录数与去重独立事件数；区分缺失、未知、不适用、否定与零值；标注小样本警告与“描述性相关 ≠ 因果”，不自动将探索发现升格为正式个人原则。
-6. **公开与私有边界**：私有引擎实现、真实路径、词库与个人交易方案严格留在仓库外；可通过 `<DATA_ROOT>/structured_research/config.json` 中的 `engine_cli` / `engine_python` 指向外部引擎（`private_adapter` 为预留配置槽位，`v0.8.0` 暂不动态加载外部代码）。
+6. **公开与私有边界**：私有引擎实现、真实路径、词库与个人交易方案严格留在仓库外；可通过 `<DATA_ROOT>/structured_research/config.json` 中的 `engine_cli` / `engine_python` 指向外部引擎（`private_adapter` 为预留配置槽位，`v0.8.1` 暂不动态加载外部代码）。
 
 ## 5. 模板、录入与统计口径
 
@@ -69,5 +69,7 @@ python "<PROJECT_ROOT>/LindyAssistant/run_lindy.py" structured-config \
 - 录入可传 QuickKV `module_id` 及词项的 `group_id`、`option_id`。默认用空格分隔同一行字段，可用 `--field-separator "，"` 或事件中的 `field_separator` 委托新版 QuickKV 渲染，`、` 仍分隔同键多值。需要分别录入内容相同的事件时，给每次事件分配不同 ID。重试复用原 ID。未指定 ID 时按日期和事件内容生成幂等 ID。
 - 现有目标必须有正文授权和文件准入资格。显式 `exclude` 与 `catalog_only` 会拒绝新建、追加与预解析。已授权批量录入先写入，再共用一次索引扫描。新版引擎按来源和实际节点回查。旧版引擎无法完成节点验证时，回执标明索引验证未完成。
 - 查询先检查授权来源清单与文件元数据，变化时更新派生索引。支持增量扫描的引擎仅重新解析变化的文件，并移除清单之外的索引项。清单、索引与文件状态一致时才复用缓存。`--refresh` 跳过结果缓存。
-- `outcome_level` 可选定统计层级。严格模式排除同一记录中的不同结果。提供 `positive_values` 和 `negative_values` 可限定成功率的有效分类，待跟踪、未知、缺失、不适用及其他未分类值单列。旧的仅设置 `positive_values` 的查询仍计算匹配占比。单位价格、数值结果和成功率分别报告有效样本数。
+- `outcome_level` 可选定统计层级。严格模式排除同一记录中的不同结果。提供 `positive_values` 和 `negative_values` 可限定成功率的有效分类，待跟踪、未知、缺失、不适用及其他未分类值单列。仅设置 `positive_values` 时输出 `match_ratio`；同时指定 `negative_values` 才输出 `success_rate`。未分类状态不计为失败。单位价格、数值结果和成功率分别报告有效样本数。
 - `unit_basis` 支持 `distinct_event`（默认）、`record`、`enclosing_event` 和 `field`。用 `field` 时提供 `event_unit_key`，可配合 `event_unit_level` 指定预测对象或反馈的显式关联字段。连接依据须出现在相应记录上下文中。
+
+- 多条件父子查询需要支持 `parent_chain_truncation` 的引擎。资源上限或分页上限导致 `truncated: true` 时，输出保留截断标记和已观察数量，暂停基于不完整结果的统计和比较。旧研究缓存不会复用。

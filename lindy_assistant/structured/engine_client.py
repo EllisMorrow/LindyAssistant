@@ -491,10 +491,14 @@ class EngineClient:
             if cres.ok and cres.data and "vault_root_filter" not in (cres.data.get("capabilities") or []):
                 # Strip only if explicit legacy opt-out? NO — fail closed to prevent cross-vault leakage!
                 return EngineResult(ok=False, data=None, error="engine_vault_root_filter_unsupported")
-        if subcommand == "parent" and ("--condition" in cmd_args or "--conditions-json" in cmd_args):
+        reports_parent_truncation = subcommand == "parent" and ("--condition" in cmd_args or "--conditions-json" in cmd_args)
+        if reports_parent_truncation:
             blocked_p = self._require_capability("parent_multi_condition")
             if blocked_p is not None:
                 return blocked_p
+            blocked_t = self._require_capability("parent_chain_truncation")
+            if blocked_t is not None:
+                return blocked_t
 
         if page_size < 1 or max_rows < 1:
             return EngineResult(ok=False, data=None, error="invalid_engine_pagination")
@@ -516,6 +520,8 @@ class EngineClient:
             if not res.ok or res.data is None:
                 return res
             data = res.data
+            if reports_parent_truncation and not isinstance(data.get("truncated"), bool):
+                return EngineResult(ok=False, data=None, error="engine_parent_truncation_status_missing")
             page_count += 1
             truncated = truncated or bool(data.get("truncated"))
             if not meta:

@@ -1,6 +1,6 @@
 # PROGRESS.md — Current Project Baseline
 
-> Baseline: **`v0.8.0`** (SQLite schema **`v11`**, `FTS_INDEX_VERSION="4"`, `REL_INDEX_VERSION=1`, license **`GPL-3.0-only`**) — Decoupled opt-in relation-index authorization (`index-auth`), proactive `read` relation hints, 59× faster `os.scandir` incremental maintenance (`299 ms` no-op on 13k pages), and safe cooldown-aware auto-refresh.
+> Baseline: **`v0.8.1`** (SQLite schema **`v11`**, `FTS_INDEX_VERSION="4"`, `REL_INDEX_VERSION=1`, license **`GPL-3.0-only`**) — Decoupled opt-in relation-index authorization (`index-auth`), proactive `read` relation hints, 59× faster `os.scandir` incremental maintenance (`299 ms` no-op on 13k pages), and safe cooldown-aware auto-refresh.
 
 ## Current Status
 

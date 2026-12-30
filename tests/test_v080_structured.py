@@ -69,7 +69,7 @@ def main(argv):
     cmd = argv[i] if i < len(argv) else ''
     rest = argv[i+1:]
     if cmd == 'capabilities':
-        caps = ['capabilities', 'keys', 'query', 'parent', 'parent_multi_condition', 'cross', 'scan', 'scope_filter', 'scope_manifest', 'vault_root_filter']
+        caps = ['capabilities', 'keys', 'query', 'parent', 'parent_multi_condition', 'parent_chain_truncation', 'cross', 'scan', 'scope_filter', 'scope_manifest', 'vault_root_filter']
         if (Path(__file__).resolve().parent / 'no_scope_filter.flag').exists():
             caps.remove('scope_filter')
         print(json.dumps({'ok': True, 'version': 'mock-1.0', 'capabilities': caps}))
@@ -203,7 +203,7 @@ def main(argv):
                 if all(c['text'] in ' '.join(vals) for c in conds):
                     matched.append({'record_id': ev['eid'], 'relative_path': ev['rel'], 'source_path': ev['rel'], 'source_line': ev['line'], 'nodes': ev['kvs'][:2]})
         page = matched[fl['offset']:fl['offset'] + fl['limit']]
-        print(json.dumps({'ok': True, 'chain_count': len(matched), 'associated_record_count': len(matched), 'distinct_source_files': len({r['source_path'] for r in matched}), 'total': len(matched), 'rows': page}))
+        print(json.dumps({'ok': True, 'truncated': False, 'chain_count': len(matched), 'associated_record_count': len(matched), 'distinct_source_files': len({r['source_path'] for r in matched}), 'total': len(matched), 'rows': page}))
         return 0
     if cmd == 'cross':
         pairs = {}

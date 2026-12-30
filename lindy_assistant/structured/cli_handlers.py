@@ -147,7 +147,7 @@ def register_structured_subparsers(sub: argparse._SubParsersAction) -> None:
     p_res.add_argument("--x", default="")
     p_res.add_argument("--y", default="")
     p_res.add_argument("--outcome-key", default="")
-    p_res.add_argument("--positive-values", default="", help="Comma-separated positive outcome values.")
+    p_res.add_argument("--positive-values", default="", help="Comma-separated matching values. Add negative_values in --query-json for a classified success rate.")
     p_res.add_argument("--start", default="")
     p_res.add_argument("--end", default="")
     p_res.add_argument("--query-json", default="", help="Full study query definition JSON object.")
@@ -603,7 +603,11 @@ def dispatch_structured_command(args: argparse.Namespace) -> int:
                 if not full_r.get("ok"):
                     all_ok = False
                 groups_out.append({"label": label, "result": format_research_layer(full_r, level=args.level)})
-            return _emit({"ok": all_ok, "mode": "compare", "groups": groups_out}, 0 if all_ok else 2)
+            incomplete = not all_ok or any(group["result"].get("truncated") for group in groups_out)
+            return _emit({
+                "ok": all_ok, "mode": "compare", "groups": groups_out,
+                "comparison_status": "withheld_incomplete_group" if incomplete else "complete_groups",
+            }, 0 if all_ok else 2)
         if args.study_id:
             saved = load_study_definition(ext, args.study_id)
             if not saved:

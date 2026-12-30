@@ -2,7 +2,7 @@
 
 # Installation, Deployment, Upgrade & Removal
 
-The core installation requires Python and the full repository. Structured research requires separate opt-in and authorization. Use QuickKV v2.1.3 and Lindy Engine v0.3.10 for the full integration. [Structured research guide](STRUCTURED-RESEARCH.md)
+The core installation requires Python and the full repository. Structured research requires separate opt-in and authorization. Use QuickKV v2.1.3 and Lindy Engine v0.3.11 for the full integration. [Structured research guide](STRUCTURED-RESEARCH.md)
 
 > **What Lindy Assistant is**: An **AI Skill** paired with a lightweight local **Python 3.10+ package** in the same repository. Copying `SKILL.md` alone does not work — the CLI has no built-in LLM and relies on the sibling `run_lindy.py` and parent `lindy_assistant/` package.  
 > **Related docs**: [AGENT-SETUP.md](AGENT-SETUP.md) (AI-guided setup) · [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md) (optional external tools) · [EXTENDING-TOOLS.md](EXTENDING-TOOLS.md) (custom MCP/CLI adapters) · [SEMANTIC-MODELS.md](SEMANTIC-MODELS.md) (optional offline embeddings).  

@@ -31,7 +31,7 @@ from .engine_client import (
     compute_index_digest, path_scope_state, write_scope_manifest,
 )
 
-PARSER_SCHEMA_VERSION = "4"
+PARSER_SCHEMA_VERSION = "5"
 SUPPORTED_EVENT_AGGREGATIONS = ("strict", "mean", "min", "max", "sum", "first", "latest")
 _MISSING_MARKERS = {"", "未填", "缺失", "missing", "none", "null", "暂无", "无数据", "-", "—"}
 _UNKNOWN_MARKERS = {"未知", "unknown", "?", "？", "待定", "不确定"}
@@ -805,7 +805,7 @@ def _stats_for_records(
             is_pos = (val.casefold() in pos_set) if pos_set else False
             if is_pos:
                 positive_count += 1
-            elif pos_set and (not neg_set or val.casefold() in neg_set):
+            elif val.casefold() in neg_set:
                 counterexamples.append({
                     "event_id": eid,
                     "outcome": val,
@@ -855,7 +855,6 @@ def _stats_for_records(
         "valid_numeric_samples": len(numeric_vals),
         "pending_count": pending_count,
         "unclassified_count": unclassified_count,
-        "success_rate_samples": success_denominator if pos_set else len(numeric_vals),
         "missing_count": missing_count,
         "zero_count": zero_count,
         "unknown_count": unknown_count,
@@ -876,10 +875,13 @@ def _stats_for_records(
         summary["numeric_mean"] = round(sum(numeric_vals) / len(numeric_vals), 4)
         summary["numeric_min"] = min(numeric_vals)
         summary["numeric_max"] = max(numeric_vals)
-    if pos_set and success_denominator:
-        summary["positive_rate"] = round(positive_count / success_denominator, 4)
-    elif not pos_set and numeric_vals:
-        summary["positive_rate"] = round(positive_count / len(numeric_vals), 4)
+    if pos_set:
+        metric = "success_rate" if neg_set else "match_ratio"
+        summary[f"{metric}_samples"] = success_denominator
+        if success_denominator:
+            summary[metric] = round(positive_count / success_denominator, 4)
+    elif numeric_vals:
+        summary["numeric_positive_ratio"] = round(positive_count / len(numeric_vals), 4)
     return summary
 
 
@@ -902,6 +904,21 @@ def run_structured_research(
         return {"ok": False, "error": "structured_query_not_enabled"}
     if not cfg.allows_graph(graph_id):
         return {"ok": False, "error": f"graph_not_authorized_for_extension:{graph_id}"}
+    mode = str(query_def.get("mode") or "auto")
+    if mode == "auto":
+        if query_def.get("x") and query_def.get("y"):
+            mode = "cross"
+        elif query_def.get("conditions") or (query_def.get("parent") and query_def.get("child")):
+            mode = "parent"
+        else:
+            mode = "query"
+
+    uses_chain_query = mode == "parent" and isinstance(query_def.get("conditions"), list) and bool(query_def["conditions"])
+    if uses_chain_query:
+        caps = engine.capabilities()
+        if not caps.ok or "parent_chain_truncation" not in (caps.data or {}).get("capabilities", []):
+            return {"ok": False, "error": "engine_parent_chain_truncation_unsupported"}
+
     allowed_rel = collect_allowed_rel_paths(
         vault_root, rules, extra_prefixes=cfg.allowed_prefixes, policy=admission_policy,
     )
@@ -1007,15 +1024,6 @@ def run_structured_research(
     outcome_level = str(query_def.get("outcome_level") or "")
     event_unit_key = str(query_def.get("event_unit_key") or "").strip()
     unit_level = str(query_def.get("event_unit_level") or "").strip()
-    mode = str(query_def.get("mode") or "auto")
-    if mode == "auto":
-        if query_def.get("x") and query_def.get("y"):
-            mode = "cross"
-        elif query_def.get("conditions") or (query_def.get("parent") and query_def.get("child")):
-            mode = "parent"
-        else:
-            mode = "query"
-
     allowed_relative = set(allowed_rel)
     allowed_paths = {str(vault_root.resolve() / rel) for rel in allowed_rel}
 
@@ -1136,95 +1144,109 @@ def run_structured_research(
         viol = _verify_rows_inside_vault_root(group_recs)
         if viol:
             return {"ok": False, "error": viol}
-        price_key = str(query_def.get("price_key") or "").strip()
-        qty_key = str(query_def.get("qty_key") or "").strip()
-        unit_key = str(query_def.get("unit_key") or "").strip()
-        unit_conv = query_def.get("unit_conversions") if isinstance(query_def.get("unit_conversions"), dict) else None
-        event_agg = str(query_def.get("event_aggregation") or "strict")
-        try:
-            group_stats = _stats_for_records(
-                group_recs, outcome_key=outcome_key, positive_values=pos_vals,
-                price_key=price_key, qty_key=qty_key, unit_key=unit_key, unit_conversions=unit_conv,
-                vault_root=vault_root, rules=rules, event_aggregation=event_agg,
-                outcome_level=outcome_level, negative_values=negatives,
-                unit_basis=unit_basis, event_unit_key=event_unit_key, event_unit_level=unit_level,
-                admission_policy=admission_policy, allowed_relative=allowed_relative,
-            )
-        except ValueError as exc:
-            return {"ok": False, "error": str(exc)}
-
-        # Optional baseline comparison against all scoped records having outcome_key
-        baseline_stats: dict[str, Any] | None = None
-        baseline_delta: dict[str, Any] | None = None
-        if outcome_key and query_def.get("compare_baseline", True):
-            bres = engine.query_all(db_path, "query", ["--key", outcome_key, *date_args], scope_args)
-            if bres.ok and bres.data and not bres.data.get("truncated"):
-                viol = _verify_rows_inside_vault_root(bres.data.get("rows", []))
-                if viol:
-                    return {"ok": False, "error": viol}
-                baseline_stats = _stats_for_records(
-                    bres.data.get("rows", []), outcome_key=outcome_key, positive_values=pos_vals,
+        if eres.data.get("truncated"):
+            payload = {
+                "ok": True, "study_type": "query", "cache_hit": False, "computed_at": _utc_now(),
+                "truncated": True, "returned_row_count": len(group_recs), "caveats": [],
+            }
+        else:
+            price_key = str(query_def.get("price_key") or "").strip()
+            qty_key = str(query_def.get("qty_key") or "").strip()
+            unit_key = str(query_def.get("unit_key") or "").strip()
+            unit_conv = query_def.get("unit_conversions") if isinstance(query_def.get("unit_conversions"), dict) else None
+            event_agg = str(query_def.get("event_aggregation") or "strict")
+            try:
+                group_stats = _stats_for_records(
+                    group_recs, outcome_key=outcome_key, positive_values=pos_vals,
                     price_key=price_key, qty_key=qty_key, unit_key=unit_key, unit_conversions=unit_conv,
                     vault_root=vault_root, rules=rules, event_aggregation=event_agg,
                     outcome_level=outcome_level, negative_values=negatives,
                     unit_basis=unit_basis, event_unit_key=event_unit_key, event_unit_level=unit_level,
                     admission_policy=admission_policy, allowed_relative=allowed_relative,
                 )
-                baseline_delta = {}
-                if "positive_rate" in group_stats and "positive_rate" in baseline_stats:
-                    baseline_delta["positive_rate_delta"] = round(
-                        group_stats["positive_rate"] - baseline_stats["positive_rate"], 4
-                    )
-                if "numeric_mean" in group_stats and "numeric_mean" in baseline_stats:
-                    baseline_delta["numeric_mean_delta"] = round(
-                        group_stats["numeric_mean"] - baseline_stats["numeric_mean"], 4
-                    )
+            except ValueError as exc:
+                return {"ok": False, "error": str(exc)}
 
-        caveats = ["descriptive_association_not_causation"]
-        if outcome_key and query_def.get("compare_baseline", True) and baseline_stats is None:
-            caveats.append("baseline_unavailable_or_truncated")
-        if group_stats["unresolved_unit_count"]:
-            caveats.append("records_excluded_unresolved_research_unit")
-        if group_stats["identity_precision"] in ("location_or_uid_fallback", "mixed", "ancestor_scoped_only", "mixed_unverified"):
-            caveats.append("unverified_event_identity_uid_fallback_not_exact_events")
-        if group_stats.get("ancestor_only_record_count", 0) > 0:
-            caveats.append("ancestor_event_id_not_propagated_to_children")
-        if group_stats.get("duplicate_id_across_files_count", 0) > 0:
-            caveats.append("duplicate_event_id_across_sources")
-        if group_stats.get("same_key_multi_level_count", 0) > 0:
-            caveats.append("same_key_present_at_multiple_levels")
-        if group_stats["ambiguous_event_count"] > 0:
-            caveats.append("ambiguous_multi_record_events_specify_policy")
-        if group_stats["order_fallback_used"]:
-            caveats.append("aggregation_order_without_timestamp_used_location")
-        if group_stats["distinct_event_count"] < 5:
-            caveats.append("very_small_sample_n_lt_5")
-        elif group_stats["distinct_event_count"] < 20:
-            caveats.append("small_sample_n_lt_20")
-        if group_stats["missing_count"] > 0 or group_stats["unknown_count"] > 0:
-            caveats.append("contains_missing_or_unknown_outcomes")
-        if eres.data.get("truncated"):
-            caveats.append("result_truncated_at_max_rows")
+            # Optional baseline comparison against all scoped records having outcome_key
+            baseline_stats: dict[str, Any] | None = None
+            baseline_delta: dict[str, Any] | None = None
+            baseline_truncated = False
+            if outcome_key and query_def.get("compare_baseline", True):
+                bres = engine.query_all(db_path, "query", ["--key", outcome_key, *date_args], scope_args)
+                baseline_truncated = bool(bres.ok and bres.data and bres.data.get("truncated"))
+                if bres.ok and bres.data and not baseline_truncated:
+                    viol = _verify_rows_inside_vault_root(bres.data.get("rows", []))
+                    if viol:
+                        return {"ok": False, "error": viol}
+                    baseline_stats = _stats_for_records(
+                        bres.data.get("rows", []), outcome_key=outcome_key, positive_values=pos_vals,
+                        price_key=price_key, qty_key=qty_key, unit_key=unit_key, unit_conversions=unit_conv,
+                        vault_root=vault_root, rules=rules, event_aggregation=event_agg,
+                        outcome_level=outcome_level, negative_values=negatives,
+                        unit_basis=unit_basis, event_unit_key=event_unit_key, event_unit_level=unit_level,
+                        admission_policy=admission_policy, allowed_relative=allowed_relative,
+                    )
+                    baseline_delta = {}
+                    for metric in ("success_rate", "match_ratio", "numeric_positive_ratio", "numeric_mean"):
+                        if metric in group_stats and metric in baseline_stats:
+                            baseline_delta[f"{metric}_delta"] = round(group_stats[metric] - baseline_stats[metric], 4)
 
-        payload = {
-            "ok": True,
-            "study_type": "query",
-            "research_kind": str(query_def.get("research_kind") or "exploratory"),
-            "graph_id": graph_id,
-            "query_def": query_def,
-            "cache_key": cache_key,
-            "cache_hit": False,
-            "index_digest": index_digest,
-            "scope_hash": scope_hash,
-            "qkv_catalog_digest": qkv_catalog_digest,
-            "computed_at": _utc_now(),
-            "truncated": bool(eres.data.get("truncated", False)),
-            "pages_fetched": int(eres.data.get("pages_fetched", 1)),
-            "group": group_stats,
-            "baseline": baseline_stats,
-            "baseline_delta": baseline_delta,
-            "caveats": caveats,
-        }
+            caveats = ["descriptive_association_not_causation"]
+            if outcome_key and query_def.get("compare_baseline", True) and baseline_stats is None:
+                caveats.append("baseline_unavailable_or_truncated")
+            if group_stats["unresolved_unit_count"]:
+                caveats.append("records_excluded_unresolved_research_unit")
+            if group_stats["identity_precision"] in ("location_or_uid_fallback", "mixed", "ancestor_scoped_only", "mixed_unverified"):
+                caveats.append("unverified_event_identity_uid_fallback_not_exact_events")
+            if group_stats.get("ancestor_only_record_count", 0) > 0:
+                caveats.append("ancestor_event_id_not_propagated_to_children")
+            if group_stats.get("duplicate_id_across_files_count", 0) > 0:
+                caveats.append("duplicate_event_id_across_sources")
+            if group_stats.get("same_key_multi_level_count", 0) > 0:
+                caveats.append("same_key_present_at_multiple_levels")
+            if group_stats["ambiguous_event_count"] > 0:
+                caveats.append("ambiguous_multi_record_events_specify_policy")
+            if group_stats["order_fallback_used"]:
+                caveats.append("aggregation_order_without_timestamp_used_location")
+            if group_stats["distinct_event_count"] < 5:
+                caveats.append("very_small_sample_n_lt_5")
+            elif group_stats["distinct_event_count"] < 20:
+                caveats.append("small_sample_n_lt_20")
+            if group_stats["missing_count"] > 0 or group_stats["unknown_count"] > 0:
+                caveats.append("contains_missing_or_unknown_outcomes")
+
+            payload = {
+                "ok": True,
+                "study_type": "query",
+                "research_kind": str(query_def.get("research_kind") or "exploratory"),
+                "graph_id": graph_id,
+                "query_def": query_def,
+                "cache_key": cache_key,
+                "cache_hit": False,
+                "index_digest": index_digest,
+                "scope_hash": scope_hash,
+                "qkv_catalog_digest": qkv_catalog_digest,
+                "computed_at": _utc_now(),
+                "truncated": bool(eres.data.get("truncated", False)),
+                "pages_fetched": int(eres.data.get("pages_fetched", 1)),
+                "group": group_stats,
+                "baseline": baseline_stats,
+                "baseline_delta": baseline_delta,
+                "baseline_truncated": baseline_truncated,
+                "caveats": caveats,
+            }
+
+    if payload["truncated"]:
+        payload["statistics_status"] = "withheld_incomplete_result"
+        payload["caveats"].append("incomplete_result_do_not_compute_statistics")
+        if mode == "parent":
+            payload["observed_chain_count"] = len(rows)
+            for key in ("chain_count", "associated_record_count", "distinct_source_files"):
+                payload.pop(key, None)
+        elif mode == "cross":
+            payload.pop("records_with_both_values", None)
+            payload["observed_pair_count"] = len(rows)
+            payload.pop("rows", None)
 
     try:
         if source_snapshot() != sources or compute_index_digest(db_path) != index_digest:
@@ -1264,16 +1286,30 @@ def format_research_layer(result: dict[str, Any], *, level: int = 1) -> dict[str
         "truncated": result.get("truncated", False),
         "caveats": result.get("caveats", []),
     }
+    if result.get("truncated"):
+        base["statistics_status"] = result["statistics_status"]
+        for key in ("observed_chain_count", "observed_pair_count", "returned_row_count"):
+            if key in result:
+                base[key] = result[key]
+        if level >= 2 and "sample_chains" in result:
+            base["sample_chains"] = result["sample_chains"][:5]
+        return base
     if result.get("study_type") == "query":
+        if result.get("baseline_truncated"):
+            base["baseline_truncated"] = True
         g = result.get("group", {})
         base["distinct_event_count"] = g.get("distinct_event_count", 0)
         base["associated_record_count"] = g.get("associated_record_count", 0)
         base["valid_outcome_samples"] = g.get("valid_outcome_samples", 0)
-        for key in ("valid_unit_price_samples", "valid_numeric_samples", "success_rate_samples",
+        for key in ("valid_unit_price_samples", "valid_numeric_samples", "success_rate_samples", "match_ratio_samples",
                     "pending_count", "unclassified_count", "unresolved_unit_count",
                     "success_samples", "failure_samples"):
             if g.get(key) or (key in ("success_samples", "failure_samples") and key in g):
                 base[key] = g[key]
+        if "match_ratio_samples" in g:
+            base["rate_kind"] = "match_ratio"
+        elif "success_rate_samples" in g:
+            base["rate_kind"] = "success_rate"
         if level == 0:
             return base
         base["missing_count"] = g.get("missing_count", 0)
@@ -1293,7 +1329,7 @@ def format_research_layer(result: dict[str, Any], *, level: int = 1) -> dict[str
         base["ambiguous_event_count"] = g.get("ambiguous_event_count", 0)
         if g.get("ambiguous_events") and level >= 2:
             base["ambiguous_events"] = g["ambiguous_events"]
-        for k in ("positive_rate", "numeric_mean", "numeric_min", "numeric_max", "unit_price_mean", "unit_price_min", "unit_price_max"):
+        for k in ("success_rate", "match_ratio", "numeric_positive_ratio", "numeric_mean", "numeric_min", "numeric_max", "unit_price_mean", "unit_price_min", "unit_price_max"):
             if k in g:
                 base[k] = g[k]
         if result.get("baseline_delta"):

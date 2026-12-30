@@ -15,7 +15,7 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.8.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.0)
+[![Version](https://img.shields.io/badge/version-v0.8.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.1)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
@@ -146,7 +146,9 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.8.0`) & Use Cases
+## Core Capabilities (`v0.8.1`) & Use Cases
+
+v0.8.1 reports query truncation, withholds incomplete statistics, and verifies the actual event lineage. The full integration uses QuickKV v2.1.3 and Lindy Engine v0.3.11.
 
 v0.8.0 adds **optional structured research**, disabled by default. Reuse native QuickKV templates by topic, query multi-variable and multi-level records in Markdown through Lindy Engine, and check events, denominators and evidence locally. Records and study definitions can be reused across host models and sessions. Core learning and recall work independently. [Structured research guide](docs/STRUCTURED-RESEARCH.md)
 

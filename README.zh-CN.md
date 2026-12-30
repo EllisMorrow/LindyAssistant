@@ -15,7 +15,7 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.8.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.0)
+[![版本](https://img.shields.io/badge/version-v0.8.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.1)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
@@ -146,7 +146,9 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.8.0`）与适用场景
+## 核心能力（`v0.8.1`）与适用场景
+
+v0.8.1 明确标记查询截断，暂停不完整统计，并按本次事件的节点与父子链回查语义。完整联动使用 QuickKV v2.1.3 和林迪引擎 v0.3.11。
 
 v0.8.0 新增默认关闭的**结构化研究**。按主题复用 QuickKV 原生模板，通过林迪引擎查询原始 Markdown 中的多变量、多层级记录，再用本地程序核对事件、样本分母及证据。跨窗口和跨模型复用同一份记录与研究定义。核心学习和召回可以独立使用。 [结构化研究指南](docs/STRUCTURED-RESEARCH.zh-CN.md)
 

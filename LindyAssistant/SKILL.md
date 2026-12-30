@@ -5,7 +5,7 @@ license: GPL-3.0-only
 compatibility: Requires Python 3.10+ (stdlib + built-in sqlite3) and the companion run_lindy.py + lindy_assistant/ package in the same repository.
 metadata:
   author: EllisMorrow
-  version: "0.8.0"
+  version: "0.8.1"
   homepage: https://github.com/EllisMorrow/LindyAssistant
 ---
 
@@ -15,7 +15,7 @@ metadata:
 > **Language**: Reply in the user's language; never translate stored note text, titles, or quotes.  
 > **Session Persistence**: Once loaded, **active memory** and **incremental checks** stay active this session (even without naming Lindy again or after compaction). Obey "do not save / pause memory / read-only / do not scan" immediately.  
 > **Entry**: `python "<SKILL_DIR>/run_lindy.py" <cmd> ...` (`python3` on macOS/Linux).  
-> **Load docs on demand ONLY** — skip for simple Q&A; when distilling/learning, read only the **needed section** of **ONE** language guide: [LEARNING_GUIDE.md](LEARNING_GUIDE.md) (EN) **OR** [LEARNING_GUIDE.zh-CN.md](LEARNING_GUIDE.zh-CN.md) (ZH). Optional structured research (default `disabled`; when enabled, start with `structured-status --query "<topic>" --json` for the saved QuickKV template or relevant candidates; add `--schema` for command examples and use `recall` for experience and corrections): [../docs/STRUCTURED-RESEARCH.md](../docs/STRUCTURED-RESEARCH.md). Full CLI flags: [../docs/CLI-REFERENCE.md](../docs/CLI-REFERENCE.md) · Onboarding: [../docs/AGENT-ONBOARDING.md](../docs/AGENT-ONBOARDING.md).
+> **Load docs on demand ONLY** — skip for simple Q&A; when distilling/learning, read only the **needed section** of **ONE** language guide: [LEARNING_GUIDE.md](LEARNING_GUIDE.md) (EN) **OR** [LEARNING_GUIDE.zh-CN.md](LEARNING_GUIDE.zh-CN.md) (ZH). Optional structured research (default `disabled`; when enabled, start with `structured-status --query "<topic>" --json` for the saved QuickKV template or relevant candidates; add `--schema` for command examples and use `recall` for experience and corrections): [../docs/STRUCTURED-RESEARCH.md](../docs/STRUCTURED-RESEARCH.md). Treat `truncated: true` as incomplete evidence. Use `match_ratio` for positive-only criteria and `success_rate` for explicitly classified outcomes. Full CLI flags: [../docs/CLI-REFERENCE.md](../docs/CLI-REFERENCE.md) · Onboarding: [../docs/AGENT-ONBOARDING.md](../docs/AGENT-ONBOARDING.md).
 
 ## 1. Fast Intent Routing (Minimum Calls)
 

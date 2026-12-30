@@ -317,7 +317,14 @@ class EventIdentitySemanticsTests(unittest.TestCase):
         self.assertEqual(stats["valid_unit_price_samples"], 4)
         self.assertEqual(stats["valid_outcome_samples"], 3)
         self.assertEqual(stats["success_rate_samples"], 2)
-        self.assertEqual(stats["positive_rate"], 0.5)
+        self.assertEqual(stats["success_rate"], 0.5)
+        match = _stats_for_records(
+            [record("a", "p1", "success"), record("b", "p2", "unclassified")],
+            outcome_key="result", positive_values=["success"],
+        )
+        self.assertEqual(match["match_ratio"], 0.5)
+        self.assertNotIn("success_rate", match)
+        self.assertNotIn("failure_samples", match)
         self.assertEqual(stats["pending_count"], 1)
         self.assertEqual(stats["unclassified_count"], 1)
 
@@ -345,6 +352,67 @@ class EventIdentitySemanticsTests(unittest.TestCase):
             expected_node_lines=[1], root_time_prefix="20261229123000",
         )["ok"])
 
+
+    def test_event_lineage_cannot_be_proved_by_an_old_event(self):
+        from lindy_assistant.structured.writer import verify_semantic_fidelity
+        def parsed(lines, pairs):
+            return {"lineage_json": [{"line_no": line} for line in lines],
+                    "values": [{"node_line": line, "key_name": key, "value_name": value}
+                               for line, key, value in pairs]}
+        old = parsed([1, 2], [(1, "parent", "a"), (2, "child", "b")])
+        parent = parsed([4], [(4, "parent", "a")])
+        sibling = parsed([5], [(5, "child", "b")])
+        child = parsed([4, 5], [(4, "parent", "a"), (5, "child", "b")])
+        args = ({"parent": "a"}, [{"fields": {"child": "b"}}])
+        assert not verify_semantic_fidelity(*args, [old, parent, sibling], expected_node_lines=[4, 5])["ok"]
+        assert verify_semantic_fidelity(*args, [old, child], expected_node_lines=[4, 5])["ok"]
+        draft = ["- parent：a", "  - child：b", "", "- parent：a", "- child：b"]
+        assert not verify_semantic_fidelity(*args, [old, child], expected_node_lines=[4, 5], draft_lines=draft)["ok"]
+
+    def test_incomplete_research_is_cached_without_statistics_and_legacy_engine_is_blocked(self):
+        from lindy_assistant.structured.config import StructuredConfig
+        from lindy_assistant.structured.engine_client import EngineResult
+        from lindy_assistant.structured.research import run_structured_research
+
+        rel = "structured/visible.md"
+        (self.vault / rel).write_text("- sample：1", encoding="utf-8")
+        db = self.tmp / "derived.db"
+        db.touch()
+
+        class Stub:
+            chain_reporting = True
+            query_count = 0
+
+            def capabilities(self):
+                return EngineResult(True, {"capabilities": ["parent_chain_truncation"] if self.chain_reporting else []})
+
+            def query_all(self, *args):
+                self.query_count += 1
+                return EngineResult(True, {"truncated": True, "chain_count": 5000,
+                                           "rows": [{"source_path": rel, "record_id": 1}]})
+
+        engine = Stub()
+        common = dict(engine=engine, db_path=db, vault_root=self.vault, ext_dir=self.tmp / "cache",
+                      graph_id="example", rules=self.rules, cfg=StructuredConfig(mode="full", allowed_graphs=["example"]))
+        query = {"conditions": [{"mode": "exact", "text": "sample", "target": "key"}]}
+        result = run_structured_research(**common, query_def=query)
+        cached = run_structured_research(**common, query_def=query)
+        self.assertTrue(cached["cache_hit"])
+        self.assertEqual(engine.query_count, 1)
+        for level in range(4):
+            compact = format_research_layer(cached, level=level)
+            self.assertTrue(compact["truncated"])
+            self.assertEqual(compact["statistics_status"], "withheld_incomplete_result")
+            self.assertNotIn("chain_count", compact)
+        engine.chain_reporting = False
+        blocked = run_structured_research(**common, query_def=query)
+        self.assertEqual(blocked["error"], "engine_parent_chain_truncation_unsupported")
+        self.assertEqual(engine.query_count, 1)
+        result = run_structured_research(**common, query_def={"key": "sample", "outcome_key": "sample"})
+        self.assertTrue(result["truncated"])
+        self.assertNotIn("group", result)
+        self.assertNotIn("baseline_delta", result)
+        self.assertEqual(engine.query_count, 2)
 
     def test_engine_reports_row_cap_with_short_server_pages(self):
         from lindy_assistant.structured.engine_client import EngineClient, EngineResult
