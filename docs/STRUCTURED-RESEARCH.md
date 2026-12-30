@@ -1,6 +1,6 @@
 [English](STRUCTURED-RESEARCH.md) · [简体中文](STRUCTURED-RESEARCH.zh-CN.md)
 
-# Optional Structured Research Extension (`v0.8.1`)
+# Optional Structured Research Extension (`v0.9.0`)
 
 > **Default state**: **`disabled`**. Core Lindy Assistant users who do not enable this extension incur **zero** extra dependencies, scans, schema changes (`state.db` remains schema `v11`), or token overhead.
 
@@ -19,7 +19,7 @@ When explicitly enabled, the extension connects three independent local tools th
 
 All extension state lives under `<DATA_ROOT>/structured_research/` (separate from `state.db`).
 
-The full integration targets QuickKV v2.1.3 for Windows (native `comp.compose`, snippet discovery and per-occurrence verification) and Lindy Engine v0.3.11 (Python 3.13+, with `parse`, `scope_filter`, `scope_manifest`, `vault_root_filter`, `scoped_node_lookup` and `incremental_scope_scan`). Engine access is managed by its maintainer. The public Assistant distribution ships without the engine. Basic Markdown rendering is available without QuickKV, with role verification marked accordingly. Structured queries require a compatible engine. Core learning, recall and resume still work.
+The full integration targets QuickKV v2.1.3 for Windows (native `comp.compose`, snippet discovery and per-occurrence verification) and Lindy Engine v0.3.11 (Python 3.13+, with `parse`, `scope_filter`, `scope_manifest`, `vault_root_filter`, `scoped_node_lookup` and `incremental_scope_scan`). Earlier QuickKV builds such as `v2.1.2` do not support the `comp snippet list --summary/--limit/--query/--id` flags. Explicit `quickkv_data_root` / `mode` settings are enforced fail-closed across `qkv-search`, `tool-status --deep`, and structured research calls (never silently falling back to an active desktop instance). Engine access is managed by its maintainer. The public Assistant distribution ships without the engine. Basic Markdown rendering is available without QuickKV, with role verification marked accordingly. Structured queries require a compatible engine. Core learning, recall and resume still work.
 
 ```sh
 # 1. Check status (read-only; disabled by default)

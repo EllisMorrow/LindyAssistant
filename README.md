@@ -15,7 +15,7 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.8.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.1)
+[![Version](https://img.shields.io/badge/version-v0.9.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.9.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
@@ -146,11 +146,34 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.8.1`) & Use Cases
+## Core Capabilities (`v0.9.0`) & Use Cases
 
-v0.8.1 reports query truncation, withholds incomplete statistics, and verifies the actual event lineage. The full integration uses QuickKV v2.1.3 and Lindy Engine v0.3.11.
+**What’s new in v0.9.0 — Knowledge Evolution, Learning Boundaries & Experience Navigation**:
 
-v0.8.0 adds **optional structured research**, disabled by default. Reuse native QuickKV templates by topic, query multi-variable and multi-level records in Markdown through Lindy Engine, and check events, denominators and evidence locally. Records and study definitions can be reused across host models and sessions. Core learning and recall work independently. [Structured research guide](docs/STRUCTURED-RESEARCH.md)
+- **Topic navigation on demand (`recall --nav` / `--overview --topic`)**: Summarize authorized experience series (evolution families with branch counts, `map` anchors, same-source groups), 1-hop related topics, and a 3-layer topic boundary (`evidence`, `gaps`, and `understanding: unverified_by_program`). Simple single-point queries stay lightweight and skip unrelated gaps.
+- **Bounded multi-step evolution (`recall --id <ID...> --trace-chain [--max-hops]`)**: Trace authorized ancestors, descendants, and branches over `supersedes_id` with silent stops at restricted nodes, cycle safety, and explicit `queried` vs. `chain_tail` distinctions (*a chain tail is not automatically the most correct rule*).
+- **Read-only historical recall (`recall --include-superseded`)**: Inspect authorized superseded entries in a separate `superseded` partition without reviving or mixing them into active advice.
+- **Fail-closed QuickKV data-root isolation**: `qkv-search` (`--quickkv-data-root`, `--mode`), `tool-status --deep`, and `structured/quickkv_client.py` enforce explicit data roots and verify response `profile.root` rather than silently falling back to an active desktop instance.
+
+> **Example (experience evolution across sessions)**  
+> Earlier record: *watering helped wilted leaves*. Follow-up: *check soil moisture first*. Later manual correction: *if soil is still wet, inspect roots and drainage*.  
+> Next session asks: *"Watering worked last time, and it's wilted again — should I water?"*  
+> Lindy surfaces the active correction, traces the evolution chain back to earlier stages (and read-only superseded mistakes when requested), lists what still hasn't been checked (unread photos or partial long notes), and asks for missing conditions instead of guessing.
+
+```mermaid
+flowchart LR
+    Q["New question / fresh session"] --> L0["Single-point --cards or topic --nav"]
+    L0 -->|"Need evolution"| C["--trace-chain (live auth, bounded)"]
+    L0 -->|"Need old advice"| H["--include-superseded (read-only partition)"]
+    L0 -->|"Boundary hint"| B["evidence · gaps · unverified understanding"]
+    C --> A["Answer with conditions, exceptions & sources"]
+    H --> A
+    B --> A
+```
+
+*Honest note*: Catalog samples are not complete knowledge; source counts and image hashes never prove model comprehension; unlinked cross-note connections may be missed without an optional semantic model; actual results depend on your host AI model and note organization.
+
+*No schema migration (`v11`), zero new core dependencies.* Ordinary users need only Python 3.10+ and built-in SQLite; **optional structured research** (disabled by default) integrates QuickKV v2.1.3 and Lindy Engine v0.3.11 for multi-variable Markdown records and native templates. [CLI Reference](docs/CLI-REFERENCE.md) · [Structured research guide](docs/STRUCTURED-RESEARCH.md)
 
 Useful anywhere **context flips the right answer** — professional research, software outage postmortems, long-term project decisions, personal study, photography, baking, or gardening.
 

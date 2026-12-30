@@ -15,7 +15,7 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.8.1-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.1)
+[![版本](https://img.shields.io/badge/version-v0.9.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.9.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
@@ -146,11 +146,34 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.8.1`）与适用场景
+## 核心能力（`v0.9.0`）与适用场景
 
-v0.8.1 明确标记查询截断，暂停不完整统计，并按本次事件的节点与父子链回查语义。完整联动使用 QuickKV v2.1.3 和林迪引擎 v0.3.11。
+**v0.9.0 核心更新 —— 长期知识演变、学习边界与经验导航**：
 
-v0.8.0 新增默认关闭的**结构化研究**。按主题复用 QuickKV 原生模板，通过林迪引擎查询原始 Markdown 中的多变量、多层级记录，再用本地程序核对事件、样本分母及证据。跨窗口和跨模型复用同一份记录与研究定义。核心学习和召回可以独立使用。 [结构化研究指南](docs/STRUCTURED-RESEARCH.zh-CN.md)
+- **按需主题语义导航（`recall --nav` / `--overview --topic`）**：返回本主题已授权经验系列（含分支计数的演变链族、`map` 锚点、同源分组）、单跳关联主题及三层主题级边界（`evidence` 客观证据、`gaps` 待补缺口、`understanding: unverified_by_program` 理解未由程序核实）。简单单点问题保持轻量，不被无关主题打扰。
+- **有界多步演变追溯（`recall --id <ID...> --trace-chain [--max-hops]`）**：沿 `supersedes_id` 双向追溯已授权的前后经验与分支，防环且遇受限节点静默停止；区分 `queried` 与 `chain_tail`（*链尾不等于必然最正确*）。
+- **只读历史观点回查（`recall --include-superseded`）**：在独立 `superseded` 分区查看已授权的历史淘汰记录，不自动复活，也不混入现行知识。
+- **QuickKV 数据目录强隔离**：`qkv-search`（支持 `--quickkv-data-root`、`--mode`）、`tool-status --deep` 与 `structured/quickkv_client.py` 强制校验显式数据目录及响应 `profile.root`，防止静默回退到活动桌面实例。
+
+> **通俗示例（跨会话理解经验演变）**  
+> 早期记录：*叶片发蔫后浇水曾经有效*。后续补充：*浇水前需先检查盆土湿度*。后来纠正：*盆土仍湿润时应排查根系与排水*。  
+> 新会话询问：“上次浇水有用，今天又蔫了，还应该继续浇水吗？”  
+> 林迪助手会优先找出人工纠正、按需回溯完整演变链和已淘汰旧误区、标明尚未核实的资料（如未读图片或只读了首段的长文），并在缺少当前条件时先提醒核对，而不是盲目套用旧结论。
+
+```mermaid
+flowchart LR
+    Q["新问题 / 新会话"] --> L0["单点 --cards 或按需 --nav"]
+    L0 -->|"看演变与分支"| C["--trace-chain（实时鉴权、有界）"]
+    L0 -->|"查淘汰历史"| H["--include-superseded（独立只读区）"]
+    L0 -->|"看认知边界"| B["evidence · gaps · 程序未验证理解"]
+    C --> A["结合条件、例外与原文作答"]
+    H --> A
+    B --> A
+```
+
+*诚实边界*：目录示例不代表完整知识，来源页数与图片哈希不证明模型已读懂，无直接链接的潜在跨笔记关联在未安装语义模型时可能漏检；实际效果取决于宿主模型与笔记组织方式。
+
+*无需数据库迁移（保持 schema `v11`），无新增核心依赖。* 普通用户仅需 Python 3.10+ 与内置 SQLite；**可选结构化研究扩展**（默认关闭）支持与 QuickKV v2.1.3 及林迪引擎 v0.3.11 联动处理多变量记录与原生模板。[CLI 命令参考](docs/CLI-REFERENCE.zh-CN.md) · [结构化研究指南](docs/STRUCTURED-RESEARCH.zh-CN.md)
 
 适用于所有“**换个条件，答案就会变**”的长期实践：专业研究、软件故障复盘、长期项目管理、个人学习、摄影、烘焙与园艺等。
 

@@ -1,6 +1,6 @@
 [English](CLI-REFERENCE.md) · [简体中文](CLI-REFERENCE.zh-CN.md)
 
-# CLI 命令参考（`v0.8.1` / schema `v11` / `REL_INDEX_VERSION=1`）
+# CLI 命令参考（`v0.9.0` / schema `v11` / `REL_INDEX_VERSION=1`）
 
 结构化研究命令默认关闭。命令及参数见扩展参考，包括 `structured-status`、`structured-config`、`structured-capture`、`structured-research`、`structured-evidence`、`structured-refresh`、`structured-cache` 和 `structured-backup`。 [结构化研究指南](STRUCTURED-RESEARCH.zh-CN.md)
 
@@ -72,8 +72,8 @@
 - `tool-set --tool {tine,caelune,lindy_engine,quickkv} --path <PATH> [--data-root DIR] [--trial] [--json]`：仅更新 `<data_root>/config.json`，不修改外部工具。
 
 ### `qkv-search`
-- **参数**：`--query <Q> [--limit N] [--data-root DIR] [--trial] [--json]`
-- **用途**：只读调用 QuickKV CLI 查询个人术语、缩写或键值词典（离线时安全返回 `quickkv_unavailable`）。
+- **参数**：`--query <Q> [--limit N] [--quickkv-data-root DIR] [--mode {auto,ipc,offline}] [--data-root DIR] [--trial] [--json]`
+- **用途**：只读调用 QuickKV CLI（`QKV_READ_ONLY=1`）。优先采用 `--quickkv-data-root` / `--mode` 或 `structured_research/config.json` 的隔离设置，并在路径无效、缺失、配置损坏或返回资料库不匹配时明确失败（绝不静默回退到活动桌面实例）；未配置时返回 `quickkv_unavailable`。
 
 ---
 
@@ -148,7 +148,11 @@
 ## 7. 知识召回
 
 ### `recall`
-- **参数**：`[--graph G] [--rules JSON] [--topic T] [--query Q] [--queries Q1 Q2 ...] [--limit 20] [--max-chars N] [--include-candidates | --candidates-only | --formal-only] [--catalog | --cards | --compact] [--explain] [--semantic {auto,on,off}] [--layer|--layers map judgment case] [--prefer-layer {map,judgment,case}] [--exclude-ids ID...] [--id|--ids ID_OR_PREFIX...] [--alias-file JSON] [--data-root DIR] [--trial] [--json]`
+- **参数**：`[--graph G] [--rules JSON] [--topic T] [--query Q] [--queries Q1 Q2 ...] [--limit 20] [--max-chars N] [--include-candidates | --candidates-only | --formal-only] [--catalog | --cards | --compact | --nav] [--trace-chain [--max-hops 10]] [--include-superseded] [--explain] [--semantic {auto,on,off}] [--layer|--layers map judgment case] [--prefer-layer {map,judgment,case}] [--exclude-ids ID...] [--id|--ids ID_OR_PREFIX...] [--alias-file JSON] [--data-root DIR] [--trial] [--json]`
+- **主题语义导航、多步演变链与历史回查**：
+  - `--nav`（别名 `--overview`，独立使用且必填 `--topic <T>`，默认 `max_chars=2800`）：只读返回本主题语义经验系列（含分支计数的演变链族、`map` 锚点、同源分组、独立条目；概要与标题重复时省略 `gist` 并统一使用 `st`）、已授权单跳 `related_topics` 及三层学习边界（`evidence`、含真实 `checkpoint_pending_overlap` 的 `gaps`、`understanding: unverified_by_program`）。不扫描无关主题，绝不泄露 `exclude` 数量/布尔值/名称；仅在本图谱启用 `structured_research` 时附带旁路 `structured_evidence` 摘要（零外部进程启动）。
+  - `--trace-chain [--max-hops 10]`：在 `--id` 展开时附加有界、实时鉴权的 `supersedes_id` 多步演变链（`queried: true`、`chain_tail: true`、`earlier`、`later`、`branches`、`date_basis: record_updated_not_event_time`）。遇受限节点静默停止，仅在授权节点触及跳数/节点数/字符上限时标记 `chain_truncated: true`。
+  - `--include-superseded`：将已授权的 `status='superseded'` 历史记录放入独立的只读 `superseded` 分区（`history_role: superseded_not_current`），不混入现行 `items`、不恢复活跃状态。
 - **分层渐进召回（P1-C，零新增子命令）**：
   - `--catalog`（L0 极简知识目录，默认 `max_chars=1200`）：纯本地 SQL 聚合确定性生成（零 LLM、零正文加载、零持久缓存、零 N+1，兼容只读连接），默认含候选以提供意识，显式传 **`--formal-only`** 严格限正式、`--candidates-only` 严格限候选、`--topic <T>` 严格限主题（范围参数互斥）；不兼容参数（`--query`/`--queries`/`--id`/`--exclude-ids`/`--layer`/`--prefer-layer`/`--alias-file`/`--explain`/`--compact`/`--cards`）显式拒返 `rc=2`。`budget.returned_chars` 为所有字段（含 `rules_changed_rescan_recommended`）填充后的**精确最终 CLI JSON 长度**，并另报 `budget.payload_chars`（有效目录载荷长度，**不**宣称为精确 Token）；极小预算无法容纳最小响应时显式返回 `budget_exceeded: true`、`omission_reason: "budget_too_small"` 与 **`min_budget_for_empty`**（准确表达**正常空目录**所需的最低字符预算，不含超限诊断本身）。
   - `--cards`（L1 低成本索引卡，默认 `max_chars=2000`）：复用与 `--compact` 相同的排序、正式优先、软性案例预留、实时鉴权与精确预算控制，返回唯一短 `id`、身份（`k`/`st`）、版本号 `r`（便于低成本识别同数量原地修订）、`tp`、`t`、`ly` 与最小标志 `f`（`cond`/`exc`/`img`/`src`/`sup`，以及基于实时权限过滤的单跳结构关系计数标志 `corr`/`sup_by`/`ss`），**不含截断正文**以免裁掉否定词/条件；显式标记 `role: "index_cards_expand_before_deciding"`；当启用可选离线语义引擎且 `--semantic auto|on` 时与 FTS5 执行 RRF（`k=60`）融合并返回 `semantic_status`（如 `hybrid_rrf` / `not_installed`）；`budget.returned_chars` 精确收敛为最终输出 JSON 长度。

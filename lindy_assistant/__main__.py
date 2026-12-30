@@ -50,6 +50,7 @@ from .knowledge import (
     normalize_evidence_list,
     recall_active_knowledge_with_budget,
     build_knowledge_catalog,
+    check_knowledge_visibility,
     recall_knowledge_cards_with_budget,
     recall_knowledge_compact_with_budget,
     record_manual_correction,
@@ -601,6 +602,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_qkv = sub.add_parser("qkv-search")
     p_qkv.add_argument("--query", required=True)
     p_qkv.add_argument("--limit", type=int, default=10)
+    p_qkv.add_argument("--quickkv-data-root", dest="quickkv_data_root", default=None, help="Explicit isolated QuickKV data root (overrides structured_research config).")
+    p_qkv.add_argument("--mode", dest="quickkv_mode", choices=["auto", "ipc", "offline"], default=None, help="QuickKV execution mode.")
     _add_data_args(p_qkv)
     p_qkv.add_argument("--json", action="store_true")
 
@@ -762,6 +765,10 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--id", "--ids", dest="target_ids", nargs="*", default=[])
     p_rec.add_argument("--alias-file", default=None)
     p_rec.add_argument("--explain", action="store_true", help="Include match_tier and confusable hints (extra tokens).")
+    p_rec.add_argument("--nav", "--overview", dest="nav", action="store_true", help="Semantic topic navigation and 3-layer topic-scoped learning boundary (requires --topic).")
+    p_rec.add_argument("--trace-chain", dest="trace_chain", action="store_true", help="Attach bounded multi-step supersedes evolution chain on --id expansion.")
+    p_rec.add_argument("--max-hops", dest="max_hops", type=int, default=10, help="Max hop depth per direction for --trace-chain (1-25, default 10).")
+    p_rec.add_argument("--include-superseded", dest="include_superseded", action="store_true", help="Include authorized superseded history in a separate read-only `superseded` partition.")
     p_rec.add_argument("--semantic", default="auto", choices=["auto", "on", "off"], help="Optional offline semantic hybrid fusion (never downloads implicitly).")
     _add_data_args(p_rec)
     p_rec.add_argument("--json", action="store_true")
@@ -1212,7 +1219,24 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if qkv_path is None or not qkv_path.exists():
             print(json.dumps({"ok": False, "status": "quickkv_unavailable", "error": "quickkv_not_configured_or_missing"}, ensure_ascii=False))
             return 2
-        qres = quickkv_adapter.search(qkv_path, args.query, limit=args.limit)
+        q_root = ""
+        q_mode: str | None = args.quickkv_mode
+        if args.quickkv_data_root is not None:
+            q_root = args.quickkv_data_root
+        else:
+            from .tools import _load_structured_qkv_isolation
+            cfg_root, cfg_mode, cfg_err = _load_structured_qkv_isolation(paths)
+            if cfg_err is not None:
+                print(json.dumps({"ok": False, "status": "quickkv_isolation_error", "error": cfg_err}, ensure_ascii=False))
+                return 2
+            q_root = cfg_root
+            if q_mode is None:
+                q_mode = cfg_mode
+        qres = quickkv_adapter.search(qkv_path, args.query, limit=args.limit, data_root=q_root, mode=q_mode)
+        err_rc = 2 if (qres.warning and (
+            qres.warning.startswith("invalid_quickkv_")
+            or qres.warning.startswith("quickkv_data_root_")
+        )) else 1
         print(json.dumps({
             "ok": qres.ok,
             "returncode": qres.returncode,
@@ -1220,7 +1244,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             "warning": qres.warning,
             "result": qres.data,
         }, ensure_ascii=False, indent=2))
-        return 0 if qres.ok else 1
+        return 0 if qres.ok else err_rc
 
     if args.cmd == "scan":
         paths = resolve_paths(args.data_root, trial=args.trial)
@@ -3474,6 +3498,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if args.catalog and args.cards:
             print(json.dumps({"ok": False, "error": "choose_either_catalog_or_cards"}, ensure_ascii=False))
             return 2
+        if args.nav and (args.catalog or args.cards or args.compact):
+            print(json.dumps({"ok": False, "error": "choose_nav_standalone"}, ensure_ascii=False))
+            return 2
         if args.formal_only and (args.include_candidates or args.candidates_only):
             print(json.dumps({"ok": False, "error": "conflicting_candidate_scope_flags"}, ensure_ascii=False))
             return 2
@@ -3500,6 +3527,10 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 incompat.append("--explain")
             if args.compact:
                 incompat.append("--compact")
+            if args.trace_chain:
+                incompat.append("--trace-chain")
+            if args.include_superseded:
+                incompat.append("--include-superseded")
             if incompat:
                 print(json.dumps({
                     "ok": False,
@@ -3509,6 +3540,16 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 return 2
         eff_max_chars = args.max_chars if args.max_chars is not None else (1200 if args.catalog else (2000 if args.cards else 8000))
         if not paths.state_db.exists():
+            if args.nav:
+                print(json.dumps({
+                    "ok": True, "initialized": False, "env_state": env["env_state"],
+                    "state_db_exists": False, "mode": "topic_nav",
+                    "topic": args.topic or "",
+                    "counts": {"formal": 0, "candidate": 0, "correction": 0, "stale": 0, "superseded_history": 0},
+                    "series": [], "omitted_series": 0,
+                    "boundary": {"evidence": {"source_pages": 0}, "gaps": {"scope_completeness": "unknown"}, "understanding": {"status": "unverified_by_program"}},
+                }, ensure_ascii=False, separators=(",", ":")))
+                return 0
             if args.catalog:
                 print(json.dumps({
                     "ok": True, "initialized": False, "env_state": env["env_state"],
@@ -3597,6 +3638,22 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 conn.close()
                 print(json.dumps({"ok": False, "error": f"invalid_alias_file:{exc}"}, ensure_ascii=False))
                 return 2
+
+        if args.nav:
+            from .evolution import build_topic_nav_and_boundary
+            nav_doc = build_topic_nav_and_boundary(
+                conn,
+                paths,
+                gid,
+                args.topic or "",
+                eff_r,
+                include_candidates=not args.candidates_only and not args.formal_only,
+                candidates_only=bool(args.candidates_only),
+                max_chars=args.max_chars if args.max_chars is not None else 2800,
+            )
+            conn.close()
+            print(json.dumps(nav_doc, ensure_ascii=False, separators=(",", ":")))
+            return 0 if nav_doc.get("ok") else 2
 
         if args.catalog:
             cat_include_cands = not args.candidates_only and not args.formal_only
@@ -3811,6 +3868,14 @@ def _main_impl(argv: list[str] | None = None) -> int:
                                     fl["ss"] = cnt_ss
                                 if fl:
                                     cobj["f"] = fl
+            sup_out_cards: list[dict[str, object]] = []
+            if args.include_superseded:
+                from .evolution import recall_superseded_history
+                sup_out_cards = recall_superseded_history(
+                    conn, gid, eff_r, knowledge_dir=paths.knowledge_dir,
+                    topic=args.topic, query=args.query, target_ids=args.target_ids,
+                    limit=args.limit, max_chars=eff_max_chars, compact=True,
+                )
             conn.close()
             if budget_info.get("error"):
                 print(json.dumps({"ok": False, "error": budget_info["error"], "budget": budget_info}, ensure_ascii=False))
@@ -3827,6 +3892,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "budget": budget_info,
                 **cards_payload,
             }
+            if args.include_superseded:
+                out_cards["superseded"] = sup_out_cards
+                out_cards["history_role"] = "superseded_not_current"
             for _ in range(4):
                 cur_len = len(json.dumps(out_cards, ensure_ascii=False, separators=(",", ":")))
                 if budget_info.get("returned_chars") == cur_len:
@@ -3869,6 +3937,77 @@ def _main_impl(argv: list[str] | None = None) -> int:
                                 match_k = next((rk for rk in rel_map if rk.lower().startswith(pfx)), None)
                                 if match_k:
                                     obj["rel"] = rel_map[match_k]
+                if args.trace_chain:
+                    from .evolution import trace_evolution_chain
+                    active_full_ids: list[str] = []
+                    for pk in ("items", "candidates"):
+                        for obj in (compact_payload.get(pk) or []):
+                            if isinstance(obj, dict) and obj.get("id"):
+                                pfx = str(obj["id"]).lower()
+                                cand_rows = conn.execute(
+                                    "SELECT knowledge_id FROM knowledge_items WHERE graph_id = ? AND status IN ('active', 'candidate', 'stale') AND lower(knowledge_id) LIKE ?",
+                                    (gid, f"{pfx}%"),
+                                ).fetchall()
+                                auth_matches: list[str] = []
+                                for (cid_val,) in cand_rows:
+                                    cid_s = str(cid_val)
+                                    ok_cv, _, _ = check_knowledge_visibility(
+                                        conn, gid, cid_s,
+                                        knowledge_dir=paths.knowledge_dir,
+                                        effective_rules=eff_r,
+                                        require_fresh_sources=False,
+                                        allow_superseded=False,
+                                        allow_stale_status=True,
+                                    )
+                                    if ok_cv:
+                                        auth_matches.append(cid_s)
+                                if len(auth_matches) == 1:
+                                    active_full_ids.append(auth_matches[0])
+                                    ev_c = trace_evolution_chain(
+                                        conn, gid, auth_matches[0], eff_r,
+                                        knowledge_dir=paths.knowledge_dir,
+                                        max_hops=int(args.max_hops),
+                                    )
+                                    if ev_c is not None:
+                                        obj["evolution"] = ev_c
+            sup_out_cmp: list[dict[str, object]] = []
+            if args.include_superseded:
+                from .evolution import recall_superseded_history, trace_evolution_chain
+                sup_out_cmp = recall_superseded_history(
+                    conn, gid, eff_r, knowledge_dir=paths.knowledge_dir,
+                    topic=args.topic, query=args.query, target_ids=args.target_ids,
+                    limit=args.limit, max_chars=eff_max_chars, compact=True,
+                )
+                if args.trace_chain and args.target_ids and sup_out_cmp:
+                    for sobj in sup_out_cmp:
+                        pfx = str(sobj.get("id") or "").lower()
+                        if not pfx:
+                            continue
+                        s_rows = conn.execute(
+                            "SELECT knowledge_id FROM knowledge_items WHERE graph_id = ? AND status='superseded' AND lower(knowledge_id) LIKE ?",
+                            (gid, f"{pfx}%"),
+                        ).fetchall()
+                        auth_s: list[str] = []
+                        for (sid_val,) in s_rows:
+                            sid_s = str(sid_val)
+                            ok_sv, _, _ = check_knowledge_visibility(
+                                conn, gid, sid_s,
+                                knowledge_dir=paths.knowledge_dir,
+                                effective_rules=eff_r,
+                                require_fresh_sources=False,
+                                allow_superseded=True,
+                                allow_stale_status=True,
+                            )
+                            if ok_sv:
+                                auth_s.append(sid_s)
+                        if len(auth_s) == 1:
+                            ev_s = trace_evolution_chain(
+                                conn, gid, auth_s[0], eff_r,
+                                knowledge_dir=paths.knowledge_dir,
+                                max_hops=int(args.max_hops),
+                            )
+                            if ev_s is not None:
+                                sobj["evolution"] = ev_s
             conn.close()
             if budget_info.get("error"):
                 print(json.dumps({"ok": False, "error": budget_info["error"], "budget": budget_info}, ensure_ascii=False))
@@ -3880,6 +4019,11 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "budget": budget_info,
                 **compact_payload,
             }
+            if args.include_superseded:
+                out_obj["superseded"] = sup_out_cmp
+                out_obj["history_role"] = "superseded_not_current"
+            if args.trace_chain and not args.target_ids:
+                out_obj["hint"] = "Pass --id <ID...> with --trace-chain to expand bounded multi-step evolution chains."
             print(json.dumps(out_obj, ensure_ascii=False, separators=(",", ":")))
             return 0
 
@@ -3950,6 +4094,25 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 budget_info["candidate_omission_reason"] = c_budget.get("omission_reason", "none")
                 if "min_budget_for_next_item" in c_budget:
                     budget_info["candidate_min_budget_for_next_item"] = c_budget["min_budget_for_next_item"]
+        sup_full: list[dict[str, object]] = []
+        if args.include_superseded:
+            from .evolution import recall_superseded_history
+            sup_full = recall_superseded_history(
+                conn, gid, eff_r, knowledge_dir=paths.knowledge_dir,
+                topic=args.topic, query=args.query, target_ids=args.target_ids,
+                limit=args.limit, max_chars=eff_max_chars, compact=False,
+            )
+        if args.trace_chain and args.target_ids:
+            from .evolution import trace_evolution_chain
+            for it_full in (*items, *candidates, *sup_full):
+                if isinstance(it_full, dict) and it_full.get("knowledge_id"):
+                    ev_f = trace_evolution_chain(
+                        conn, gid, str(it_full["knowledge_id"]), eff_r,
+                        knowledge_dir=paths.knowledge_dir,
+                        max_hops=int(args.max_hops),
+                    )
+                    if ev_f is not None:
+                        it_full["evolution"] = ev_f
         conn.close()
         budget_info["rules_changed_rescan_recommended"] = rules_changed
         payload_rec: dict[str, object] = {
@@ -3961,6 +4124,12 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if args.include_candidates:
             payload_rec["candidate_count"] = len(candidates)
             payload_rec["candidates"] = candidates
+        if args.include_superseded:
+            payload_rec["superseded_count"] = len(sup_full)
+            payload_rec["superseded"] = sup_full
+            payload_rec["history_role"] = "superseded_not_current"
+        if args.trace_chain and not args.target_ids:
+            payload_rec["hint"] = "Pass --id <ID...> with --trace-chain to expand bounded multi-step evolution chains."
         print(json.dumps(payload_rec, ensure_ascii=False, indent=2))
         return 0
 

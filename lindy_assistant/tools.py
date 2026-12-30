@@ -85,6 +85,22 @@ def _check_executable(path: Path, kind: str) -> bool:
     return os.access(path, os.X_OK)
 
 
+def _load_structured_qkv_isolation(paths: StoragePaths) -> tuple[str, str | None, str | None]:
+    """Read optional QuickKV isolation config without silently falling back on corrupt JSON."""
+    sr_cfg_fp = paths.data_root / "structured_research" / "config.json"
+    if not sr_cfg_fp.exists():
+        return "", None, None
+    try:
+        raw = json.loads(sr_cfg_fp.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return "", None, "invalid_structured_config"
+    if not isinstance(raw, dict):
+        return "", None, "invalid_structured_config"
+    dr = str(raw.get("quickkv_data_root") or "").strip()
+    md = str(raw.get("quickkv_mode") or "").strip() or None
+    return dr, md, None
+
+
 def probe_tools(
     paths: StoragePaths,
     deep: bool = False,
@@ -120,12 +136,17 @@ def probe_tools(
 
         if deep and executable:
             if tool == "quickkv":
-                qres = quickkv_adapter.status(p, timeout_seconds=4.0)
-                functional = qres.ok
-                if not qres.ok:
-                    note = qres.warning or f"rc={qres.returncode}"
-                elif qres.data and isinstance(qres.data.get("data"), dict):
-                    note = f"mode={qres.data.get('mode')};version={qres.data['data'].get('version')}"
+                iso_root, iso_mode, iso_err = _load_structured_qkv_isolation(paths)
+                if iso_err is not None:
+                    functional = False
+                    note = iso_err
+                else:
+                    qres = quickkv_adapter.status(p, timeout_seconds=4.0, data_root=iso_root, mode=iso_mode)
+                    functional = qres.ok
+                    if not qres.ok:
+                        note = qres.warning or f"rc={qres.returncode}"
+                    elif qres.data and isinstance(qres.data.get("data"), dict):
+                        note = f"mode={qres.data.get('mode')};version={qres.data['data'].get('version')}"
             elif tool == "tine":
                 if tine_doctor_graph is not None and tine_doctor_graph.is_dir():
                     tres = tine_adapter.doctor(p, tine_doctor_graph, timeout_seconds=4.0)
