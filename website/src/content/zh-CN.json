@@ -2,7 +2,7 @@
   "lang": "zh-CN",
   "other_lang": "en",
   "repo": {
-    "version": "v0.8.1",
+    "version": "v0.9.0",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -12,7 +12,7 @@
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md",
     "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.zh-CN.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
-    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.1",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.9.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -448,7 +448,7 @@
     "footnote": "实际使用中，很多工作流也可以将通用记忆与基于笔记的个人专家库互补使用。"
   },
   "capabilities": {
-    "eyebrow": "产品核心能力（v0.8.1）",
+    "eyebrow": "产品核心能力（v0.9.0）",
     "title": "轻量、透明、可长期信赖。",
     "lead": "核心仅依赖 Python 3.10+ 标准库与内置 SQLite —— 无需云端托管、常驻后台或重型数据库。",
     "groups": [
@@ -458,6 +458,7 @@
         "items": [
           { "title": "个人领域专家助手", "desc": "围绕你的专业方法、案例与权衡取舍开展持续学习。" },
           { "title": "渐进式知识学习", "desc": "支持按大纲、重点、精读或增量分批准备，不必整库粘贴。" },
+          { "title": "主题语义导航与学习边界", "desc": "按需 `recall --nav` 呈现经验系列（含分支计数）、单跳关联主题及三层主题级边界（`evidence`、`gaps` 与固定为程序未验证的 `understanding`）。" },
           { "title": "多格式适配与智能排除", "desc": "支持 Logseq（文件版）、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合库；自动跳过备份/回收/内部目录且不误删正常归档笔记，支持只读预览检查。" },
           { "title": "可选结构化研究", "desc": "复用 QuickKV 原生模板，通过兼容的林迪引擎查询 Markdown 中的多变量、多层级记录。本地程序核对事件、样本分母与证据，截断结果会暂停统计，扩展默认关闭。" },
           { "title": "本地关系建档", "desc": "可选独立授权，仅建立链接/别名/标签结构，不等于读正文。" }
@@ -470,6 +471,7 @@
           { "title": "混合检索与可选离线模型", "desc": "内置 SQLite FTS5 + 稀疏线索；可选离线 bge-m3 INT8 ONNX（需同意，闲置 30 分钟自动释放）。" },
           { "title": "证据、来源、条件与例外", "desc": "一等字段绑定主来源、多角色补充证据与块定位。" },
           { "title": "人工纠正与历史修订", "desc": "版本锁保护与非破坏性撤回，防止旧经验被误覆盖。" },
+          { "title": "经验演变追溯与历史回查", "desc": "有界 `--trace-chain` 沿 `supersedes_id` 双向追溯已授权演变与分支（受限节点静默停止）；`--include-superseded` 在独立只读分区查看淘汰历史。" },
           { "title": "图片变更提醒", "desc": "通过 SHA-256 指纹追踪已学习图片变化，必要时提醒人工复核。" }
         ]
       },
@@ -477,7 +479,7 @@
         "tag": "03 · 控制与可迁移",
         "title": "数据始终在你手里",
         "items": [
-          { "title": "五级权限管理", "desc": "排除页面不读、不存、不计数、不回显，撤权即时隔离。" },
+          { "title": "五级权限管理", "desc": "排除页面不读、不存、不计数、不回显，撤权即时隔离；QuickKV 调用强制校验显式数据目录，不静默回退到活动桌面实例。" },
           { "title": "低开销研究准备与证据汇总", "desc": "批量读取自动去重共享块、分页并仅存纯哈希覆盖缓存；同时汇总已有条目、人工纠正与待复核失效项。" },
           { "title": "研究进度接续", "desc": "单次只读恢复即可带回环境状态、检查点与相关召回。" },
           { "title": "备份与迁移", "desc": "WAL 安全 ZIP 导出/恢复，支持跨机器平滑迁移。" }
@@ -550,7 +552,7 @@
       "agent_setup": "AI 部署指南",
       "prompts": "研究提示词",
       "source": "GitHub 源码",
-      "release": "最新 Release (v0.8.1)"
+      "release": "最新 Release (v0.9.0)"
     }
   },
   "faq": {

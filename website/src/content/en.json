@@ -2,7 +2,7 @@
   "lang": "en",
   "other_lang": "zh-CN",
   "repo": {
-    "version": "v0.8.1",
+    "version": "v0.9.0",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -12,7 +12,7 @@
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.md",
     "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
-    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.8.1",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.9.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -448,7 +448,7 @@
     "footnote": "Many workflows benefit from combining general memory with a note-grounded specialist store."
   },
   "capabilities": {
-    "eyebrow": "Core Capabilities (v0.8.1)",
+    "eyebrow": "Core Capabilities (v0.9.0)",
     "title": "Built to stay small, transparent, and durable.",
     "lead": "Pure Python 3.10+ standard library and built-in SQLite at the core — zero mandatory cloud services, background daemons, or heavy databases.",
     "groups": [
@@ -458,6 +458,7 @@
         "items": [
           { "title": "Personal specialist framing", "desc": "Focus AI study on your own domain methods, cases, and hard-won tradeoffs." },
           { "title": "Goal-driven progressive study", "desc": "Read in outline, focused, deep, or incremental batches without dumping entire vaults." },
+          { "title": "Topic navigation & learning boundaries", "desc": "On-demand `recall --nav` summarizes authorized experience series (with branch counts), related topics, and 3-layer topic boundaries (`evidence`, `gaps`, and `understanding: unverified_by_program`)." },
           { "title": "Multi-format Markdown & smart filtering", "desc": "Supports Logseq (file-based), Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults. Automatically skips backup/trash/internal dirs without dropping real archive notes, plus read-only preview." },
           { "title": "Optional structured research", "desc": "Reuse QuickKV templates and query multi-variable, multi-level Markdown records through a compatible Lindy Engine. Local computation checks event identity, denominators and evidence. Truncated queries withhold incomplete statistics. The extension is off by default." },
           { "title": "Local relation indexing", "desc": "Opt-in indexing maps links, aliases, tags, and backlinks separately from body access." }
@@ -470,6 +471,7 @@
           { "title": "Hybrid search & optional BGE-M3", "desc": "Built-in SQLite FTS5 + sparse cues, plus optional offline INT8 ONNX model (explicit consent, 30-min idle release)." },
           { "title": "Sources, conditions & exceptions", "desc": "Structured fields tie claims to primary pages, multi-role evidence, and exact block locations." },
           { "title": "Manual corrections & revisions", "desc": "Version locking and non-destructive retractions protect prior records from silent overwrites." },
+          { "title": "Experience evolution & historical recall", "desc": "Bounded `--trace-chain` traces authorized revisions and branches over `supersedes_id` (silent stop at restricted nodes); `--include-superseded` inspects history in a separate read-only partition." },
           { "title": "Image change tracking", "desc": "SHA-256 verification reminds you to re-check linked images when files or captions change." }
         ]
       },
@@ -477,7 +479,7 @@
         "tag": "03 · Control & Portability",
         "title": "Local ownership without lock-in",
         "items": [
-          { "title": "Strict five-level permissions", "desc": "Excluded pages stay unread, unstored, uncounted, and never echoed across commands." },
+          { "title": "Strict five-level permissions", "desc": "Excluded pages stay unread, unstored, uncounted, and never echoed across commands; QuickKV calls enforce explicit data roots fail-closed without falling back to an active desktop instance." },
           { "title": "Low-overhead research prep", "desc": "Batch reads deduplicate shared blocks, paginate cleanly, keep a hash-only coverage cache, and summarize existing items, corrections, and stale flags." },
           { "title": "Cross-agent handoff", "desc": "One read-only resume call restores environment state, checkpoints, and relevant recall." },
           { "title": "WAL-safe backup & migration", "desc": "Export/restore archives and move stores cleanly between machines." }
@@ -550,7 +552,7 @@
       "agent_setup": "Agent setup guide",
       "prompts": "Research prompts",
       "source": "GitHub source",
-      "release": "Latest release (v0.8.1)"
+      "release": "Latest release (v0.9.0)"
     }
   },
   "faq": {
