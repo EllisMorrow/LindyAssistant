@@ -766,6 +766,10 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--alias-file", default=None)
     p_rec.add_argument("--explain", action="store_true", help="Include match_tier and confusable hints (extra tokens).")
     p_rec.add_argument("--nav", "--overview", dest="nav", action="store_true", help="Semantic topic navigation and 3-layer topic-scoped learning boundary (requires --topic).")
+    p_rec.add_argument("--brief", action="store_true", help="With --nav: emit ultra-compact domain knowledge map + user thinking anchors.")
+    p_rec.add_argument("--with-context", dest="with_context", action="store_true", help="On --id expansion: attach bounded parent outline, 1-hop authorized neighbors, and concept links.")
+    p_rec.add_argument("--max-neighbors", dest="max_neighbors", type=int, default=5, help="Max 1-hop neighbors per item for --with-context (0-12, default 5).")
+    p_rec.add_argument("--max-context-chars", dest="max_context_chars", type=int, default=1600, help="Request-level total context budget in chars for --with-context (default 1600).")
     p_rec.add_argument("--trace-chain", dest="trace_chain", action="store_true", help="Attach bounded multi-step supersedes evolution chain on --id expansion.")
     p_rec.add_argument("--max-hops", dest="max_hops", type=int, default=10, help="Max hop depth per direction for --trace-chain (1-25, default 10).")
     p_rec.add_argument("--include-superseded", dest="include_superseded", action="store_true", help="Include authorized superseded history in a separate read-only `superseded` partition.")
@@ -858,6 +862,39 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_clist.add_argument("--rules", default=None)
     _add_data_args(p_clist)
     p_clist.add_argument("--json", action="store_true")
+
+    # v0.11.0: Cross-source concept links sidecar (zero DB schema bump)
+    p_lset = sub.add_parser("link-set")
+    p_lset.add_argument("--from", dest="from_id", required=True, help="Full 36-char source knowledge_id.")
+    p_lset.add_argument("--to", dest="to_target", required=True, help="Target page name or full 36-char knowledge_id.")
+    p_lset.add_argument("--role", default="related", help="background|premise|supplement|verify|limit|counterexample|correction|case|related")
+    p_lset.add_argument("--basis", default="user_confirmed", help="user_confirmed|explicit_ref|case_evidence|ai_candidate")
+    p_lset.add_argument("--note", default="")
+    p_lset.add_argument("--graph", default=None)
+    p_lset.add_argument("--rules", default=None)
+    _add_data_args(p_lset)
+    p_lset.add_argument("--json", action="store_true")
+
+    p_llist = sub.add_parser("link-list")
+    p_llist.add_argument("--id", required=True, help="Knowledge ID (full 36-char).")
+    p_llist.add_argument("--graph", default=None)
+    p_llist.add_argument("--rules", default=None)
+    _add_data_args(p_llist)
+    p_llist.add_argument("--json", action="store_true")
+
+    p_lrem = sub.add_parser("link-remove")
+    p_lrem.add_argument("--from", dest="from_id", required=True, help="Full 36-char source knowledge_id.")
+    p_lrem.add_argument("--to", dest="to_target", required=True, help="Target page name or full 36-char knowledge_id.")
+    p_lrem.add_argument("--graph", default=None)
+    _add_data_args(p_lrem)
+    p_lrem.add_argument("--json", action="store_true")
+
+    p_pdisc = sub.add_parser("priority-discover")
+    p_pdisc.add_argument("--graph", default=None)
+    p_pdisc.add_argument("--rules", default=None)
+    p_pdisc.add_argument("--max-items", type=int, default=300)
+    _add_data_args(p_pdisc)
+    p_pdisc.add_argument("--json", action="store_true")
 
     p_idxr = sub.add_parser("index-rebuild")
     p_idxr.add_argument("--graph", default=None)
@@ -3253,6 +3290,135 @@ def _main_impl(argv: list[str] | None = None) -> int:
         print(json.dumps(out_cl, ensure_ascii=False, indent=2))
         return 0
 
+    if args.cmd == "link-set":
+        from .context_links import set_concept_link
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        env = inspect_env_state(paths)
+        if env["env_state"] == "db_corrupt":
+            print(json.dumps({"ok": False, "status": "db_corrupt", "error": "state_db_corrupt"}, ensure_ascii=False))
+            return 2
+        if not paths.state_db.exists():
+            print(json.dumps({"ok": False, "error": "store_not_initialized"}, ensure_ascii=False))
+            return 2
+        graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
+        if gerr or graph_dir is None or gid is None:
+            return _print_graph_error(gerr or "invalid_graph", paths)
+        rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
+        eff_r = rules if (persisted_r is not None or cli_r is not None) else ScopeRules()
+        conn = open_store(paths.state_db)
+        if persisted_r is None and cli_r is None and has_unexpected_missing_rules(conn, gid):
+            conn.close()
+            return _print_rules_missing_error(gid)
+        try:
+            res_ls = set_concept_link(
+                conn, paths, gid,
+                from_id=args.from_id,
+                to_target=args.to_target,
+                role=args.role,
+                basis=args.basis,
+                note=args.note,
+                effective_rules=eff_r,
+            )
+        finally:
+            conn.close()
+        print(json.dumps(res_ls, ensure_ascii=False, indent=2))
+        return 0 if res_ls.get("ok") else 2
+
+    if args.cmd == "link-list":
+        from .context_links import list_concept_links_for_item
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        env = inspect_env_state(paths)
+        if env["env_state"] == "db_corrupt":
+            print(json.dumps({"ok": False, "status": "db_corrupt", "error": "state_db_corrupt"}, ensure_ascii=False))
+            return 2
+        if not paths.state_db.exists():
+            print(json.dumps({"ok": True, "initialized": False, "links": []}, ensure_ascii=False))
+            return 0
+        graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
+        if gerr or graph_dir is None or gid is None:
+            return _print_graph_error(gerr or "invalid_graph", paths)
+        rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
+        eff_r = rules if (persisted_r is not None or cli_r is not None) else ScopeRules()
+        import sqlite3 as _ro_sq
+        try:
+            conn = _ro_sq.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+            conn.row_factory = _ro_sq.Row
+        except _ro_sq.Error:
+            print(json.dumps({"ok": True, "initialized": False, "links": []}, ensure_ascii=False))
+            return 0
+        if persisted_r is None and cli_r is None and has_unexpected_missing_rules(conn, gid):
+            conn.close()
+            return _print_rules_missing_error(gid)
+        try:
+            ok_v, rv, _ = check_knowledge_visibility(
+                conn, gid, args.id,
+                knowledge_dir=paths.knowledge_dir,
+                effective_rules=eff_r,
+                require_fresh_sources=False,
+                allow_superseded=True,
+                allow_stale_status=True,
+            )
+            if not ok_v:
+                print(json.dumps({"ok": False, "error": rv, "links": []}, ensure_ascii=False))
+                return 2
+            s_pages = [
+                str(r[0]) for r in conn.execute(
+                    "SELECT source_page FROM knowledge_sources WHERE graph_id = ? AND knowledge_id = ?",
+                    (gid, args.id),
+                ).fetchall()
+            ]
+            links_out = list_concept_links_for_item(conn, paths, gid, args.id, eff_r, source_pages=s_pages)
+        finally:
+            conn.close()
+        print(json.dumps({"ok": True, "knowledge_id": args.id, "count": len(links_out), "links": links_out}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "link-remove":
+        from .context_links import remove_concept_link
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        env = inspect_env_state(paths)
+        if env["env_state"] == "db_corrupt":
+            print(json.dumps({"ok": False, "status": "db_corrupt", "error": "state_db_corrupt"}, ensure_ascii=False))
+            return 2
+        graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
+        if gerr or graph_dir is None or gid is None:
+            return _print_graph_error(gerr or "invalid_graph", paths)
+        res_lr = remove_concept_link(paths, gid, from_id=args.from_id, to_target=args.to_target)
+        print(json.dumps(res_lr, ensure_ascii=False, indent=2))
+        return 0 if res_lr.get("ok") else 2
+
+    if args.cmd == "priority-discover":
+        from .context_links import discover_candidate_markers
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        env = inspect_env_state(paths)
+        if env["env_state"] == "db_corrupt":
+            print(json.dumps({"ok": False, "status": "db_corrupt", "error": "state_db_corrupt"}, ensure_ascii=False))
+            return 2
+        if not paths.state_db.exists():
+            print(json.dumps({"ok": True, "initialized": False, "candidate_markers": [], "candidate_tags": []}, ensure_ascii=False))
+            return 0
+        graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
+        if gerr or graph_dir is None or gid is None:
+            return _print_graph_error(gerr or "invalid_graph", paths)
+        rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
+        eff_r = rules if (persisted_r is not None or cli_r is not None) else ScopeRules()
+        import sqlite3 as _ro_sq
+        try:
+            conn = _ro_sq.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+            conn.row_factory = _ro_sq.Row
+        except _ro_sq.Error:
+            print(json.dumps({"ok": True, "initialized": False, "candidate_markers": [], "candidate_tags": []}, ensure_ascii=False))
+            return 0
+        if persisted_r is None and cli_r is None and has_unexpected_missing_rules(conn, gid):
+            conn.close()
+            return _print_rules_missing_error(gid)
+        try:
+            res_pd = discover_candidate_markers(conn, paths, gid, eff_r, max_items=int(args.max_items))
+        finally:
+            conn.close()
+        print(json.dumps(res_pd, ensure_ascii=False, indent=2))
+        return 0
+
     if args.cmd == "resume":
         paths = resolve_paths(args.data_root, trial=args.trial)
         env = inspect_env_state(paths)
@@ -3640,17 +3806,29 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 return 2
 
         if args.nav:
-            from .evolution import build_topic_nav_and_boundary
-            nav_doc = build_topic_nav_and_boundary(
-                conn,
-                paths,
-                gid,
-                args.topic or "",
-                eff_r,
-                include_candidates=not args.candidates_only and not args.formal_only,
-                candidates_only=bool(args.candidates_only),
-                max_chars=args.max_chars if args.max_chars is not None else 2800,
-            )
+            if args.brief:
+                from .context_links import build_brief_domain_map
+                nav_doc = build_brief_domain_map(
+                    conn,
+                    paths,
+                    gid,
+                    args.topic or "",
+                    eff_r,
+                    include_candidates=not args.candidates_only and not args.formal_only,
+                    max_chars=args.max_chars if args.max_chars is not None else 1200,
+                )
+            else:
+                from .evolution import build_topic_nav_and_boundary
+                nav_doc = build_topic_nav_and_boundary(
+                    conn,
+                    paths,
+                    gid,
+                    args.topic or "",
+                    eff_r,
+                    include_candidates=not args.candidates_only and not args.formal_only,
+                    candidates_only=bool(args.candidates_only),
+                    max_chars=args.max_chars if args.max_chars is not None else 2800,
+                )
             conn.close()
             print(json.dumps(nav_doc, ensure_ascii=False, separators=(",", ":")))
             return 0 if nav_doc.get("ok") else 2
@@ -3672,9 +3850,12 @@ def _main_impl(argv: list[str] | None = None) -> int:
             return 0
 
         if args.cards:
+            from .context_links import batch_load_priority_signals, load_priority_prefs, rerank_items_with_priority
+            p_prefs_c = load_priority_prefs(paths)
+            prio_limit_c = min(max(args.limit * 3, 15), 60) if (p_prefs_c.enabled and not args.target_ids and args.limit > 0) else args.limit
             cards_payload, budget_info = recall_knowledge_cards_with_budget(
                 conn, gid, topic=args.topic, query=args.query, queries=args.queries,
-                limit=args.limit, max_chars=eff_max_chars, effective_rules=eff_r,
+                limit=prio_limit_c, max_chars=eff_max_chars, effective_rules=eff_r,
                 include_candidates=args.include_candidates,
                 candidates_only=args.candidates_only,
                 layers=args.layers,
@@ -3830,6 +4011,46 @@ def _main_impl(argv: list[str] | None = None) -> int:
                     except Exception:
                         sem_status_used = "runtime_error_fallback_keyword"
             if not budget_info.get("error"):
+                # Optional bounded priority re-ranking using batched source-block/tag/item signals (no-op unless configured)
+                if p_prefs_c.enabled and not args.target_ids:
+                    short_pfxs: list[str] = []
+                    for pk in ("items", "candidates"):
+                        for cobj in (cards_payload.get(pk) or []):
+                            if isinstance(cobj, dict) and cobj.get("id"):
+                                short_pfxs.append(str(cobj["id"]).lower()[:8])
+                    full_ids_p: list[str] = []
+                    if short_pfxs:
+                        uniq_p = list(dict.fromkeys(short_pfxs))
+                        p_ph = ",".join("?" for _ in uniq_p)
+                        full_ids_p = [
+                            str(r[0]) for r in conn.execute(
+                                f"SELECT knowledge_id FROM knowledge_items WHERE graph_id = ? AND lower(substr(knowledge_id,1,8)) IN ({p_ph})",
+                                (gid, *uniq_p),
+                            ).fetchall()
+                        ]
+                    prio_sigs_c = batch_load_priority_signals(conn, paths, gid, full_ids_p, eff_r, p_prefs_c)
+                    for pk in ("items", "candidates"):
+                        if isinstance(cards_payload.get(pk), list):
+                            cards_payload[pk] = rerank_items_with_priority(
+                                cards_payload[pk], p_prefs_c, attach_explain=args.explain, signals=prio_sigs_c,
+                            )
+                    if args.limit > 0 and prio_limit_c > args.limit:
+                        rem = int(args.limit)
+                        kept_total = 0
+                        orig_total = 0
+                        for pk in ("items", "candidates"):
+                            lst = cards_payload.get(pk)
+                            if isinstance(lst, list):
+                                orig_total += len(lst)
+                                cards_payload[pk] = lst[:rem]
+                                kept_total += len(cards_payload[pk])
+                                rem = max(0, rem - len(cards_payload[pk]))
+                        if orig_total > kept_total:
+                            budget_info["returned_count"] = kept_total
+                            budget_info["omitted_due_to_limit"] = int(budget_info.get("omitted_due_to_limit") or 0) + (orig_total - kept_total)
+                            budget_info["omitted_count"] = int(budget_info.get("omitted_count") or 0) + (orig_total - kept_total)
+                            if budget_info.get("omission_reason") in (None, "none"):
+                                budget_info["omission_reason"] = "limit"
                 # Attach minimal permission-checked 1-hop relation hint flags on L1 cards (never leaks unauthorized links).
                 card_short_map: dict[str, list[dict[str, object]]] = {}
                 for pk in ("items", "candidates"):
@@ -3904,9 +4125,17 @@ def _main_impl(argv: list[str] | None = None) -> int:
             return 0
 
         if args.compact:
+            from .context_links import (
+                attach_context_packets_with_budget,
+                batch_load_priority_signals,
+                load_priority_prefs,
+                rerank_items_with_priority,
+            )
+            p_prefs_cmp = load_priority_prefs(paths)
+            prio_limit_cmp = min(max(args.limit * 3, 15), 60) if (p_prefs_cmp.enabled and not args.target_ids and args.limit > 0) else args.limit
             compact_payload, budget_info = recall_knowledge_compact_with_budget(
                 conn, gid, topic=args.topic, query=args.query, queries=args.queries,
-                limit=args.limit, max_chars=eff_max_chars, effective_rules=eff_r,
+                limit=prio_limit_cmp, max_chars=eff_max_chars, effective_rules=eff_r,
                 include_candidates=args.include_candidates,
                 candidates_only=args.candidates_only,
                 layers=args.layers,
@@ -3970,6 +4199,98 @@ def _main_impl(argv: list[str] | None = None) -> int:
                                     )
                                     if ev_c is not None:
                                         obj["evolution"] = ev_c
+                if args.with_context:
+                    base_chars_cmp = int(budget_info.get("returned_chars") or 0)
+                    ctx_items_cmp: list[dict[str, object]] = []
+                    for pk in ("items", "candidates"):
+                        for obj in (compact_payload.get(pk) or []):
+                            if isinstance(obj, dict) and obj.get("id"):
+                                ctx_items_cmp.append(obj)
+                    ctx_id_cache: dict[str, str | None] = {}
+                    def _resolve_cmp_id(o: dict[str, object]) -> str | None:
+                        pfx = str(o.get("id") or "").lower()
+                        if not pfx:
+                            return None
+                        if pfx in ctx_id_cache:
+                            return ctx_id_cache[pfx]
+                        m_rows = conn.execute(
+                            "SELECT knowledge_id FROM knowledge_items WHERE graph_id = ? AND lower(knowledge_id) LIKE ?",
+                            (gid, f"{pfx}%"),
+                        ).fetchall()
+                        auth_m: list[str] = []
+                        for (cid_val,) in m_rows:
+                            cid_s = str(cid_val)
+                            ok_cv, _, _ = check_knowledge_visibility(
+                                conn, gid, cid_s,
+                                knowledge_dir=paths.knowledge_dir,
+                                effective_rules=eff_r,
+                                require_fresh_sources=False,
+                                allow_superseded=False,
+                                allow_stale_status=True,
+                            )
+                            if ok_cv:
+                                auth_m.append(cid_s)
+                        res_id = auth_m[0] if len(auth_m) == 1 else None
+                        ctx_id_cache[pfx] = res_id
+                        return res_id
+                    ctx_stats = attach_context_packets_with_budget(
+                        conn, paths, gid, ctx_items_cmp, eff_r,
+                        resolve_full_id=_resolve_cmp_id,
+                        prefs=p_prefs_cmp,
+                        max_neighbors=int(args.max_neighbors),
+                        max_context_chars=int(args.max_context_chars),
+                    )
+                    budget_info["base_chars"] = base_chars_cmp
+                    budget_info["context_chars"] = ctx_stats["context_chars"]
+                    budget_info["returned_chars_total"] = base_chars_cmp + int(ctx_stats["context_chars"])
+                    budget_info["context_budget_max_chars"] = ctx_stats["context_budget_max_chars"]
+                    budget_info["context_truncated"] = ctx_stats["context_truncated"]
+                    budget_info["context_omitted_items"] = ctx_stats["context_omitted_items"]
+                    budget_info["context_omitted_neighbors"] = ctx_stats["context_omitted_neighbors"]
+                    budget_info["context_deduped_neighbors"] = ctx_stats["context_deduped_neighbors"]
+                    if ctx_stats["context_truncated"]:
+                        budget_info["context_budget_exceeded"] = True
+            elif not budget_info.get("error"):
+                # Optional bounded priority re-ranking using batched block/tag/item signals (no-op unless configured)
+                if p_prefs_cmp.enabled:
+                    short_pfxs_m: list[str] = []
+                    for pk in ("items", "candidates"):
+                        for cobj in (compact_payload.get(pk) or []):
+                            if isinstance(cobj, dict) and cobj.get("id"):
+                                short_pfxs_m.append(str(cobj["id"]).lower()[:8])
+                    full_ids_m: list[str] = []
+                    if short_pfxs_m:
+                        uniq_m = list(dict.fromkeys(short_pfxs_m))
+                        m_ph = ",".join("?" for _ in uniq_m)
+                        full_ids_m = [
+                            str(r[0]) for r in conn.execute(
+                                f"SELECT knowledge_id FROM knowledge_items WHERE graph_id = ? AND lower(substr(knowledge_id,1,8)) IN ({m_ph})",
+                                (gid, *uniq_m),
+                            ).fetchall()
+                        ]
+                    prio_sigs_m = batch_load_priority_signals(conn, paths, gid, full_ids_m, eff_r, p_prefs_cmp)
+                    for pk in ("items", "candidates"):
+                        if isinstance(compact_payload.get(pk), list):
+                            compact_payload[pk] = rerank_items_with_priority(
+                                compact_payload[pk], p_prefs_cmp, attach_explain=args.explain, signals=prio_sigs_m,
+                            )
+                    if args.limit > 0 and prio_limit_cmp > args.limit:
+                        rem = int(args.limit)
+                        kept_total = 0
+                        orig_total = 0
+                        for pk in ("items", "candidates"):
+                            lst = compact_payload.get(pk)
+                            if isinstance(lst, list):
+                                orig_total += len(lst)
+                                compact_payload[pk] = lst[:rem]
+                                kept_total += len(compact_payload[pk])
+                                rem = max(0, rem - len(compact_payload[pk]))
+                        if orig_total > kept_total:
+                            budget_info["returned_count"] = kept_total
+                            budget_info["omitted_due_to_limit"] = int(budget_info.get("omitted_due_to_limit") or 0) + (orig_total - kept_total)
+                            budget_info["omitted_count"] = int(budget_info.get("omitted_count") or 0) + (orig_total - kept_total)
+                            if budget_info.get("omission_reason") in (None, "none"):
+                                budget_info["omission_reason"] = "limit"
             sup_out_cmp: list[dict[str, object]] = []
             if args.include_superseded:
                 from .evolution import recall_superseded_history, trace_evolution_chain
@@ -4113,6 +4434,37 @@ def _main_impl(argv: list[str] | None = None) -> int:
                     )
                     if ev_f is not None:
                         it_full["evolution"] = ev_f
+        if args.with_context and args.target_ids:
+            from .context_links import attach_context_packets_with_budget, load_priority_prefs
+            p_prefs = load_priority_prefs(paths)
+            base_chars_f = int(budget_info.get("returned_chars") or 0)
+            all_full = [x for x in (*items, *candidates) if isinstance(x, dict) and x.get("knowledge_id")]
+            ctx_stats_f = attach_context_packets_with_budget(
+                conn, paths, gid, all_full, eff_r,
+                resolve_full_id=lambda o: str(o.get("knowledge_id") or "") or None,
+                prefs=p_prefs,
+                max_neighbors=int(args.max_neighbors),
+                max_context_chars=int(args.max_context_chars),
+            )
+            budget_info["base_chars"] = base_chars_f
+            budget_info["context_chars"] = ctx_stats_f["context_chars"]
+            budget_info["returned_chars_total"] = base_chars_f + int(ctx_stats_f["context_chars"])
+            budget_info["context_budget_max_chars"] = ctx_stats_f["context_budget_max_chars"]
+            budget_info["context_truncated"] = ctx_stats_f["context_truncated"]
+            budget_info["context_omitted_items"] = ctx_stats_f["context_omitted_items"]
+            budget_info["context_omitted_neighbors"] = ctx_stats_f["context_omitted_neighbors"]
+            budget_info["context_deduped_neighbors"] = ctx_stats_f["context_deduped_neighbors"]
+            if ctx_stats_f["context_truncated"]:
+                budget_info["context_budget_exceeded"] = True
+        elif not args.target_ids:
+            from .context_links import batch_load_priority_signals, load_priority_prefs, rerank_items_with_priority
+            p_prefs = load_priority_prefs(paths)
+            if p_prefs.enabled:
+                all_ids_f = [str(x.get("knowledge_id")) for x in (*items, *candidates) if isinstance(x, dict) and x.get("knowledge_id")]
+                sigs_f = batch_load_priority_signals(conn, paths, gid, all_ids_f, eff_r, p_prefs)
+                items = rerank_items_with_priority(items, p_prefs, attach_explain=args.explain, signals=sigs_f)
+                if candidates:
+                    candidates = rerank_items_with_priority(candidates, p_prefs, attach_explain=args.explain, signals=sigs_f)
         conn.close()
         budget_info["rules_changed_rescan_recommended"] = rules_changed
         payload_rec: dict[str, object] = {

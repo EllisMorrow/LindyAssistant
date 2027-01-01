@@ -1,4 +1,4 @@
-# FILES.md — Repository File Inventory (v0.10.0 / GPL-3.0-only)
+# FILES.md — Repository File Inventory (v0.11.0 / GPL-3.0-only)
 
 > Auto-generated from the public release tree; excludes Git metadata, model weights, caches and out-of-repo user data.
 
@@ -9,33 +9,33 @@
 | .github/workflows/pages.yml | 1359 | dc75e36d3ec782fb |
 | .github/workflows/semantic-verify-manual.yml | 1967 | 10fe65e8983a7b4a |
 | .gitignore | 1269 | 88f4e1c033f028b9 |
-| AGENTS.md | 4537 | 00c8a7efeb294797 |
-| CHANGELOG.md | 3502 | 72ef4a08556e844d |
-| CHANGELOG.zh-CN.md | 3341 | 00f73033d310f4e3 |
+| AGENTS.md | 4537 | 0105baadee05622c |
+| CHANGELOG.md | 5816 | f72a44c3ace03226 |
+| CHANGELOG.zh-CN.md | 5512 | 15797da64439aea6 |
 | CONTRIBUTING.md | 2482 | 35fcddd94d369bd1 |
 | DECISIONS.md | 16860 | 00c9ce3183a6173d |
 | LICENSE | 34674 | fb981668c18a279e |
-| LindyAssistant/LEARNING_GUIDE.md | 12425 | b9cffbe061f45535 |
-| LindyAssistant/LEARNING_GUIDE.zh-CN.md | 30730 | 72784d46bbb35eea |
-| LindyAssistant/SKILL.md | 9809 | 31619b78e090bd91 |
+| LindyAssistant/LEARNING_GUIDE.md | 15749 | ed8e8fffca025573 |
+| LindyAssistant/LEARNING_GUIDE.zh-CN.md | 33759 | fef1830c3613fff6 |
+| LindyAssistant/SKILL.md | 9915 | 2a193e4d055e7b27 |
 | LindyAssistant/run_lindy.py | 551 | 673fccb3939b4bc3 |
 | PROGRESS.md | 3825 | 14261c55940b3c39 |
 | PROJECT_CHARTER.md | 8064 | da42e23f0cd2b78f |
-| README.md | 21751 | 1a815a75affd7348 |
-| README.zh-CN.md | 21208 | d9d23f3a571f568b |
+| README.md | 23238 | 090ace90e7381c6d |
+| README.zh-CN.md | 22513 | 5606e2837f6d1314 |
 | SECURITY.md | 1800 | 34ca95748c6b5000 |
 | THIRD_PARTY_NOTICES.md | 2773 | 60ea3523a9065cfd |
-| config.example.json | 309 | a28499c0092e23d3 |
+| config.example.json | 539 | 5209b88f48f217a0 |
 | docs/AGENT-ONBOARDING.md | 12271 | a1d1ac49b7d90a0e |
 | docs/AGENT-ONBOARDING.zh-CN.md | 13940 | ef8c01f34cf2e7bb |
 | docs/AGENT-SETUP.md | 5925 | aec66499864b7437 |
 | docs/AGENT-SETUP.zh-CN.md | 6460 | 47ddef911fe9530d |
-| docs/ARCHITECTURE.md | 12932 | 1bbb235de31f0f28 |
-| docs/ARCHITECTURE.zh-CN.md | 11994 | 03adf9f955b396c6 |
+| docs/ARCHITECTURE.md | 13307 | a69bfa8aaac81f13 |
+| docs/ARCHITECTURE.zh-CN.md | 12368 | 1b826afff6fb3a03 |
 | docs/CHANGELOG.md | 28498 | a63863f72b54643b |
 | docs/CHANGELOG.zh-CN.md | 30937 | 08f6e85d3903e92e |
-| docs/CLI-REFERENCE.md | 30752 | f276ba945836b0be |
-| docs/CLI-REFERENCE.zh-CN.md | 33253 | 7793936fb904b93d |
+| docs/CLI-REFERENCE.md | 32267 | c14d07af3607f4a6 |
+| docs/CLI-REFERENCE.zh-CN.md | 34702 | 25e4fbf9571793e4 |
 | docs/EXTENDING-TOOLS.md | 5172 | e7af8750262f7cd9 |
 | docs/EXTENDING-TOOLS.zh-CN.md | 6143 | 043446cc1386dd33 |
 | docs/EXTERNAL-TOOLS.md | 6700 | db0b329af0ed34e9 |
@@ -51,8 +51,8 @@
 | docs/MULTI-AGENT-AND-MIGRATION.zh-CN.md | 9508 | 3c67837d0e29de3b |
 | docs/OPEN-SOURCE-READINESS.md | 2790 | 41d6298f5b3a1cdc |
 | docs/OPEN-SOURCE-READINESS.zh-CN.md | 3048 | d9f3ea9e471dd374 |
-| docs/OPENBAR-BARS.md | 4869 | 974e61e9cff6b48a |
-| docs/OPENBAR-BARS.zh-CN.md | 5083 | 94ea91ecbc1a6f88 |
+| docs/OPENBAR-BARS.md | 4934 | e2cdd88c04ee0b3f |
+| docs/OPENBAR-BARS.zh-CN.md | 5148 | 6b4f4934b411d54d |
 | docs/PERMISSIONS.md | 7279 | 82942996dda79d71 |
 | docs/PERMISSIONS.zh-CN.md | 6925 | 2be6ef23f7393c84 |
 | docs/PRIVACY-AND-SECURITY.md | 4659 | 78b20bfb923ed910 |
@@ -73,8 +73,8 @@
 | docs/TROUBLESHOOTING.zh-CN.md | 6487 | e854932471d6fc23 |
 | docs/USER-GUIDE.md | 14443 | 8604aa335999728b |
 | docs/USER-GUIDE.zh-CN.md | 20641 | b7f450d67289326e |
-| docs/WINDOW-CAPTURE.md | 7428 | 659d02ee591110b7 |
-| docs/WINDOW-CAPTURE.zh-CN.md | 7403 | b6762dde40bb3768 |
+| docs/WINDOW-CAPTURE.md | 7531 | 9c945ef6c3fe3f58 |
+| docs/WINDOW-CAPTURE.zh-CN.md | 7506 | 25eb71607ae1c430 |
 | docs/assets/banner.jpg | 239087 | 7888c3626af45e85 |
 | docs/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
 | docs/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
@@ -91,14 +91,15 @@
 | examples/demo_garden_en/rules.json | 114 | 8f92e567829463ec |
 | install.ps1 | 342 | 4d099be758fd8362 |
 | install.sh | 119 | 021b7ce420f30640 |
-| lindy_assistant/__init__.py | 145 | 57aa8c070cce2479 |
-| lindy_assistant/__main__.py | 212272 | 573c8492f2d54b32 |
+| lindy_assistant/__init__.py | 145 | 0db1d1564519d54c |
+| lindy_assistant/__main__.py | 233823 | e67c30aa7b31ddd5 |
 | lindy_assistant/adapters/__init__.py | 52 | cc6f9ca01266af0b |
 | lindy_assistant/adapters/quickkv.py | 6383 | 9caf25877fa82ffd |
 | lindy_assistant/adapters/tine.py | 3177 | bfe3a146104a7ea8 |
 | lindy_assistant/admission.py | 14448 | 1af605493de52e85 |
-| lindy_assistant/backup.py | 24470 | 0540ee743a04e51b |
+| lindy_assistant/backup.py | 24487 | c2dfb5bd44806b86 |
 | lindy_assistant/checkpoints.py | 13537 | 562c051c6beae62b |
+| lindy_assistant/context_links.py | 69457 | e600d78c79712a23 |
 | lindy_assistant/cues.py | 20079 | 4941fd4bfb1f1e5d |
 | lindy_assistant/discovery.py | 5915 | 11929c1829ab4e2f |
 | lindy_assistant/evolution.py | 38294 | 3cbe079e8e1acfbc |
@@ -152,7 +153,7 @@
 | tests/test_i18n_v040.py | 7495 | 2e149ca41b6a3727 |
 | tests/test_knowledge_continuity.py | 15065 | 7cd56c8813a7d286 |
 | tests/test_knowledge_reliability_v041.py | 25917 | 361e70f868f4ae63 |
-| tests/test_openbar_bars.py | 13589 | dc3930dc7c9bf0cb |
+| tests/test_openbar_bars.py | 13888 | 8c71ef2c54001198 |
 | tests/test_p0_enhanced.py | 12739 | 7b66ca1c90643ec6 |
 | tests/test_p0_loop.py | 8469 | 550ce96455b79be9 |
 | tests/test_p1.py | 8138 | e043c560ec444a11 |
@@ -191,6 +192,7 @@
 | tests/test_semantic_productization.py | 21417 | 867f338abda7a19c |
 | tests/test_subdir_image_paths.py | 9640 | f0385a9dea865860 |
 | tests/test_usability_and_prefs.py | 9980 | 5ab08ed24b974f04 |
+| tests/test_v0110_context_links.py | 30079 | 71e6a2a43f108378 |
 | tests/test_v050_relation_index.py | 27363 | 04138c82e0acd93f |
 | tests/test_v051_decoupled_index.py | 22795 | d1eb06ced5b48923 |
 | tests/test_v060_research_prep.py | 25970 | d0553286f74f7780 |
@@ -201,14 +203,14 @@
 | tests/test_v080_structured.py | 32958 | f9915cd780651a06 |
 | tests/test_visual_evidence_and_mass_missing.py | 22874 | d06c2fe8e4599290 |
 | tests/test_visual_evidence_consistency.py | 19718 | cc339a9feb692ae5 |
-| tests/test_window_capture.py | 16098 | 4898beec47b2003b |
-| tools/openbar_bars.py | 32611 | dc3d04fa3cf74d08 |
-| tools/window_capture/__init__.py | 119 | edba909bfde95be3 |
-| tools/window_capture/__main__.py | 173 | b9a63dc5d450b020 |
-| tools/window_capture/cli.py | 17250 | f5f4e0e904122d5b |
-| tools/window_capture/image_ops.py | 16827 | 23d7574f94a69388 |
-| tools/window_capture/openbar.py | 5310 | 321c27dbb06eed75 |
-| tools/window_capture/win_capture.py | 28083 | 5cf79c38455c3004 |
+| tests/test_window_capture.py | 16442 | 4798022fd3b4ffb3 |
+| tools/openbar_bars.py | 33407 | 66c9b86640914cc5 |
+| tools/window_capture/__init__.py | 122 | c8cb855527af8aea |
+| tools/window_capture/__main__.py | 180 | 4b90fa2240839ac4 |
+| tools/window_capture/cli.py | 17695 | 950799a513cffc3e |
+| tools/window_capture/image_ops.py | 17293 | 1d6ac86f29268ba5 |
+| tools/window_capture/openbar.py | 5460 | 14e9a45cac8b6e96 |
+| tools/window_capture/win_capture.py | 28868 | fc8532b1fb5ac1a5 |
 | website/README.md | 2346 | 8ddccb76c01d8dcd |
 | website/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
 | website/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
@@ -223,7 +225,7 @@
 | website/assets/research.webp | 80122 | 3c187815c6b41c74 |
 | website/build.py | 32042 | 24b6dcb56f935a85 |
 | website/src/app.js | 15913 | 2e0564c52c2c2042 |
-| website/src/content/en.json | 41414 | 792abf6d08253fe5 |
-| website/src/content/zh-CN.json | 39831 | e071af0113606964 |
+| website/src/content/en.json | 41726 | db2c9552c27afa84 |
+| website/src/content/zh-CN.json | 40136 | b10568f73e553d3f |
 | website/src/styles.css | 46627 | d99e8bdf4811a679 |
 | website/src/template.html | 23945 | 1759c2eba2e27d89 |

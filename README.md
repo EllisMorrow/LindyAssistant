@@ -15,7 +15,7 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.10.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.10.0)
+[![Version](https://img.shields.io/badge/version-v0.11.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.11.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
@@ -146,9 +146,17 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.10.0`) & Use Cases
+## Core Capabilities (`v0.11.0`) & Use Cases
 
-**What’s new in v0.10.0 — Optional Visual-First Window Capture & Read-Only OpenBar Compaction**:
+**What’s new in v0.11.0 — Personal Knowledge Association & Application**:
+
+- **Compact domain maps & user method hints**: Retrieve a concise overview of core trunks, active corrections, open gaps, and user-stated `when`/`limit` hints without loading entire topics (AI inferences are excluded).
+- **Original note context & cross-source links**: Pull outline/heading background and live-authorized 1-hop neighbors on demand, and connect dialogue-based experiences with note pages or other entries using explicit directional roles (e.g., `premise`, `limit`, `counterexample`, `correction`).
+- **Optional priorities & candidate discovery**: Optionally surface repeated source-block markers and tags for review (`priority-discover`, read-only) and apply bounded user-configured importance signals without overriding relevance or manual corrections—zero hardcoded personal symbols or AI self-reinforcement loops.
+- **Bounded context budgets & safe persistence**: Shared neighbors are deduplicated across results under a request-level character cap; concept links are backed up and restored with integrity checks, refusing silent overwrites on corrupt files.
+- **Lean routing across domains**: Works for engineering, learning, research, and daily knowledge workflows with `schema v11` unchanged and zero new mandatory dependencies. Guides: [Learning Guide](LindyAssistant/LEARNING_GUIDE.md) · [CLI Reference](docs/CLI-REFERENCE.md) · [Architecture](docs/ARCHITECTURE.md).
+
+**Previous highlight (v0.10.0 — Optional Visual-First Window Capture & Read-Only OpenBar Compaction)**:
 
 - **Optional Windows window capture (`tools/window_capture/cli.py`)**: Zero-pip-dependency Win32 `PrintWindow` + built-in `gdiplus.dll` helper for capturing one background composite screenshot (e.g., multi-pane OpenBar tabs) in `standard` (1920 PNG), `hd` (2560 PNG), `raw`, or native-pixel `region` crop mode—with compact JSON output (~303 chars vs. ~931 `--verbose`), local privacy masks (`--mask` / `--privacy-config`), and fail-closed `--privacy-profile chart-only`. No desktop-capture fallback; does not modify OpenBar or require its HTTP API.
 - **Visual-first routing**: Minimal `SKILL.md` rule sends routine chart checks directly to one screenshot and host vision read without unrelated DB scans, recall, or chart API calls.

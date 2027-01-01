@@ -184,7 +184,7 @@ def export_backup(
                 fp = paths.data_root / name
                 if fp.is_file():
                     snap[name] = fp.read_bytes()
-            for subdir in ("rules", "checkpoints"):
+            for subdir in ("rules", "checkpoints", "concept_links"):
                 sdir = paths.data_root / subdir
                 if sdir.is_dir():
                     for f in sorted(sdir.glob("*.json")):
