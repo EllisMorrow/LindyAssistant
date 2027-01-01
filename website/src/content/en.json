@@ -2,7 +2,7 @@
   "lang": "en",
   "other_lang": "zh-CN",
   "repo": {
-    "version": "v0.10.0",
+    "version": "v0.11.0",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -12,7 +12,7 @@
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.md",
     "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
-    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.10.0",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.11.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -448,7 +448,7 @@
     "footnote": "Many workflows benefit from combining general memory with a note-grounded specialist store."
   },
   "capabilities": {
-    "eyebrow": "Core Capabilities (v0.10.0)",
+    "eyebrow": "Core Capabilities (v0.11.0)",
     "title": "Built to stay small, transparent, and durable.",
     "lead": "Pure Python 3.10+ standard library and built-in SQLite at the core — zero mandatory cloud services, background daemons, or heavy databases.",
     "groups": [
@@ -458,7 +458,8 @@
         "items": [
           { "title": "Personal specialist framing", "desc": "Focus AI study on your own domain methods, cases, and hard-won tradeoffs." },
           { "title": "Goal-driven progressive study", "desc": "Read in outline, focused, deep, or incremental batches without dumping entire vaults." },
-          { "title": "Topic navigation & learning boundaries", "desc": "On-demand `recall --nav` summarizes authorized experience series (with branch counts), related topics, and 3-layer topic boundaries (`evidence`, `gaps`, and `understanding: unverified_by_program`)." },
+          { "title": "Topic navigation & learning boundaries", "desc": "On-demand `recall --nav` summarizes authorized experience series (with branch counts), related topics, and 3-layer topic boundaries (`evidence`, `gaps`, and `understanding: unverified_by_program`). Add `--brief` for a compact domain map with user-stated `when`/`limit` hints (excludes AI guesses)." },
+          { "title": "Context links, budgets & optional priorities", "desc": "Opt-in `--with-context` inherits outline/heading parents and authorized 1-hop neighbors with cross-item deduplication under a total character cap. Cross-source concept links (`link-set`/`link-list`/`link-remove`) support directional roles and full backup/restore. Optional `priority_prefs` and read-only `priority-discover` stay off unless configured." },
           { "title": "Multi-format Markdown & smart filtering", "desc": "Supports Logseq (file-based), Tine, Obsidian (v1.9+ YAML), generic Markdown, and mixed vaults. Automatically skips backup/trash/internal dirs without dropping real archive notes, plus read-only preview." },
           { "title": "Optional structured research", "desc": "Reuse QuickKV templates and query multi-variable, multi-level Markdown records through a compatible Lindy Engine. Local computation checks event identity, denominators and evidence. Truncated queries withhold incomplete statistics. The extension is off by default." },
           { "title": "Local relation indexing", "desc": "Opt-in indexing maps links, aliases, tags, and backlinks separately from body access." },
@@ -553,7 +554,7 @@
       "agent_setup": "Agent setup guide",
       "prompts": "Research prompts",
       "source": "GitHub source",
-      "release": "Latest release (v0.10.0)"
+      "release": "Latest release (v0.11.0)"
     }
   },
   "faq": {
