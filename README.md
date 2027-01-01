@@ -15,7 +15,7 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.9.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.9.0)
+[![Version](https://img.shields.io/badge/version-v0.10.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.10.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
@@ -146,9 +146,16 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.9.0`) & Use Cases
+## Core Capabilities (`v0.10.0`) & Use Cases
 
-**What’s new in v0.9.0 — Knowledge Evolution, Learning Boundaries & Experience Navigation**:
+**What’s new in v0.10.0 — Optional Visual-First Window Capture & Read-Only OpenBar Compaction**:
+
+- **Optional Windows window capture (`tools/window_capture/cli.py`)**: Zero-pip-dependency Win32 `PrintWindow` + built-in `gdiplus.dll` helper for capturing one background composite screenshot (e.g., multi-pane OpenBar tabs) in `standard` (1920 PNG), `hd` (2560 PNG), `raw`, or native-pixel `region` crop mode—with compact JSON output (~303 chars vs. ~931 `--verbose`), local privacy masks (`--mask` / `--privacy-config`), and fail-closed `--privacy-profile chart-only`. No desktop-capture fallback; does not modify OpenBar or require its HTTP API.
+- **Visual-first routing**: Minimal `SKILL.md` rule sends routine chart checks directly to one screenshot and host vision read without unrelated DB scans, recall, or chart API calls.
+- **Optional stateless OpenBar bar compactor (`tools/openbar_bars.py`)**: Pure stdlib, loopback-only (bypassing system proxies), read-only CLI for on-demand exact numbers—lossless decimal CSV (in an offline 140-bar 30m sample, raw text dropped from 20,072 to 7,996 chars; an approximate BPE estimate fell ~51%, **not** a fixed provider billing ratio), objective bar anatomy metrics (no signals/EMA), and fail-closed replay boundary guards.
+- **Honest optional boundaries**: Core remains cross-platform stdlib (`schema v11`, zero new mandatory deps). Visual understanding depends on the host AI; masks do not auto-detect all sensitive UI; no automated trading or ordering; not every window/DPI/layout is live-verified. Guides: [Window Capture](docs/WINDOW-CAPTURE.md) · [OpenBar Bars](docs/OPENBAR-BARS.md).
+
+**Previous highlight (v0.9.0 — Knowledge Evolution, Learning Boundaries & Experience Navigation)**:
 
 - **Topic navigation on demand (`recall --nav` / `--overview --topic`)**: Summarize authorized experience series (evolution families with branch counts, `map` anchors, same-source groups), 1-hop related topics, and a 3-layer topic boundary (`evidence`, `gaps`, and `understanding: unverified_by_program`). Simple single-point queries stay lightweight and skip unrelated gaps.
 - **Bounded multi-step evolution (`recall --id <ID...> --trace-chain [--max-hops]`)**: Trace authorized ancestors, descendants, and branches over `supersedes_id` with silent stops at restricted nodes, cycle safety, and explicit `queried` vs. `chain_tail` distinctions (*a chain tail is not automatically the most correct rule*).
@@ -269,7 +276,7 @@ flowchart TD
 |---|---|
 | [Quick Start](docs/QUICK-START.md) · [User Guide](docs/USER-GUIDE.md) · [Research Prompts](docs/PROMPTS.md) | [CLI Reference](docs/CLI-REFERENCE.md) · [Architecture](docs/ARCHITECTURE.md) · [Permissions](docs/PERMISSIONS.md) |
 | [Trial Guide](docs/TRIAL-GUIDE.md) · [Installation](docs/INSTALLATION.md) · [Agent Setup](docs/AGENT-SETUP.md) | [Onboarding](docs/AGENT-ONBOARDING.md) · [Semantic Models](docs/SEMANTIC-MODELS.md) · [Privacy & Security](docs/PRIVACY-AND-SECURITY.md) |
-| [Multi-Agent & Migration](docs/MULTI-AGENT-AND-MIGRATION.md) · [FAQ](docs/FAQ.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) | [External Tools](docs/EXTERNAL-TOOLS.md) · [Structured Research](docs/STRUCTURED-RESEARCH.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) |
+| [Multi-Agent & Migration](docs/MULTI-AGENT-AND-MIGRATION.md) · [FAQ](docs/FAQ.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) | [External Tools](docs/EXTERNAL-TOOLS.md) · [Window Capture](docs/WINDOW-CAPTURE.md) · [OpenBar Bars](docs/OPENBAR-BARS.md) · [Structured Research](docs/STRUCTURED-RESEARCH.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) |
 
 **License**: [GNU GPL v3.0 only (`GPL-3.0-only`)](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

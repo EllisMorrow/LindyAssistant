@@ -27,6 +27,10 @@ Any tool you already installed and authorized—MCP servers, CLIs, literature da
 
 > To share your tool list across agents, copy [../examples/USER_TOOLS.example.md](../examples/USER_TOOLS.example.md) to `<DATA_ROOT>/USER_TOOLS.md`. It is a Skill-layer convention only (the Python runtime neither reads it nor treats it as authorization). During migration, it is exported only with `backup-export --include-user-tools` after sensitive-pattern checks, and staged as `USER_TOOLS.imported.md` for manual review.
 
+### Optional Companion CLI: External Window Capture (Windows-only)
+
+For visual inspection of live desktop windows (such as multi-pane charting apps like OpenBar) without modifying Lindy Assistant's cross-platform core, this repository includes an optional, zero-dependency CLI at `tools/window_capture/cli.py` (see [WINDOW-CAPTURE.md](WINDOW-CAPTURE.md)). It runs on demand via Win32 `PrintWindow` + built-in Windows GDI+, never captures the whole desktop, never alters foreground focus, and outputs a temporary image path for the host agent's native vision reader.
+
 ---
 
 ## B. Future Built-In Adapter Contract (Not Yet Genericized)
