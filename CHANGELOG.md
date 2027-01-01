@@ -2,6 +2,14 @@
 
 # Changelog
 
+## v0.10.0
+
+- Added optional, zero-dependency Windows background window capture CLI (`tools/window_capture/cli.py`, Win32 `PrintWindow` + built-in `gdiplus.dll`) supporting single-shot multi-pane OpenBar composite screenshots (`standard` 1920 PNG, `hd` 2560 PNG, `raw`, and native-pixel `region` crop) without changing focus, cursor, clipboard, or window state. No desktop-capture fallback; returns `platform_unsupported` on non-Windows hosts.
+- Added compact low-token capture output by default (~303 chars vs. ~931 chars with `--verbose`), opportunistic TTL temp cleanup (default 120 min, no background daemon), local pre-scale privacy masking (`--mask`, `--privacy-config`), and fail-closed `--privacy-profile chart-only` guard. Masks do not auto-detect all sensitive UI.
+- Added optional, stateless, read-only OpenBar market-bar CLI (`tools/openbar_bars.py`, pure stdlib, loopback-only bypassing system proxies) with lossless decimal compact CSV, objective bar anatomy metrics (no trading signals, no approximate EMA, `null` `elapsed_pct` for non-24/7 sessions), and fail-closed replay boundary guards (including excluding in-progress higher-timeframe bars spanning past `replay.until`).
+- Updated `LindyAssistant/SKILL.md` with a concise visual-first routing rule so routine chart checks go straight to one screenshot and image read without unnecessary DB `scan`, recall, or OpenBar API calls.
+- Schema remains `v11`; zero changes to `lindy_assistant/` core, zero new mandatory dependencies.
+
 ## v0.9.0
 
 - Added topic-based semantic navigation (`recall --nav` / `--overview --topic`) with experience series, branch counts, deduplicated summaries, 1-hop authorized related topics, and 3-layer topic-scoped learning boundaries (`evidence` / `gaps` / `understanding: unverified_by_program`), keeping simple single-point lookups lightweight.

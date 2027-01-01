@@ -15,7 +15,7 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.9.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.9.0)
+[![版本](https://img.shields.io/badge/version-v0.10.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.10.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
@@ -146,9 +146,16 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.9.0`）与适用场景
+## 核心能力（`v0.10.0`）与适用场景
 
-**v0.9.0 核心更新 —— 长期知识演变、学习边界与经验导航**：
+**v0.10.0 核心更新 —— 可选外置视觉捕获与 OpenBar 只读行情精简**：
+
+- **可选 Windows 后台窗口捕获（`tools/window_capture/cli.py`）**：零 pip 依赖（Win32 `PrintWindow` + 系统内置 `gdiplus.dll`），支持一次捕获 OpenBar 等多周期窗口的单张合图（`standard` 1920 PNG、`hd` 2560 PNG、`raw` 与原始像素 `region` 裁剪）；默认精简返回（约 303 字符，`--verbose` 约 931 字符），支持本机隐私遮挡（`--mask` / `--privacy-config`）与 fail-closed 的 `--privacy-profile chart-only`。不修改 OpenBar、不依赖行情 API、禁回退全桌面截屏。
+- **视觉优先路由**：`SKILL.md` 极简路由让日常看盘直达“一次截图→读图”，避免无关知识库 `scan`、召回或 API 调用。
+- **可选无状态行情精简工具（`tools/openbar_bars.py`）**：纯标准库、仅允许本机回环并绕过系统代理，按需提供无损十进制 CSV（在同源 140 根 30m 离线样本中，返回文本从 `20,072` 降至 `7,996` 字符；按近似 BPE 估算约降 51%，**不代表** Gemini/Codex 固定套餐节省比例）、客观 K 线数学统计（不含交易信号或近似 EMA）及回放防泄露守卫。
+- **诚实边界**：核心保持跨平台纯标准库（schema `v11`，零新增强制依赖）。视觉理解取决于宿主 AI；遮挡规则不自动识别所有敏感界面；不包含自动交易/下单；未宣称所有窗口/DPI/布局均已实测。文档：[窗口截图](docs/WINDOW-CAPTURE.zh-CN.md) · [行情精简](docs/OPENBAR-BARS.zh-CN.md)。
+
+**上一版重点（v0.9.0 —— 长期知识演变、学习边界与经验导航）**：
 
 - **按需主题语义导航（`recall --nav` / `--overview --topic`）**：返回本主题已授权经验系列（含分支计数的演变链族、`map` 锚点、同源分组）、单跳关联主题及三层主题级边界（`evidence` 客观证据、`gaps` 待补缺口、`understanding: unverified_by_program` 理解未由程序核实）。简单单点问题保持轻量，不被无关主题打扰。
 - **有界多步演变追溯（`recall --id <ID...> --trace-chain [--max-hops]`）**：沿 `supersedes_id` 双向追溯已授权的前后经验与分支，防环且遇受限节点静默停止；区分 `queried` 与 `chain_tail`（*链尾不等于必然最正确*）。
@@ -269,7 +276,7 @@ flowchart TD
 |---|---|
 | [快速开始](docs/QUICK-START.zh-CN.md) · [用户指南](docs/USER-GUIDE.zh-CN.md) · [研究提示词](docs/PROMPTS.zh-CN.md) | [CLI 参考](docs/CLI-REFERENCE.zh-CN.md) · [架构设计](docs/ARCHITECTURE.zh-CN.md) · [权限控制](docs/PERMISSIONS.zh-CN.md) |
 | [试用指南](docs/TRIAL-GUIDE.zh-CN.md) · [安装说明](docs/INSTALLATION.zh-CN.md) · [AI 部署](docs/AGENT-SETUP.zh-CN.md) | [接入指南](docs/AGENT-ONBOARDING.zh-CN.md) · [语义模型](docs/SEMANTIC-MODELS.zh-CN.md) · [隐私安全](docs/PRIVACY-AND-SECURITY.zh-CN.md) |
-| [多 Agent 迁移](docs/MULTI-AGENT-AND-MIGRATION.zh-CN.md) · [常见问题](docs/FAQ.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) | [外部工具](docs/EXTERNAL-TOOLS.zh-CN.md) · [结构化研究](docs/STRUCTURED-RESEARCH.zh-CN.md) · [路线图](docs/ROADMAP.zh-CN.md) · [变更记录](docs/CHANGELOG.zh-CN.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) |
+| [多 Agent 迁移](docs/MULTI-AGENT-AND-MIGRATION.zh-CN.md) · [常见问题](docs/FAQ.zh-CN.md) · [故障排查](docs/TROUBLESHOOTING.zh-CN.md) | [外部工具](docs/EXTERNAL-TOOLS.zh-CN.md) · [窗口截图](docs/WINDOW-CAPTURE.zh-CN.md) · [行情精简](docs/OPENBAR-BARS.zh-CN.md) · [结构化研究](docs/STRUCTURED-RESEARCH.zh-CN.md) · [路线图](docs/ROADMAP.zh-CN.md) · [变更记录](docs/CHANGELOG.zh-CN.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) |
 
 **许可证**：[GNU GPL v3.0 only（`GPL-3.0-only`）](LICENSE)。第三方说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 

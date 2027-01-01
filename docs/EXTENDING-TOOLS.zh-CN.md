@@ -27,6 +27,10 @@
 
 > 如需让多个 Agent 共享你已有哪些工具与使用偏好，可参考 [../examples/USER_TOOLS.example.md](../examples/USER_TOOLS.example.md) 在 `<DATA_ROOT>/USER_TOOLS.md` 维护一份个人说明文件（纯 Skill 层约定，林迪助手 Python 程序当前**不会**原生读取该文件，也不将其视为执行授权；迁移时仅在显式传入 `backup-export --include-user-tools` 且通过敏感模式检查后才导出，并在新目录暂存为 `USER_TOOLS.imported.md` 等待人工核验）。
 
+### 可选配套 CLI：外置窗口视觉捕获（仅 Windows）
+
+针对实时桌面窗口（例如 OpenBar 等多周期行情软件）的视觉读取，仓库在 `tools/window_capture/cli.py` 提供了一个可选、零 pip 依赖的外置 CLI（详见 [WINDOW-CAPTURE.zh-CN.md](WINDOW-CAPTURE.zh-CN.md)），不修改林迪助手跨平台核心。该工具基于 Windows 原生 `PrintWindow` 与系统内置 GDI+ 按需运行，不截取整个桌面，不改变前台焦点与窗口状态，仅返回临时图片路径供宿主 AI 原生视觉能力读取。
+
 ---
 
 ## B. 未来预备：程序内适配器扩展规范（尚未通用化）

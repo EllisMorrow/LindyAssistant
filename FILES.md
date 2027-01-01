@@ -1,4 +1,4 @@
-# FILES.md — Repository File Inventory (v0.9.0 / GPL-3.0-only)
+# FILES.md — Repository File Inventory (v0.10.0 / GPL-3.0-only)
 
 > Auto-generated from the public release tree; excludes Git metadata, model weights, caches and out-of-repo user data.
 
@@ -9,20 +9,20 @@
 | .github/workflows/pages.yml | 1359 | dc75e36d3ec782fb |
 | .github/workflows/semantic-verify-manual.yml | 1967 | 10fe65e8983a7b4a |
 | .gitignore | 1269 | 88f4e1c033f028b9 |
-| AGENTS.md | 4536 | 16bbce0058809bd9 |
-| CHANGELOG.md | 1996 | 0aa9a71499c27e42 |
-| CHANGELOG.zh-CN.md | 1878 | 232c2d8b2ea28f36 |
+| AGENTS.md | 4537 | 00c8a7efeb294797 |
+| CHANGELOG.md | 3502 | 72ef4a08556e844d |
+| CHANGELOG.zh-CN.md | 3341 | 00f73033d310f4e3 |
 | CONTRIBUTING.md | 2482 | 35fcddd94d369bd1 |
 | DECISIONS.md | 16860 | 00c9ce3183a6173d |
 | LICENSE | 34674 | fb981668c18a279e |
 | LindyAssistant/LEARNING_GUIDE.md | 12425 | b9cffbe061f45535 |
 | LindyAssistant/LEARNING_GUIDE.zh-CN.md | 30730 | 72784d46bbb35eea |
-| LindyAssistant/SKILL.md | 9055 | c9ece7e8acfb2a41 |
+| LindyAssistant/SKILL.md | 9809 | 31619b78e090bd91 |
 | LindyAssistant/run_lindy.py | 551 | 673fccb3939b4bc3 |
 | PROGRESS.md | 3825 | 14261c55940b3c39 |
 | PROJECT_CHARTER.md | 8064 | da42e23f0cd2b78f |
-| README.md | 20005 | ab34edddedd4df7d |
-| README.zh-CN.md | 19510 | 7a2bde9b371ea6c0 |
+| README.md | 21751 | 1a815a75affd7348 |
+| README.zh-CN.md | 21208 | d9d23f3a571f568b |
 | SECURITY.md | 1800 | 34ca95748c6b5000 |
 | THIRD_PARTY_NOTICES.md | 2773 | 60ea3523a9065cfd |
 | config.example.json | 309 | a28499c0092e23d3 |
@@ -36,8 +36,8 @@
 | docs/CHANGELOG.zh-CN.md | 30937 | 08f6e85d3903e92e |
 | docs/CLI-REFERENCE.md | 30752 | f276ba945836b0be |
 | docs/CLI-REFERENCE.zh-CN.md | 33253 | 7793936fb904b93d |
-| docs/EXTENDING-TOOLS.md | 4601 | 2053a64e92843478 |
-| docs/EXTENDING-TOOLS.zh-CN.md | 5577 | fbc34288ec0cb034 |
+| docs/EXTENDING-TOOLS.md | 5172 | e7af8750262f7cd9 |
+| docs/EXTENDING-TOOLS.zh-CN.md | 6143 | 043446cc1386dd33 |
 | docs/EXTERNAL-TOOLS.md | 6700 | db0b329af0ed34e9 |
 | docs/EXTERNAL-TOOLS.zh-CN.md | 8819 | 881118a624bc1d24 |
 | docs/FAQ.md | 3036 | 9218eca00cc597cf |
@@ -51,6 +51,8 @@
 | docs/MULTI-AGENT-AND-MIGRATION.zh-CN.md | 9508 | 3c67837d0e29de3b |
 | docs/OPEN-SOURCE-READINESS.md | 2790 | 41d6298f5b3a1cdc |
 | docs/OPEN-SOURCE-READINESS.zh-CN.md | 3048 | d9f3ea9e471dd374 |
+| docs/OPENBAR-BARS.md | 4869 | 974e61e9cff6b48a |
+| docs/OPENBAR-BARS.zh-CN.md | 5083 | 94ea91ecbc1a6f88 |
 | docs/PERMISSIONS.md | 7279 | 82942996dda79d71 |
 | docs/PERMISSIONS.zh-CN.md | 6925 | 2be6ef23f7393c84 |
 | docs/PRIVACY-AND-SECURITY.md | 4659 | 78b20bfb923ed910 |
@@ -71,6 +73,8 @@
 | docs/TROUBLESHOOTING.zh-CN.md | 6487 | e854932471d6fc23 |
 | docs/USER-GUIDE.md | 14443 | 8604aa335999728b |
 | docs/USER-GUIDE.zh-CN.md | 20641 | b7f450d67289326e |
+| docs/WINDOW-CAPTURE.md | 7428 | 659d02ee591110b7 |
+| docs/WINDOW-CAPTURE.zh-CN.md | 7403 | b6762dde40bb3768 |
 | docs/assets/banner.jpg | 239087 | 7888c3626af45e85 |
 | docs/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
 | docs/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
@@ -87,7 +91,7 @@
 | examples/demo_garden_en/rules.json | 114 | 8f92e567829463ec |
 | install.ps1 | 342 | 4d099be758fd8362 |
 | install.sh | 119 | 021b7ce420f30640 |
-| lindy_assistant/__init__.py | 144 | a3cfb1529f016ab2 |
+| lindy_assistant/__init__.py | 145 | 57aa8c070cce2479 |
 | lindy_assistant/__main__.py | 212272 | 573c8492f2d54b32 |
 | lindy_assistant/adapters/__init__.py | 52 | cc6f9ca01266af0b |
 | lindy_assistant/adapters/quickkv.py | 6383 | 9caf25877fa82ffd |
@@ -97,7 +101,7 @@
 | lindy_assistant/checkpoints.py | 13537 | 562c051c6beae62b |
 | lindy_assistant/cues.py | 20079 | 4941fd4bfb1f1e5d |
 | lindy_assistant/discovery.py | 5915 | 11929c1829ab4e2f |
-| lindy_assistant/evolution.py | 37348 | d16ef9c82c214b47 |
+| lindy_assistant/evolution.py | 38294 | 3cbe079e8e1acfbc |
 | lindy_assistant/fingerprint.py | 1837 | a9c69ec92e604aef |
 | lindy_assistant/fsutil.py | 5255 | 4ecab16e5b651105 |
 | lindy_assistant/graphs.py | 23564 | e74c8fb7d6e19072 |
@@ -141,13 +145,14 @@
 | tests/test_cross_platform_v071.py | 9477 | e04a695a33b1a7d4 |
 | tests/test_dialogue_memory.py | 10637 | 27440ca9eb938f4a |
 | tests/test_en_abbrev_and_governance.py | 5226 | 3c8f9ba7fd50fff5 |
-| tests/test_evolution_nav_boundary.py | 37608 | e153e94fe13f455d |
+| tests/test_evolution_nav_boundary.py | 38250 | 8b5adf92995c8018 |
 | tests/test_final_patch_v0334.py | 18834 | 306639fb67e686b7 |
 | tests/test_gen2_wp1_wp4_semantic.py | 19414 | 67c7bb3e54c3675b |
 | tests/test_graph_signature_large.py | 13972 | a1080b5a848b76b3 |
 | tests/test_i18n_v040.py | 7495 | 2e149ca41b6a3727 |
 | tests/test_knowledge_continuity.py | 15065 | 7cd56c8813a7d286 |
 | tests/test_knowledge_reliability_v041.py | 25917 | 361e70f868f4ae63 |
+| tests/test_openbar_bars.py | 13589 | dc3930dc7c9bf0cb |
 | tests/test_p0_enhanced.py | 12739 | 7b66ca1c90643ec6 |
 | tests/test_p0_loop.py | 8469 | 550ce96455b79be9 |
 | tests/test_p1.py | 8138 | e043c560ec444a11 |
@@ -196,6 +201,14 @@
 | tests/test_v080_structured.py | 32958 | f9915cd780651a06 |
 | tests/test_visual_evidence_and_mass_missing.py | 22874 | d06c2fe8e4599290 |
 | tests/test_visual_evidence_consistency.py | 19718 | cc339a9feb692ae5 |
+| tests/test_window_capture.py | 16098 | 4898beec47b2003b |
+| tools/openbar_bars.py | 32611 | dc3d04fa3cf74d08 |
+| tools/window_capture/__init__.py | 119 | edba909bfde95be3 |
+| tools/window_capture/__main__.py | 173 | b9a63dc5d450b020 |
+| tools/window_capture/cli.py | 17250 | f5f4e0e904122d5b |
+| tools/window_capture/image_ops.py | 16827 | 23d7574f94a69388 |
+| tools/window_capture/openbar.py | 5310 | 321c27dbb06eed75 |
+| tools/window_capture/win_capture.py | 28083 | 5cf79c38455c3004 |
 | website/README.md | 2346 | 8ddccb76c01d8dcd |
 | website/assets/case-en.jpg | 169653 | 5640aa7a3c5e9a78 |
 | website/assets/case-zh-CN.jpg | 177864 | f3dfd6e3746655e6 |
@@ -210,7 +223,7 @@
 | website/assets/research.webp | 80122 | 3c187815c6b41c74 |
 | website/build.py | 32042 | 24b6dcb56f935a85 |
 | website/src/app.js | 15913 | 2e0564c52c2c2042 |
-| website/src/content/en.json | 40758 | f3336ad47b640de2 |
-| website/src/content/zh-CN.json | 39241 | 839ada8f4dd51da4 |
+| website/src/content/en.json | 41414 | 792abf6d08253fe5 |
+| website/src/content/zh-CN.json | 39831 | e071af0113606964 |
 | website/src/styles.css | 46627 | d99e8bdf4811a679 |
 | website/src/template.html | 23945 | 1759c2eba2e27d89 |

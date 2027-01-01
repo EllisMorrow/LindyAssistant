@@ -5,7 +5,7 @@ license: GPL-3.0-only
 compatibility: Requires Python 3.10+ (stdlib + built-in sqlite3) and the companion run_lindy.py + lindy_assistant/ package in the same repository.
 metadata:
   author: EllisMorrow
-  version: "0.9.0"
+  version: "0.10.0"
   homepage: https://github.com/EllisMorrow/LindyAssistant
 ---
 
@@ -26,6 +26,7 @@ metadata:
 | What changed / health preview · 查改动/扫描体检 | `scan --preview [--details] --json` (strictly read-only admission health check) · `scan --json` (`--force-recheck` / `--recheck-images` for subtle same-size replacements). |
 | Learn / study batch / check gaps · 批量学习/深入研究/查增量 | `scan --json` (first session turn only) → **1 call**: `read-batch --pages <P...> --mode overview\|focused\|deep\|incremental --expand --resolve-aliases --compact [--goal <G>] [--query <Q>] [--force-full \| --coverage-status] [--max-chars <N> --cursor <C>] [--read-only] --json`. Dedupes shared blocks (keeping `usage_contexts`), emits `evidence_pack`, resolves aliases, reuses `image_status` (flags `reverify_image_relation` when text changes), warns on `skip_warning` / `recheck_required`. |
 | Single page / alias / tag / context · 读单页/查别名/标签/上下文 | `read --page <P> --compact [--outline \| --no-expand --offset <N> --limit-chars <M>] [--read-only]` · `index-query --read-only --compact --target <NAME> [--include-backlinks]` / `--tag <T> [--include-children]` / `--mentions <Q>` / `--insights` / `--context --page <P> [--line N\|--block-id ID]` · `cue-list --id <FULL_ID> [--include-stale]`. |
+| View live desktop window / chart · 看盘面/读取当前窗口 | **Visual-first** (skip DB `scan`, recall, help checks, and chart APIs when vision suffices; check `<DATA_ROOT>/USER_TOOLS.md` if present): `python "<REPO_ROOT>/tools/window_capture/cli.py" capture --app openbar\|window --mode standard\|hd\|region --json` → read returned image path once. For chart-only authorization, pass `--privacy-profile chart-only` with `--region`/`--mask`/`--privacy-config` (never assume masks auto-detect all sensitive UI). **Optional exact bars** (only when numbers/stats/verification are requested; replay-safe): `tools/openbar_bars.py`. See [../docs/WINDOW-CAPTURE.md](../docs/WINDOW-CAPTURE.md) · [../docs/OPENBAR-BARS.md](../docs/OPENBAR-BARS.md). |
 | Save / correct / retract memory · 保存/纠正/撤回 | Dedupe via `recall --include-candidates` first. `ingest`/`correct` (`--source-page` or `--dialogue-source`). Revise or `retract --id <FULL_ID> --expected-rev <N> --reason ...` requires full 36-char UUID + latest `--expected-rev <N>` from `recall --id`. |
 | Setup / graph / index auth / semantic / backup · 配置/授权/语义/备份 | See [CLI-REFERENCE.md](../docs/CLI-REFERENCE.md): `status`, `doctor`, `graph-list\|add\|default\|relocate` (never blind `--force`), `rules-show\|set`, `index-auth` (**all new grants default off; ask user first**), `index-build\|status`, `semantic-status\|install --approve-download\|decline\|idle\|unload` (**ask with model name/size/deps/source first**), `backup-*`, `tool-*`. |
 | Unrelated chat | Answer directly; do not touch the DB. |
