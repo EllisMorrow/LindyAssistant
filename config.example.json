@@ -7,5 +7,14 @@
   "quickkv_exe": "<QUICKKV_EXE>",
   "query_aliases": {
     "例词": ["同义词1", "同义词2"]
+  },
+  "priority_prefs": {
+    "markers": {},
+    "item_priorities": {},
+    "review_only_tags": [],
+    "inherit_parent_weight": 0.2,
+    "max_boost": 1.0,
+    "hub_degree_threshold": 0,
+    "exclude_title_prefixes": []
   }
 }

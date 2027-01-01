@@ -15,7 +15,7 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.10.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.10.0)
+[![版本](https://img.shields.io/badge/version-v0.11.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.11.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
@@ -146,9 +146,17 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.10.0`）与适用场景
+## 核心能力（`v0.11.0`）与适用场景
 
-**v0.10.0 核心更新 —— 可选外置视觉捕获与 OpenBar 只读行情精简**：
+**v0.11.0 核心更新 —— 个人知识关联与运用能力增强**：
+
+- **极简领域知识地图与方法提示**：按需取得某领域的主干、有效纠偏、未核实缺口，以及基于用户明确依据提炼的 `when`/`limit` 适用提示（排除 AI 候选推断）。
+- **原始笔记背景与跨来源关联**：按需继承大纲父级/标题路径与实时鉴权 1 跳邻居，并通过带方向语义的显式概念关联（如前提、限制、反例、修正）打通对话经验与笔记知识。
+- **可选优先级与候选标记发现**：提供只读的候选标记/标签发现，并支持用户确认后的块级、标签与条目级有界优先级配置（保留相关性与人工纠偏置顶，不硬编码私人符号，避免 AI 自强化循环）。
+- **关联总预算与持久化安全**：跨条目共享邻居自动去重并受单请求总字符上限约束；概念关联纳入备份与恢复，遇损坏或图谱不匹配拒绝静默覆盖。
+- **跨领域与轻量化**：适用于软件工程、学习、研究与日常经验管理，保持 `schema v11` 与零新增强制依赖。文档：[学习指南](LindyAssistant/LEARNING_GUIDE.zh-CN.md) · [命令参考](docs/CLI-REFERENCE.zh-CN.md) · [架构说明](docs/ARCHITECTURE.zh-CN.md)。
+
+**上一版重点（v0.10.0 —— 可选外置视觉捕获与 OpenBar 只读行情精简）**：
 
 - **可选 Windows 后台窗口捕获（`tools/window_capture/cli.py`）**：零 pip 依赖（Win32 `PrintWindow` + 系统内置 `gdiplus.dll`），支持一次捕获 OpenBar 等多周期窗口的单张合图（`standard` 1920 PNG、`hd` 2560 PNG、`raw` 与原始像素 `region` 裁剪）；默认精简返回（约 303 字符，`--verbose` 约 931 字符），支持本机隐私遮挡（`--mask` / `--privacy-config`）与 fail-closed 的 `--privacy-profile chart-only`。不修改 OpenBar、不依赖行情 API、禁回退全桌面截屏。
 - **视觉优先路由**：`SKILL.md` 极简路由让日常看盘直达“一次截图→读图”，避免无关知识库 `scan`、召回或 API 调用。

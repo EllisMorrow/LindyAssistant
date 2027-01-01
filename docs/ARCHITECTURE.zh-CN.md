@@ -28,6 +28,7 @@
 | `lindy_assistant/images.py` | 纯标准库已学习图片证据追踪：安全相对路径、引用校验、流式 SHA-256、去重缓存（不缓存单条判定结论）与变更/缺失暂停恢复 |
 | `lindy_assistant/knowledge.py` | 知识入库、单 `primary` + 多角色补充证据（`supporting`/`condition`/`exception`/`case`）、实时新鲜度与权限校验、乐观锁修订、人工纠正保护、派生 Markdown 渲染、表达层精简召回与通用加权排序 |
 | `lindy_assistant/evolution.py` | 纯标准库主题语义导航（`recall --nav`/`--overview --topic`）、有界实时鉴权双向演变链追溯（`--trace-chain`）、独立只读历史回查（`--include-superseded`）与三层主题级学习边界（`evidence`/`gaps`/`understanding: unverified_by_program`），零新增数据库表 |
+| `lindy_assistant/context_links.py` | 按需上下文召回（`--with-context`、`--brief`）、动态 Hub 过滤的 1 跳 `relation_index` 桥接（兼容 Logseq `parent_line_no` 与 Markdown `heading_path`）、旁路 `concept_links`（`<data_root>/concept_links/<graph_id>.json`）及可选领域无关 `priority_prefs` 微调排序；零 DB schema 升级（`v11`） |
 | `lindy_assistant/checkpoints.py` | 跨 Agent 轻量任务检查点（`task-save`/`task-list`/`task-show`）、`--expected-rev` 乐观锁与过期/撤权过滤 |
 | `lindy_assistant/backup.py` | WAL 安全备份导出、SHA-256 校验与空目录安全恢复（恢复后默认标记图谱 `binding_verified: false`） |
 | `lindy_assistant/discovery.py` | 基于核心笔记的多维关联发现（复用 `PageIndex`，不回显 `exclude`） |

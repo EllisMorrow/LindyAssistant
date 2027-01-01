@@ -2,6 +2,16 @@
 
 # Changelog
 
+## v0.11.0
+
+- **Personal Knowledge Association & Application** (cross-domain, cross-agent, pure Python stdlib, `schema v11` unchanged, zero new mandatory dependencies).
+- Added opt-in context enrichment (`recall --id <ID...> --with-context [--max-neighbors 5] [--max-context-chars 1600]`): inherits Logseq/Tine outline parents (`parent_line_no` + `src_line`/`src_block_id`) and Markdown `heading_path`, returns live-authorized 1-hop neighbors with adaptive hub filtering, honestly falls back on large pages without block IDs (`page_only_no_block_id`), deduplicates shared neighbors across items, and reports `base_chars`, `context_chars`, `returned_chars_total`, and `context_truncated` inside `budget`.
+- Added ultra-compact domain map & actionable user thinking anchors (`recall --topic <T> --nav --brief`): separates `knowledge_map` (`trunks`/`corrections`/`gaps`) from `thinking_anchors` enriched with verified `when`/`limit`/`how` clauses (excludes AI candidate inferences; single-pass link loading).
+- Added cross-source concept links sidecar (`<data_root>/concept_links/<graph_id>.json`) with `link-set`, `link-list`, and `link-remove` CLI commands, directional incoming role views (`rel_view`, e.g., `counterexample_of`, `limit_of`, `correction_of`), live bidirectional permission checks, corrupt/mismatched `graph_id` overwrite refusal, and full `backup.py` export/verify/restore support (backward-compatible with older backups).
+- Added optional, domain-neutral `priority_prefs` (`item_priorities`, direct authorized `source_block` markers, block `tags`, damped immediate parent marker, neutral review-only tags, bounded re-ranking with `manual_correction` supremacy, and pre-truncation pool) plus read-only on-demand `priority-discover` candidate marker scanning (never writes weights automatically).
+- Added conservative, non-self-reinforcing structural importance hints (excludes retracted/stale/superseded/revoked items, ignores retrieval counts/recency/`ai_candidate` links, and collapses unverified `__dialogue__` links into a single conservative bucket).
+- Tightened `LindyAssistant/SKILL.md` routing and stop discipline, and added `LEARNING_GUIDE` §13 (observable `phenomenon_cue` quality, optional research-process notes, six-dimension importance discipline, and grounded pushback).
+
 ## v0.10.0
 
 - Added optional, zero-dependency Windows background window capture CLI (`tools/window_capture/cli.py`, Win32 `PrintWindow` + built-in `gdiplus.dll`) supporting single-shot multi-pane OpenBar composite screenshots (`standard` 1920 PNG, `hd` 2560 PNG, `raw`, and native-pixel `region` crop) without changing focus, cursor, clipboard, or window state. No desktop-capture fallback; returns `platform_unsupported` on non-Windows hosts.
