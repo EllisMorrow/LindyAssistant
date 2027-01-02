@@ -148,16 +148,30 @@ def probe_tools(
                     elif qres.data and isinstance(qres.data.get("data"), dict):
                         note = f"mode={qres.data.get('mode')};version={qres.data['data'].get('version')}"
             elif tool == "tine":
-                if tine_doctor_graph is not None and tine_doctor_graph.is_dir():
-                    tres = tine_adapter.doctor(p, tine_doctor_graph, timeout_seconds=4.0)
-                    functional = tres.ok
-                    if not tres.ok:
-                        note = tres.warning or f"rc={tres.returncode}"
-                else:
-                    tres = tine_adapter.run_tine_cmd(p, ["--help"], timeout_seconds=4.0)
-                    functional = tres.ok
-                    if not tres.ok:
-                        note = tres.warning or f"rc={tres.returncode}"
+                tcap = tine_adapter.probe_capabilities(
+                    p,
+                    tine_doctor_graph if (tine_doctor_graph is not None and tine_doctor_graph.is_dir()) else None,
+                    timeout_seconds=4.0,
+                )
+                functional = bool(tcap.get("functional"))
+                note = str(tcap["note"]) if tcap.get("note") else None
+                results[tool] = {
+                    "configured": True,
+                    "path_exists": exists,
+                    "executable": executable,
+                    "functional": functional,
+                    "available": functional,
+                    "check_level": "deep",
+                    "capabilities": {
+                        "version_ok": tcap.get("version_ok"),
+                        "version": tcap.get("version"),
+                        "doctor_status": tcap.get("doctor_status"),
+                        "refs_ok": tcap.get("refs_ok"),
+                        "read_available": tcap.get("read_available"),
+                    },
+                    **({"note": note} if note else {}),
+                }
+                continue
             elif tool == "caelune":
                 functional = None
                 note = "mcp_server_binary_present_not_started"

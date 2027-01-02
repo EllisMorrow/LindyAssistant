@@ -60,7 +60,7 @@ Before calling any external tool, the host agent must:
 
 | Note Layout | Supported | Limits |
 |---|---|---|
-| **Logseq / Tine graph** | Subdir page locator, ambiguous-page block, `[[Page]]` links, `id::` block UUIDs, block refs/embeds, Logseq image paths | Read-only CLI/file access; desktop handle inheritance may trigger `tine-doctor` 5s timeout |
+| **Logseq / Tine graph** | Subdir page locator, ambiguous-page block, `[[Page]]` links, `id::` block UUIDs, block refs/embeds, Logseq image paths | Read-only CLI/file access; desktop handle inheritance may trigger `tine-doctor` 5s timeout (`status --deep` performs layered `--version` + `doctor` + lightweight `refs` capability probe and reports `tine.cli/1` fallback `source_status` cleanly) |
 | **Plain Markdown (inside a graph)** | Only `.md` files under `<GRAPH_DIR>/pages/` or `<GRAPH_DIR>/journals/` (nested subdirs, spaces, non-ASCII names, headings, standard Markdown images, content fingerprints) | Flat arbitrary folders (e.g., `Notes/`) are not supported; never invent `--source-block-id` without Logseq UUIDs |
 | **External PDFs / papers / web pages** | Search/read via external tools like Caelune-MCP within authorized scope | Storage still requires a valid graph source page; `external_reference` cannot bind standalone external files |
 

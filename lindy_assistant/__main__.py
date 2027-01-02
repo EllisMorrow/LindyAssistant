@@ -87,9 +87,22 @@ from .parser import (
     extract_outline_summary,
     parse_graph,
     parse_markdown_outline,
+    summarize_warnings,
     validate_graph_dir,
 )
-from .paths import REPO_ROOT, ensure_dirs, ensure_instance_id, inspect_env_state, resolve_paths
+from .paths import (
+    REPO_ROOT,
+    ensure_dirs,
+    ensure_instance_id,
+    inspect_env_state,
+    load_vault_registry,
+    read_instance_id,
+    remove_vault_alias,
+    resolve_paths,
+    resolve_vault_alias,
+    save_vault_alias,
+    validate_instance_isolation,
+)
 from .resume import build_1hop_relations, build_dynamic_resume
 from .search_index import count_fts_rows_readonly, is_fts5_available, rebuild_fts_index
 from .semantic import (
@@ -521,11 +534,29 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
+_WRITE_COMMANDS = frozenset({
+    "graph-add", "graph-default", "graph-relocate", "graph-remove",
+    "rules-set", "scan", "ingest", "correct", "retract",
+    "cue-set", "link-set", "link-remove", "index-rebuild", "index-build",
+    "index-auth", "index-prefer", "task-save", "backup-restore",
+    "tool-set", "semantic-install", "semantic-import", "semantic-switch",
+    "semantic-remove", "semantic-idle", "semantic-rebuild", "semantic-decline",
+    "vault-add", "vault-init", "vault-remove", "backup-export",
+    "llm-configure", "llm-mode", "llm-enable", "llm-disable", "llm-remove",
+    "structured-config", "structured-refresh",
+})
+
+
 def _main_impl(argv: list[str] | None = None) -> int:
-    # Extract optional global --lang flag early without breaking existing subcommand parsers.
+    # Extract optional global --lang / multi-vault guard flags early without breaking subcommand parsers.
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     cleaned_argv: list[str] = []
     explicit_lang: str | None = None
+    explicit_vault: str | None = None
+    expect_instance: str | None = os.environ.get("LINDY_EXPECT_INSTANCE", "").strip() or None
+    no_create: bool = False
+    session_ro: bool = os.environ.get("LINDY_SESSION_RO", "").strip() in ("1", "true", "yes")
+    explicit_data_root_tok: str | None = None
     idx = 0
     while idx < len(raw_argv):
         tok = raw_argv[idx]
@@ -537,11 +568,52 @@ def _main_impl(argv: list[str] | None = None) -> int:
             explicit_lang = tok.split("=", 1)[1]
             idx += 1
             continue
+        if tok == "--vault" and idx + 1 < len(raw_argv):
+            explicit_vault = raw_argv[idx + 1]
+            idx += 2
+            continue
+        if tok.startswith("--vault="):
+            explicit_vault = tok.split("=", 1)[1]
+            idx += 1
+            continue
+        if tok == "--expect-instance" and idx + 1 < len(raw_argv):
+            expect_instance = raw_argv[idx + 1]
+            idx += 2
+            continue
+        if tok.startswith("--expect-instance="):
+            expect_instance = tok.split("=", 1)[1]
+            idx += 1
+            continue
+        if tok == "--no-create":
+            no_create = True
+            idx += 1
+            continue
+        if tok == "--session-readonly":
+            session_ro = True
+            idx += 1
+            continue
+        if tok == "--data-root" and idx + 1 < len(raw_argv):
+            explicit_data_root_tok = raw_argv[idx + 1]
+        elif tok.startswith("--data-root="):
+            explicit_data_root_tok = tok.split("=", 1)[1]
         cleaned_argv.append(tok)
         idx += 1
     if explicit_lang:
         os.environ["LINDY_LANG"] = detect_lang(explicit_lang)
     argv = cleaned_argv
+
+    # Resolve --vault alias into explicit --data-root (fail closed on unknown alias; never fall back to default!).
+    if explicit_vault is not None:
+        if explicit_data_root_tok is not None:
+            print(json.dumps({"ok": False, "status": "conflicting_args", "error": "cannot_combine_vault_and_data_root"}, ensure_ascii=False))
+            return 2
+        v_path = resolve_vault_alias(explicit_vault)
+        if v_path is None:
+            print(json.dumps({"ok": False, "status": "not_found", "error": "vault_alias_not_found"}, ensure_ascii=False))
+            return 2
+        explicit_data_root_tok = str(v_path)
+        argv = list(argv) + ["--data-root", str(v_path)]
+        no_create = True
     parser = argparse.ArgumentParser(prog="lindy_assistant", description=_t("cli_description"))
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -549,10 +621,106 @@ def _main_impl(argv: list[str] | None = None) -> int:
         p.add_argument("--data-root", default=None)
         p.add_argument("--trial", action="store_true")
 
+    # v0.13.0: Multi-vault alias & instance management (switch vs explicit init)
+    p_vlist = sub.add_parser("vault-list")
+    p_vlist.add_argument("--json", action="store_true")
+
+    p_vshow = sub.add_parser("vault-show")
+    _add_data_args(p_vshow)
+    p_vshow.add_argument("--json", action="store_true")
+
+    p_vadd = sub.add_parser("vault-add")
+    p_vadd.add_argument("--alias", required=True)
+    p_vadd.add_argument("--path", required=True)
+    p_vadd.add_argument("--json", action="store_true")
+
+    p_vinit = sub.add_parser("vault-init")
+    p_vinit.add_argument("--path", required=True)
+    p_vinit.add_argument("--alias", default=None)
+    p_vinit.add_argument("--json", action="store_true")
+
+    p_vrm = sub.add_parser("vault-remove")
+    p_vrm.add_argument("--alias", required=True)
+    p_vrm.add_argument("--json", action="store_true")
+
+    # v0.13.0: Optional, default-OFF, loopback-only OpenAI-compatible local LLM helper
+    p_llm_st = sub.add_parser("llm-status")
+    _add_data_args(p_llm_st)
+    p_llm_st.add_argument("--json", action="store_true")
+
+    p_llm_cfg = sub.add_parser("llm-configure")
+    p_llm_cfg.add_argument("--base-url", required=True)
+    p_llm_cfg.add_argument("--model", required=True)
+    p_llm_cfg.add_argument("--api-key-env", default="", help="Environment variable name holding the key (never pass raw keys).")
+    p_llm_cfg.add_argument("--timeout", type=float, default=45.0)
+    p_llm_cfg.add_argument("--max-tokens", type=int, default=2048)
+    p_llm_cfg.add_argument("--enable", action="store_true")
+    p_llm_cfg.add_argument("--mode", choices=["off", "on_demand", "smart"], default=None)
+    _add_data_args(p_llm_cfg)
+    p_llm_cfg.add_argument("--json", action="store_true")
+
+    p_llm_mode = sub.add_parser("llm-mode")
+    p_llm_mode.add_argument("--mode", required=True, choices=["off", "on_demand", "smart"])
+    _add_data_args(p_llm_mode)
+    p_llm_mode.add_argument("--json", action="store_true")
+
+    p_llm_en = sub.add_parser("llm-enable")
+    _add_data_args(p_llm_en)
+    p_llm_en.add_argument("--json", action="store_true")
+
+    p_llm_dis = sub.add_parser("llm-disable")
+    _add_data_args(p_llm_dis)
+    p_llm_dis.add_argument("--json", action="store_true")
+
+    p_llm_rm = sub.add_parser("llm-remove")
+    _add_data_args(p_llm_rm)
+    p_llm_rm.add_argument("--json", action="store_true")
+
+    p_llm_pr = sub.add_parser("llm-probe")
+    _add_data_args(p_llm_pr)
+    p_llm_pr.add_argument("--json", action="store_true")
+
+    p_llm_rr = sub.add_parser("llm-rerank")
+    p_llm_rr.add_argument("--query", required=True)
+    p_llm_rr.add_argument("--candidates-json", default=None)
+    p_llm_rr.add_argument("--candidates-file", default=None)
+    p_llm_rr.add_argument("--offset", type=int, default=0)
+    p_llm_rr.add_argument("--batch-size", type=int, default=50)
+    p_llm_rr.add_argument("--max-batches", type=int, default=4)
+    _add_data_args(p_llm_rr)
+    p_llm_rr.add_argument("--json", action="store_true")
+
+    p_llm_cl = sub.add_parser("llm-classify")
+    p_llm_cl.add_argument("--candidates-json", default=None)
+    p_llm_cl.add_argument("--candidates-file", default=None)
+    p_llm_cl.add_argument("--offset", type=int, default=0)
+    p_llm_cl.add_argument("--batch-size", type=int, default=50)
+    p_llm_cl.add_argument("--max-batches", type=int, default=4)
+    _add_data_args(p_llm_cl)
+    p_llm_cl.add_argument("--json", action="store_true")
+
     p_status = sub.add_parser("status")
     _add_data_args(p_status)
     p_status.add_argument("--deep", action="store_true")
+    p_status.add_argument("--summary", action="store_true", help="Compact ~100-200 token chat summary via unified runtime status.")
+    p_status.add_argument("--graph", default=None)
     p_status.add_argument("--json", action="store_true")
+
+    p_dash = sub.add_parser("dashboard", help="Generate single-file local HTML control panel (no server, no CDN).")
+    p_dash.add_argument("--graph", default=None)
+    p_dash.add_argument("--out", default=None, help="Explicit output HTML path outside repo.")
+    p_dash.add_argument("--open", action="store_true", help="Open generated HTML in the default browser via file:// URI.")
+    p_dash.add_argument("--deep", action="store_true", help="Run deep external tool capability probes.")
+    p_dash.add_argument("--text", action="store_true", help="Print compact text summary instead of writing HTML.")
+    _add_data_args(p_dash)
+    p_dash.add_argument("--json", action="store_true")
+
+    p_rcalls = sub.add_parser("runtime-calls", help="Read or toggle optional privacy-safe per-instance invocation log (default OFF).")
+    p_rcalls.add_argument("--limit", type=int, default=40)
+    p_rcalls.add_argument("--enable", action="store_true")
+    p_rcalls.add_argument("--disable", action="store_true")
+    _add_data_args(p_rcalls)
+    p_rcalls.add_argument("--json", action="store_true")
 
     p_doctor = sub.add_parser("doctor")
     _add_data_args(p_doctor)
@@ -634,7 +802,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
 
     p_read = sub.add_parser("read")
     p_read.add_argument("--graph", default=None)
-    p_read.add_argument("--page", required=True)
+    p_read.add_argument("--page", default="", help="Page name to read (optional when --block-id is passed).")
+    p_read.add_argument("--block-id", default=None, help="Directly read an authorized block UUID and its subtree.")
     p_read.add_argument("--rules", default=None)
     _add_data_args(p_read)
     p_read.add_argument("--reader", choices=["auto", "markdown", "tine"], default="auto")
@@ -646,6 +815,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_read.add_argument("--offset", type=int, default=0)
     p_read.add_argument("--limit-chars", type=int, default=0)
     p_read.add_argument("--compact", action="store_true", help="Compact AI-friendly output omitting empty defaults.")
+    p_read.add_argument("--all-warnings", action="store_true", help="Return full uncollapsed warnings list even under --compact.")
     p_read.add_argument("--json", action="store_true")
 
     p_rbatch = sub.add_parser("read-batch")
@@ -781,6 +951,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--max-hops", dest="max_hops", type=int, default=10, help="Max hop depth per direction for --trace-chain (1-25, default 10).")
     p_rec.add_argument("--include-superseded", dest="include_superseded", action="store_true", help="Include authorized superseded history in a separate read-only `superseded` partition.")
     p_rec.add_argument("--semantic", default="auto", choices=["auto", "on", "off"], help="Optional offline semantic hybrid fusion (never downloads implicitly).")
+    p_rec.add_argument("--local-filter", default="auto", choices=["off", "auto", "on"], help="Optional in-process local LLM evidence filtering (auto triggers only in smart mode).")
     _add_data_args(p_rec)
     p_rec.add_argument("--json", action="store_true")
 
@@ -939,6 +1110,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_iqry.add_argument("--include-neighbors", action="store_true")
     p_iqry.add_argument("--max-chars", type=int, default=1800)
     p_iqry.add_argument("--limit", type=int, default=30)
+    p_iqry.add_argument("--offset", type=int, default=0, help="Pagination offset for virtual concept backlinks.")
     p_iqry.add_argument("--rules", default=None)
     p_iqry.add_argument("--read-only", action="store_true", help="Disable auto incremental refresh on this query.")
     p_iqry.add_argument("--compact", action="store_true", help="Compact AI-friendly output omitting empty defaults.")
@@ -1052,11 +1224,311 @@ def _main_impl(argv: list[str] | None = None) -> int:
     register_structured_subparsers(sub)
 
     args = parser.parse_args(argv)
+
+    # v0.13.0: Session-level read-only enforcement (blocks write commands across core & structured extensions).
+    _ro_blocked = (
+        args.cmd in _WRITE_COMMANDS
+        or ("capture" in args.cmd or "write" in args.cmd or "set" in args.cmd or "init" in args.cmd)
+        or (args.cmd == "structured-research" and (bool(getattr(args, "save_study", None)) or bool(getattr(args, "refresh", False))))
+        or (args.cmd == "structured-evidence" and getattr(args, "action", "") != "list")
+        or (args.cmd == "structured-cache" and getattr(args, "action", "") != "status")
+        or (args.cmd == "structured-backup" and getattr(args, "action", "") != "verify")
+        or (args.cmd == "runtime-calls" and (bool(getattr(args, "enable", False)) or bool(getattr(args, "disable", False))))
+    )
+    if session_ro and _ro_blocked:
+        print(json.dumps({"ok": False, "status": "session_readonly", "error": "session_readonly_mode", "cmd": args.cmd}, ensure_ascii=False))
+        return 2
+    if session_ro and hasattr(args, "read_only"):
+        args.read_only = True
+
+    # v0.13.0: Multi-vault isolation guard (prevents missing dir creation, graph-dir misuse, cache collisions & instance mismatch).
+    if args.cmd not in ("vault-list", "vault-add", "vault-init", "vault-remove", "tine-doctor") and (
+        explicit_data_root_tok is not None or expect_instance is not None or no_create or os.environ.get("LINDY_DATA_ROOT", "").strip()
+    ):
+        _dr_arg = getattr(args, "data_root", None)
+        _tr_arg = bool(getattr(args, "trial", False))
+        try:
+            _chk_paths = resolve_paths(_dr_arg, trial=_tr_arg)
+            _ok_iso, _iso_err = validate_instance_isolation(
+                _chk_paths,
+                expected_instance=expect_instance,
+                no_create=no_create,
+                data_root_explicit=(_dr_arg is not None or bool(os.environ.get("LINDY_DATA_ROOT", "").strip())),
+            )
+        except ValueError as _iso_exc:
+            print(json.dumps({"ok": False, "status": "invalid_data_root", "error": str(_iso_exc)}, ensure_ascii=False))
+            return 2
+        if not _ok_iso:
+            print(json.dumps({"ok": False, "status": _iso_err, "error": _iso_err}, ensure_ascii=False))
+            return 2
+
     if args.cmd in STRUCTURED_COMMANDS:
         return dispatch_structured_command(args)
 
+    # v0.13.0: Multi-vault alias & explicit init subcommands (never touch default bootstrap.json).
+    if args.cmd == "vault-list":
+        reg = load_vault_registry()
+        items_vl = []
+        for al, p_str in sorted(reg.items()):
+            vp = Path(p_str)
+            try:
+                _inst_vl = read_instance_id(resolve_paths(vp)) if vp.is_dir() else None
+            except ValueError:
+                _inst_vl = None
+            items_vl.append({
+                "alias": al,
+                "data_root": str(vp),
+                "exists": vp.is_dir(),
+                "initialized": (vp / "state.db").is_file() or (vp / "instance.json").is_file(),
+                "instance_id": _inst_vl,
+            })
+        print(json.dumps({"ok": True, "vaults": items_vl}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "vault-show":
+        _vs_paths = resolve_paths(args.data_root, trial=args.trial)
+        _vs_reg = load_vault_registry()
+        _vs_norm = os.path.normcase(str(_vs_paths.data_root.resolve()))
+        _vs_alias = next(
+            (k for k, v in _vs_reg.items() if os.path.normcase(str(Path(os.path.expandvars(v)).expanduser().resolve())) == _vs_norm),
+            None,
+        )
+        _vs_env = inspect_env_state(_vs_paths)
+        print(json.dumps({
+            "ok": True,
+            "alias": _vs_alias,
+            "data_root": str(_vs_paths.data_root),
+            "cache_root": str(_vs_paths.cache_root),
+            "instance_id": read_instance_id(_vs_paths),
+            "initialized": _vs_env["initialized"],
+            "env_state": _vs_env["env_state"],
+            "session_readonly": session_ro,
+            "source": "explicit_or_vault" if (args.data_root is not None) else ("env_LINDY_DATA_ROOT" if os.environ.get("LINDY_DATA_ROOT", "").strip() else "default_bootstrap"),
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "vault-add":
+        _va_p = Path(os.path.expandvars(args.path)).expanduser().resolve()
+        if not _va_p.is_dir():
+            print(json.dumps({"ok": False, "status": "not_found", "error": "vault_dir_not_found_use_vault_init_to_create"}, ensure_ascii=False))
+            return 2
+        _va_paths = resolve_paths(_va_p)
+        _va_ok, _va_err = validate_instance_isolation(_va_paths, no_create=True, data_root_explicit=True)
+        if not _va_ok:
+            print(json.dumps({"ok": False, "status": _va_err, "error": _va_err}, ensure_ascii=False))
+            return 2
+        ok_sa, info_sa = save_vault_alias(args.alias, _va_p)
+        print(json.dumps({"ok": ok_sa, **info_sa, "instance_id": read_instance_id(_va_paths)}, ensure_ascii=False, indent=2))
+        return 0 if ok_sa else 2
+
+    if args.cmd == "vault-init":
+        _vi_p = Path(os.path.expandvars(args.path)).expanduser().resolve()
+        try:
+            _vi_paths = resolve_paths(_vi_p)
+        except ValueError as _vi_exc:
+            print(json.dumps({"ok": False, "status": "invalid_data_root", "error": str(_vi_exc)}, ensure_ascii=False))
+            return 2
+        if (_vi_paths.data_root / "instance.json").is_file() or _vi_paths.state_db.exists():
+            print(json.dumps({"ok": False, "status": "vault_already_initialized", "error": "vault_already_initialized"}, ensure_ascii=False))
+            return 2
+        if _vi_paths.data_root.exists():
+            try:
+                _has_existing = any(_vi_paths.data_root.iterdir())
+            except OSError:
+                _has_existing = True
+            if _has_existing:
+                _vi_ok0, _vi_err0 = validate_instance_isolation(_vi_paths, no_create=False, data_root_explicit=True)
+                if not _vi_ok0:
+                    print(json.dumps({"ok": False, "status": _vi_err0, "error": _vi_err0}, ensure_ascii=False))
+                    return 2
+                print(json.dumps({"ok": False, "status": "vault_dir_not_empty", "error": "vault_dir_not_empty"}, ensure_ascii=False))
+                return 2
+        if args.alias is not None:
+            _al_clean = str(args.alias).strip()
+            if not _al_clean or "/" in _al_clean or "\\" in _al_clean or len(_al_clean) > 48:
+                print(json.dumps({"ok": False, "status": "invalid_vault_alias", "error": "invalid_vault_alias"}, ensure_ascii=False))
+                return 2
+        _vi_ok, _vi_err = validate_instance_isolation(_vi_paths, no_create=False, data_root_explicit=True)
+        if not _vi_ok:
+            print(json.dumps({"ok": False, "status": _vi_err, "error": _vi_err}, ensure_ascii=False))
+            return 2
+        ensure_dirs(_vi_paths)
+        _vi_inst = ensure_instance_id(_vi_paths)
+        _vi_out: dict[str, object] = {"ok": True, "data_root": str(_vi_paths.data_root), "cache_root": str(_vi_paths.cache_root), "instance_id": _vi_inst}
+        if args.alias:
+            ok_al, info_al = save_vault_alias(args.alias, _vi_paths.data_root)
+            if not ok_al:
+                print(json.dumps({"ok": False, **info_al}, ensure_ascii=False))
+                return 2
+            _vi_out["alias"] = args.alias
+        print(json.dumps(_vi_out, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "vault-remove":
+        removed = remove_vault_alias(args.alias)
+        print(json.dumps({"ok": removed, "alias": args.alias, "removed": removed}, ensure_ascii=False))
+        return 0 if removed else 4
+
+    # v0.13.0: Optional, default-OFF, loopback-only local LLM helper subcommands
+    if args.cmd in ("llm-status", "llm-configure", "llm-mode", "llm-enable", "llm-disable", "llm-remove", "llm-probe", "llm-rerank", "llm-classify"):
+        from .local_llm import (
+            classify_candidates,
+            load_llm_health,
+            load_local_llm_config,
+            probe_local_llm,
+            remove_local_llm_config,
+            rerank_evidence_ids,
+            save_local_llm_config,
+            set_local_llm_enabled,
+            set_local_llm_mode,
+        )
+
+        llm_paths = resolve_paths(args.data_root, trial=args.trial)
+        if args.cmd == "llm-status":
+            cfg_l = load_local_llm_config(llm_paths)
+            hl_l = load_llm_health(llm_paths)
+            print(json.dumps({"ok": True, **cfg_l, "health": hl_l}, ensure_ascii=False, indent=2))
+            return 0
+        if args.cmd == "llm-configure":
+            ok_lc, info_lc = save_local_llm_config(
+                llm_paths,
+                base_url=args.base_url,
+                model=args.model,
+                api_key_env=args.api_key_env,
+                enabled=bool(args.enable),
+                mode=args.mode,
+                timeout_s=float(args.timeout),
+                max_tokens=int(args.max_tokens),
+            )
+            print(json.dumps({"ok": ok_lc, **info_lc}, ensure_ascii=False, indent=2))
+            return 0 if ok_lc else 2
+        if args.cmd == "llm-mode":
+            ok_lm, info_lm = set_local_llm_mode(llm_paths, args.mode)
+            print(json.dumps({"ok": ok_lm, **info_lm}, ensure_ascii=False, indent=2))
+            return 0 if ok_lm else 2
+        if args.cmd in ("llm-enable", "llm-disable"):
+            ok_le, info_le = set_local_llm_enabled(llm_paths, args.cmd == "llm-enable")
+            print(json.dumps({"ok": ok_le, **info_le}, ensure_ascii=False, indent=2))
+            return 0 if ok_le else 2
+        if args.cmd == "llm-remove":
+            rem_llm = remove_local_llm_config(llm_paths)
+            print(json.dumps({"ok": True, "removed": rem_llm}, ensure_ascii=False))
+            return 0
+        if args.cmd == "llm-probe":
+            pr_llm = probe_local_llm(llm_paths, read_only=session_ro)
+            print(json.dumps(pr_llm, ensure_ascii=False, indent=2))
+            return 0 if pr_llm.get("ok") else 1
+
+        # llm-rerank / llm-classify accept already-authorized JSON candidates (ZERO silent 50-item truncation!).
+        raw_c_str: str | None = None
+        if args.candidates_file is not None:
+            try:
+                raw_c_str = Path(args.candidates_file).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                print(json.dumps({"ok": False, "error": f"invalid_candidates_file:{type(exc).__name__}"}, ensure_ascii=False))
+                return 2
+        elif args.candidates_json is not None:
+            raw_c_str = args.candidates_json
+        if raw_c_str is None:
+            print(json.dumps({"ok": False, "error": "candidates_json_or_file_required"}, ensure_ascii=False))
+            return 2
+        try:
+            parsed_c = json.loads(raw_c_str)
+        except json.JSONDecodeError:
+            print(json.dumps({"ok": False, "error": "invalid_candidates_json"}, ensure_ascii=False))
+            return 2
+        if not isinstance(parsed_c, list):
+            print(json.dumps({"ok": False, "error": "candidates_must_be_list"}, ensure_ascii=False))
+            return 2
+        clean_cands = [
+            {"id": str(item["id"]), "text": str(item.get("text") or "")}
+            for item in parsed_c
+            if isinstance(item, dict) and item.get("id")
+        ]
+        if args.cmd == "llm-rerank":
+            rr_out = rerank_evidence_ids(
+                llm_paths,
+                args.query,
+                clean_cands,
+                offset=int(args.offset),
+                batch_size=int(args.batch_size),
+                max_batches=int(args.max_batches),
+                read_only=session_ro,
+            )
+            print(json.dumps(rr_out, ensure_ascii=False, indent=2))
+            return 0
+        cl_out = classify_candidates(
+            llm_paths,
+            clean_cands,
+            offset=int(args.offset),
+            batch_size=int(args.batch_size),
+            max_batches=int(args.max_batches),
+            read_only=session_ro,
+        )
+        print(json.dumps(cl_out, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "runtime-calls":
+        from .runtime_status import read_runtime_calls, set_call_log_enabled
+
+        rc_paths = resolve_paths(args.data_root, trial=args.trial)
+        if args.enable and args.disable:
+            print(json.dumps({"ok": False, "error": "choose_either_enable_or_disable"}, ensure_ascii=False))
+            return 2
+        if args.enable or args.disable:
+            out_t = set_call_log_enabled(rc_paths, bool(args.enable))
+            print(json.dumps(out_t, ensure_ascii=False, indent=2))
+            return 0
+        print(json.dumps({"ok": True, **read_runtime_calls(rc_paths, limit=int(args.limit))}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "dashboard":
+        import webbrowser
+        from .dashboard import write_dashboard_snapshot
+        from .runtime_status import collect_runtime_status, format_status_summary
+
+        d_paths = resolve_paths(args.data_root, trial=args.trial)
+        d_src = "explicit_or_vault" if (args.data_root is not None) else ("env_LINDY_DATA_ROOT" if os.environ.get("LINDY_DATA_ROOT", "").strip() else "default_bootstrap")
+        d_lang = os.environ.get("LINDY_LANG", "zh-CN")
+        snap = collect_runtime_status(d_paths, graph_arg=args.graph, session_ro=session_ro, deep_probe=bool(args.deep), source_label=d_src)
+        if args.text:
+            txt_s = format_status_summary(snap, lang=d_lang)
+            if args.json:
+                print(json.dumps({"ok": True, "mode": "text", "health": snap["health"], "summary": txt_s}, ensure_ascii=False))
+            else:
+                print(txt_s)
+            return 0
+        if session_ro:
+            txt_s = format_status_summary(snap, lang=d_lang)
+            print(json.dumps({"ok": True, "status": "session_readonly_text_only", "health": snap["health"], "summary": txt_s}, ensure_ascii=False))
+            return 0
+        out_p = Path(args.out) if args.out else None
+        ok_d, info_d = write_dashboard_snapshot(d_paths, snap, out_path=out_p, default_lang=d_lang, session_ro=session_ro)
+        if not ok_d:
+            print(json.dumps({"ok": False, **info_d}, ensure_ascii=False))
+            return 2
+        opened = False
+        if args.open:
+            try:
+                opened = bool(webbrowser.open(Path(str(info_d["path"])).resolve().as_uri()))
+            except Exception:
+                opened = False
+        print(json.dumps({"ok": True, **info_d, "opened": opened}, ensure_ascii=False))
+        return 0
+
     if args.cmd == "status":
         paths = resolve_paths(args.data_root, trial=args.trial)
+        if getattr(args, "summary", False):
+            from .runtime_status import collect_runtime_status, format_status_summary
+
+            s_src = "explicit_or_vault" if (args.data_root is not None) else ("env_LINDY_DATA_ROOT" if os.environ.get("LINDY_DATA_ROOT", "").strip() else "default_bootstrap")
+            snap_s = collect_runtime_status(paths, graph_arg=args.graph, session_ro=session_ro, deep_probe=bool(args.deep), source_label=s_src)
+            txt_s = format_status_summary(snap_s, lang=os.environ.get("LINDY_LANG", "zh-CN"))
+            if args.json:
+                print(json.dumps({"ok": snap_s["health"] != "error", "summary": txt_s, **snap_s}, ensure_ascii=False))
+            else:
+                print(txt_s)
+            return 0
         env = inspect_env_state(paths)
         instance_id = env["instance_id"]
         glist = list_graphs(paths)
@@ -1988,6 +2460,76 @@ def _main_impl(argv: list[str] | None = None) -> int:
 
         rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
         rel_pol = load_relation_policy(paths, gid)
+
+        # v0.13.0: Direct permission-checked block UUID read (resolves unexpanded `((uuid))` text!).
+        if getattr(args, "block_id", None):
+            bid_req = str(args.block_id).strip()
+            adm_pol_blk = load_admission_policy(paths, gid)
+            idx_blk, _ = resolve_with_cache(
+                graph_dir, gid, paths.cache_root / f"page_index_{gid}.json",
+                force_fresh=args.fresh_index, write_cache=not args.read_only, policy=adm_pol_blk,
+            )
+            cand_pages: list[str] = []
+            if args.page:
+                cand_pages = [args.page]
+            elif paths.state_db.is_file():
+                import sqlite3 as _sq_blk
+                _bconn = None
+                try:
+                    _bconn = _sq_blk.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
+                    cand_pages = sorted(lookup_block_pages(_bconn, gid, {bid_req}))
+                except _sq_blk.Error:
+                    cand_pages = []
+                finally:
+                    if _bconn is not None:
+                        _bconn.close()
+            found_blk = None
+            found_page = ""
+            denied_any = False
+            for cp in cand_pages:
+                cp_state = classify_page(cp, rules)
+                if not can_read_body(cp_state):
+                    denied_any = True
+                    continue
+                cp_path, cp_err = idx_blk.resolve(cp)
+                if cp_err is not None or cp_path is None:
+                    continue
+                try:
+                    cp_raw = cp_path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                cp_blocks, _bw = parse_markdown_outline(cp, cp_raw)
+                if bid_req in cp_blocks:
+                    found_blk = cp_blocks[bid_req]
+                    found_page = cp
+                    break
+            if found_blk is None:
+                # Never expose an existence oracle for excluded/catalog_only UUIDs when `--page` was omitted.
+                if denied_any and args.page:
+                    print(json.dumps({"ok": False, "status": "denied", "block_id": bid_req, "error": "body_access_denied"}, ensure_ascii=False))
+                    return 2
+                print(json.dumps({"ok": False, "status": "not_found", "block_id": bid_req, "error": "block_not_found"}, ensure_ascii=False))
+                return 4
+            from .runtime_status import record_runtime_call
+            record_runtime_call(
+                paths, component="core", action="block_read", backend="markdown",
+                status="ok", result_chars=len(found_blk.subtree_text()),
+                read_only=(session_ro or bool(args.read_only)),
+            )
+            print(json.dumps({
+                "ok": True,
+                "status": "ok",
+                "block_id": bid_req,
+                "page": found_page,
+                "depth": found_blk.depth,
+                "text": found_blk.subtree_text(),
+            }, ensure_ascii=False))
+            return 0
+
+        if not args.page:
+            print(json.dumps({"ok": False, "status": "missing_arg", "error": "page_or_block_id_required"}, ensure_ascii=False))
+            return 2
+
         state = classify_page(args.page, rules)
         if not can_read_body(state):
             print(json.dumps({"ok": False, "status": "denied", "page": args.page, "scope_state": state, "completeness": "restricted", "error": "body_access_denied"}, ensure_ascii=False))
@@ -2060,29 +2602,27 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "error": "page_blocked_by_admission_policy",
             }, ensure_ascii=False))
             return 2
+        source_status: str | None = None
         should_try_tine = tine_adm_ok and ((args.reader == "tine") or (args.reader == "auto" and md_err == "not_found"))
         if should_try_tine:
             tine_exe_path: Path | None = Path(args.tine_exe) if args.tine_exe else get_tool_path(paths, "tine")
             if tine_exe_path is not None and tine_exe_path.exists():
                 t_res = tine_adapter.page_show(tine_exe_path, graph_dir, args.page)
-                if t_res.ok and t_res.stdout.strip():
-                    try:
-                        t_obj = json.loads(t_res.stdout)
-                        if isinstance(t_obj, dict) and isinstance(t_obj.get("text"), str):
-                            # Normalize CRLF -> LF so Tine and local Markdown fingerprints match identically.
-                            raw = t_obj["text"].replace("\r\n", "\n").replace("\r", "\n")
-                            reader_used = "tine_cli"
-                            tine_meta = {
-                                "schema": t_obj.get("schema"),
-                                "rev": t_obj.get("rev"),
-                                "read_only": t_obj.get("read_only"),
-                            }
-                    except json.JSONDecodeError:
-                        reader_used = "markdown_fallback"
+                t_parsed, t_err = tine_adapter.parse_page_show_result(t_res)
+                if t_parsed is not None:
+                    raw = str(t_parsed["text"])
+                    reader_used = "tine_cli"
+                    tine_meta = {
+                        "schema": t_parsed.get("schema"),
+                        "rev": t_parsed.get("rev"),
+                        "read_only": t_parsed.get("read_only"),
+                    }
                 else:
                     reader_used = "markdown_fallback"
+                    source_status = "tine_timeout_fallback_local" if t_res.timed_out else f"tine_fallback_local:{t_err}"
             elif args.reader == "tine":
                 reader_used = "markdown_fallback"
+                source_status = "tine_not_found_fallback_local"
 
         if raw is None:
             if md_err == "ambiguous":
@@ -2096,10 +2636,17 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 return 2
             if md_err is not None or md_path is None:
                 nf_payload: dict[str, object] = {"ok": False, "status": "not_found", "page": args.page, "error": "page_not_found"}
+                if source_status:
+                    nf_payload["source_status"] = source_status
                 rh_nf = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
                 if rh_nf is not None:
                     nf_payload["relation_hints"] = rh_nf
-                    if rh_nf.get("alias_owners"):
+                    if rh_nf.get("resolution") == "virtual_concept":
+                        nf_payload["status"] = "virtual_concept"
+                        nf_payload["has_file"] = False
+                        nf_payload["resolution"] = "virtual_concept"
+                        nf_payload["hint"] = "No standalone file exists, but authorized notes explicitly reference this concept. Run index-query --target <NAME> to inspect referencing blocks."
+                    elif rh_nf.get("alias_owners"):
                         nf_payload["resolution"] = rh_nf["resolution"]
                         nf_payload["alias_matches"] = rh_nf["alias_owners"]
                         nf_payload["hint"] = "Target not found by exact filename, but matching alias/group entries exist in relation index."
@@ -2116,6 +2663,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
         rel_path = page_index.rel_paths.get(args.page)
 
         if args.outline:
+            unexp_uuid_n = len(set(REF_RE.findall(raw)) | set(BLOCK_EMBED_RE.findall(raw)))
+            collapsed_n = sum(1 for ln in raw.splitlines() if "collapsed:: true" in ln.lower())
             outline_payload: dict[str, object] = {
                 "ok": True,
                 "status": "ok",
@@ -2130,6 +2679,12 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "attachments": attachments,
                 "outline": extract_outline_summary(raw),
             }
+            if unexp_uuid_n:
+                outline_payload["unexpanded_block_refs_count"] = unexp_uuid_n
+            if collapsed_n:
+                outline_payload["collapsed_blocks_count"] = collapsed_n
+            if source_status:
+                outline_payload["source_status"] = source_status
             if tine_meta is not None:
                 outline_payload["tine_meta"] = tine_meta
             rh_out = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
@@ -2213,6 +2768,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 out_payload["image_status"] = img_status_list
             if chunk_info is not None:
                 out_payload["chunk"] = chunk_info
+            if source_status:
+                out_payload["source_status"] = source_status
             if tine_meta is not None:
                 out_payload["tine_meta"] = tine_meta
             rh_ne = build_read_relation_hints(paths, gid, args.page, rules, policy=rel_pol)
@@ -2291,10 +2848,32 @@ def _main_impl(argv: list[str] | None = None) -> int:
             for dk in ("warnings", "attachments"):
                 if not out_payload.get(dk):
                     out_payload.pop(dk, None)
+            if out_payload.get("warnings") and not getattr(args, "all_warnings", False):
+                w_sum = summarize_warnings(list(out_payload["warnings"]), sample_limit=5)
+                if w_sum.get("collapsed"):
+                    out_payload["warnings_summary"] = w_sum
+                    out_payload["warnings"] = list(w_sum.get("other") or [])
+                    if not out_payload["warnings"]:
+                        out_payload.pop("warnings", None)
+            if source_status:
+                out_payload["source_status"] = source_status
             if out_payload.get("reader_used") == "markdown":
                 out_payload.pop("reader_used", None)
             if out_payload.get("index_source") == "cache":
                 out_payload.pop("index_source", None)
+        elif source_status:
+            out_payload["source_status"] = source_status
+        from .runtime_status import record_runtime_call
+        record_runtime_call(
+            paths,
+            component=("tine" if reader_used == "tine_cli" else "core"),
+            action="page_read",
+            backend=reader_used,
+            status=("fallback" if source_status else "ok"),
+            error_kind=(source_status or ""),
+            result_chars=len(expanded),
+            read_only=(session_ro or bool(args.read_only)),
+        )
         print(json.dumps(out_payload, ensure_ascii=False))
         return 0
 
@@ -3221,6 +3800,8 @@ def _main_impl(argv: list[str] | None = None) -> int:
                     max_chars=args.max_chars,
                     include_backlinks=args.include_backlinks,
                     policy=pol,
+                    backlink_offset=int(getattr(args, "offset", 0)),
+                    backlink_limit=int(args.limit),
                 )
             finally:
                 if sconn is not None:
@@ -3255,6 +3836,14 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 res.pop("next_actions", None)
         else:
             res["auto_refresh"] = refresh_info
+        from .runtime_status import record_runtime_call
+        _iq_act = "context" if args.context else ("tag" if args.tag else ("mentions" if args.mentions else ("insights" if args.insights else "target")))
+        record_runtime_call(
+            paths, component="core", action=f"index_{_iq_act}", backend="relation_index",
+            status=("ok" if res.get("ok") else "error"),
+            elapsed_ms=res.get("elapsed_ms"),
+            read_only=(session_ro or bool(args.read_only)),
+        )
         print(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
         return 0 if res.get("ok") else 2
 
@@ -4252,6 +4841,125 @@ def _main_impl(argv: list[str] | None = None) -> int:
                     topic=args.topic, query=args.query, target_ids=args.target_ids,
                     limit=args.limit, max_chars=eff_max_chars, compact=True,
                 )
+            # v0.13.0: End-to-end in-process local LLM evidence filtering (full candidate bodies NEVER enter host AI!).
+            local_filter_meta: dict[str, object] | None = None
+            llm_actually_used = False
+            lf_policy = str(getattr(args, "local_filter", "auto") or "auto")
+            lf_query = (args.query or " ".join(args.queries or [])).strip()
+            if lf_policy != "off" and lf_query and not args.target_ids and not budget_info.get("error"):
+                from .local_llm import load_local_llm_config, rerank_evidence_ids, should_use_smart_rerank
+                from .runtime_status import record_runtime_call
+
+                lf_cfg = load_local_llm_config(paths)
+                cand_refs = [
+                    cobj for pk in ("items", "candidates")
+                    for cobj in (cards_payload.get(pk) or [])
+                    if isinstance(cobj, dict) and cobj.get("id")
+                ]
+                if lf_cfg.get("configured") and lf_cfg.get("enabled") and not args.target_ids:
+                    # Resolve full authorized bodies locally inside Python only (never returned to host!).
+                    # P0 fix: ONLY items actually sent to `rerank_evidence_ids` that are NOT manual_correction
+                    # may ever be dropped; tail items (#21+) and unresolvable prefixes stay protected!
+                    llm_pool: list[dict[str, str]] = []
+                    protected_pfxs: set[str] = set()
+                    sent_pfxs: set[str] = set()
+                    for cobj in cand_refs[:20]:
+                        pfx = str(cobj["id"]).lower()
+                        rm = conn.execute(
+                            "SELECT knowledge_id, title, content, kind FROM knowledge_items WHERE graph_id = ? AND lower(knowledge_id) LIKE ?",
+                            (gid, f"{pfx}%"),
+                        ).fetchall()
+                        if len(rm) != 1:
+                            protected_pfxs.add(pfx)
+                            continue
+                        _fid_lf, tit_lf, con_lf, knd_lf = str(rm[0][0]), str(rm[0][1] or ""), str(rm[0][2] or ""), str(rm[0][3] or "")
+                        if knd_lf == "manual_correction":
+                            protected_pfxs.add(pfx)
+                        sent_pfxs.add(pfx)
+                        llm_pool.append({"id": pfx, "text": f"{tit_lf}: {con_lf[:280]}"})
+                    # Preserve every tail item beyond index 20 unconditionally
+                    for cobj in cand_refs[20:]:
+                        protected_pfxs.add(str(cobj["id"]).lower())
+                    est_chars_lf = sum(len(x["text"]) for x in llm_pool)
+                    do_lf, lf_reason = should_use_smart_rerank(
+                        lf_cfg,
+                        candidate_count=len(llm_pool),
+                        policy=lf_policy,
+                        total_chars=est_chars_lf,
+                        exact_id_query=bool(args.target_ids),
+                    )
+                    if not do_lf and lf_policy == "on":
+                        local_filter_meta = {"used": False, "status": "skipped", "fallback_reason": lf_reason, "advisory_only": True}
+                    elif do_lf and llm_pool:
+                        # Strict read-only invariant: `recall` never writes breaker/health files!
+                        rr_lf = rerank_evidence_ids(paths, lf_query, llm_pool, read_only=True)
+                        if rr_lf.get("ok"):
+                            llm_actually_used = True
+                            all_cand_pfxs = {str(c["id"]).lower() for c in cand_refs}
+                            unsent_pfxs = all_cand_pfxs - sent_pfxs
+                            kept_set = {str(x).lower() for x in (rr_lf.get("keep_ids") or [])} | protected_pfxs | unsent_pfxs
+                            dropped_n = 0
+                            for pk in ("items", "candidates"):
+                                orig_l = list(cards_payload.get(pk) or [])
+                                filt_l = [x for x in orig_l if not isinstance(x, dict) or str(x.get("id") or "").lower() in kept_set]
+                                dropped_n += max(0, len(orig_l) - len(filt_l))
+                                cards_payload[pk] = filt_l
+                            local_filter_meta = {
+                                "used": True,
+                                "status": "partial_fallback" if rr_lf.get("partial_failure") else "ok",
+                                "pool_count": len(llm_pool),
+                                "kept_count": len(kept_set),
+                                "dropped_count": dropped_n,
+                                "protected_corrections": len(protected_pfxs),
+                                "elapsed_ms": rr_lf.get("elapsed_ms"),
+                                "advisory_only": True,
+                            }
+                            record_runtime_call(
+                                paths, component="local_llm", action="recall_filter",
+                                backend="loopback_openai", model_kind="local_llm",
+                                status=str(local_filter_meta["status"]),
+                                elapsed_ms=rr_lf.get("elapsed_ms"),
+                                usage_total_tokens=(rr_lf.get("usage") or {}).get("total_tokens"),
+                                read_only=session_ro,
+                            )
+                        else:
+                            local_filter_meta = {
+                                "used": False,
+                                "status": "fallback",
+                                "pool_count": len(llm_pool),
+                                "fallback_reason": str(rr_lf.get("reason") or "failed"),
+                                "advisory_only": True,
+                            }
+                            record_runtime_call(
+                                paths, component="local_llm", action="recall_filter",
+                                backend="loopback_openai", model_kind="local_llm",
+                                status="fallback", error_kind=str(rr_lf.get("reason") or "failed"),
+                                elapsed_ms=rr_lf.get("elapsed_ms"), read_only=session_ro,
+                            )
+                elif lf_policy == "on":
+                    local_filter_meta = {
+                        "used": False,
+                        "status": "skipped",
+                        "fallback_reason": "local_llm_disabled" if lf_cfg.get("configured") else "not_configured",
+                        "advisory_only": True,
+                    }
+
+            from .local_llm import resolve_retrieval_mode
+            from .runtime_status import record_runtime_call as _rec_rc_sem
+            sem_actually_used = sem_status_used in ("hybrid_rrf", "hybrid_rrf_no_semantic_hits")
+            retrieval_mode_lbl = resolve_retrieval_mode(semantic_used=sem_actually_used, llm_used=llm_actually_used)
+            budget_info["retrieval_mode"] = retrieval_mode_lbl
+            _rec_rc_sem(
+                paths,
+                component=("bge_m3" if sem_actually_used else "core"),
+                action=("semantic_search" if sem_actually_used else "keyword_recall"),
+                backend=("offline_vec" if sem_actually_used else "sqlite"),
+                model_kind=("bge_m3" if sem_actually_used else ""),
+                status=("ok" if sem_status_used not in ("runtime_error_fallback_keyword",) else "fallback"),
+                error_kind=(sem_status_used if sem_status_used == "runtime_error_fallback_keyword" else ""),
+                read_only=session_ro,
+            )
+
             conn.close()
             if budget_info.get("error"):
                 print(json.dumps({"ok": False, "error": budget_info["error"], "budget": budget_info}, ensure_ascii=False))
@@ -4265,9 +4973,12 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 "mode": "cards",
                 "role": "index_cards_expand_before_deciding",
                 "semantic_status": sem_status_used,
+                "retrieval_mode": retrieval_mode_lbl,
                 "budget": budget_info,
                 **cards_payload,
             }
+            if local_filter_meta is not None:
+                out_cards["local_filter"] = local_filter_meta
             if args.include_superseded:
                 out_cards["superseded"] = sup_out_cards
                 out_cards["history_role"] = "superseded_not_current"

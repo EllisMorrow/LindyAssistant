@@ -65,7 +65,7 @@
 
 | 笔记形态 | 实际支持范围 | 明确限制与注意事项 |
 |---|---|---|
-| **Logseq / Tine 图谱** | 完整支持子目录页面定位、同名冲突拒读、`[[页面]]` 链接、块 UUID（`id::`）与块引用/嵌入展开、Logseq 图片路径 | 仅通过只读 CLI / 本地文件读取；桌面端句柄继承偶发 `tine-doctor` 超时不影响本地降级 |
+| **Logseq / Tine 图谱** | 完整支持子目录页面定位、同名冲突拒读、`[[页面]]` 链接、块 UUID（`id::`）与块引用/嵌入展开、Logseq 图片路径 | 仅通过只读 CLI / 本地文件读取；桌面端句柄继承偶发 `tine-doctor` 超时不影响本地降级（`status --deep` 使用 `--version` + `doctor` + 轻量 `refs` 分层能力探测，并通过 `source_status` 显式暴露 `tine.cli/1` 降级状态） |
 | **普通 Markdown（图谱目录内）** | **仅支持**放在 `<GRAPH_DIR>/pages/` 或 `<GRAPH_DIR>/journals/` 内的 `.md` 文件（支持多层子目录、中文与空格文件名、标题大纲、标准 Markdown 图片路径与内容指纹） | **不支持**散放在根目录或其他目录名（如 `Notes/`）下的扁平文件夹；无 Logseq 块 UUID 时禁止伪造 `--source-block-id` |
 | **外部 PDF / 论文 / 网页** | 可由 Caelune-MCP 等外部工具限域检索读取 | 当前知识存储仍须绑定有效图谱来源页，`external_reference` **不**支持脱离图谱的独立外部文件，严禁伪绑定 |
 

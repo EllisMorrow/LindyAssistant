@@ -15,12 +15,12 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.12.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.12.0)
+[![版本](https://img.shields.io/badge/version-v0.13.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.13.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
 
-[官方网页](https://ellismorrow.github.io/LindyAssistant/zh-CN/) · [快速开始](#快速开始) · [效果演示](#效果演示) · [研究提示词](docs/PROMPTS.zh-CN.md) · [Level 1–6 路线](#长期能力路线level-16) · [文档导航](#文档导航) · [English](README.md)
+[官方网页](https://ellismorrow.github.io/LindyAssistant/zh-CN/) · [功能全景](docs/FEATURE-OVERVIEW.zh-CN.md) · [快速开始](#快速开始) · [效果演示](#效果演示) · [研究提示词](docs/PROMPTS.zh-CN.md) · [Level 1–6 路线](#长期能力路线level-16) · [文档导航](#文档导航) · [English](README.md)
 
 *需要 Python 3.10+。示例可独立运行。研究自己的笔记时，搭配能执行本地命令的 AI 客户端使用。知识保存在本地，云端模型可能处理你提供的摘录。接续的是保存的成果和进度，不包含完整聊天。*
 
@@ -146,9 +146,15 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.12.0`）与适用场景
+## 核心能力（`v0.13.0`）与适用场景
 
-**v0.12.0 核心更新 —— 深度学习、诚实缺口检查与依赖精准保护**：
+**v0.13.0 核心更新 —— 多知识库隔离、完整读取、可选本地模型协作与本地控制面板**：
+- **多知识库切换与隔离防护**：轻量 `vaults.json` 别名（`--vault`）、实例 ID 校验（`--expect-instance`）、`--no-create`、`--session-readonly`、进程级 `LINDY_DATA_ROOT`、显式 `vault-init`（拒绝非空目录与原始笔记目录）以及软链/联接规范化 `cache_root` 冲突拦截。
+- **完整读取与虚拟概念页**：基于 `refs.target_norm` 游标分页查询无独立文件概念的已授权反链（零 Tine 依赖）、`read --block-id <UUID>` 定向读取授权块子树、大纲折叠与未展开引用计数、重复告警自动折叠（`--all-warnings` 查看全量）。
+- **可选回环本地模型与 Tine 适配**：默认关闭、仅限本机回环（含 DNS 解析校验）的 OpenAI 兼容辅助（`off` / `on_demand` / `smart`、有界分批、冷却熔断、端到端 `recall --cards --local-filter` 保护 `manual_correction`）以及 `tine.cli/1` 契约解析与分层探测。
+- **本地控制面板、统一状态与功能全景**：`status --summary`、默认关闭的可选 `runtime-calls`、零服务端/零外网单文件 HTML `dashboard`（SHA-256 CSP、中英双语深浅色）及 [功能全景](docs/FEATURE-OVERVIEW.zh-CN.md)。
+
+**上期核心更新（`v0.12.0` —— 深度学习、诚实缺口检查与依赖精准保护）**：
 
 - **围绕主题深入探索（`study-frontier`）**：沿双链、大纲、块引用/嵌入、反链、标签及按需未链接提及渐进展开，可穿透短目录/总纲页触达深层原则与案例；无 `structure` 索引时自动降级为同目录兄弟页与链接（当前仍要求含 `pages/` 与 `journals/` 目录结构，不支持完全扁平纯 `.md` 文件夹），并纳入 `__dialogue__` 对话经验。
 - **主动发现学习遗漏（`study-frontier --check`）**：明确报告未探索分支、资源/深度/分支/输出截断原因（`stop_reasons` 与可续学 `boundary_pages`）、过期来源及结构化案例状态（`case_evidence_status`：`linked` / `partial` / `keyword_hint_only` / `unknown` / `not_required`），绝不把阅读计数或触达上限等同于“彻底掌握”（固定 `understanding: "unverified_by_program"`）。

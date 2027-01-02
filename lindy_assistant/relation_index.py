@@ -1655,6 +1655,9 @@ def query_target_overview(
     max_chars: int = 1800,
     include_backlinks: bool = False,
     policy: RelationIndexPolicy | None = None,
+    backlink_offset: int = 0,
+    backlink_limit: int = 40,
+    scan_budget: int = 600,
 ) -> dict[str, object]:
     """Single low-token L1 overview query (zero LLM, zero BGE-M3, <100ms target)."""
     t0 = time.perf_counter()
@@ -1668,6 +1671,172 @@ def query_target_overview(
         primary_keys = [str(m["page_key"]) for m in matches if m.get("body_allowed")]
         exp_keys = [str(m["page_key"]) for m in matches if m.get("body_allowed") or m.get("discovery_only")]
         if not matches:
+            # v0.13.0: Check authorized explicit refs for virtual / unmaterialized concept pages
+            # (e.g. `[[Concept]]` cited across notes without a standalone `.md` file — zero Tine dependency!).
+            # Hard privacy guard: never reveal backlinks if the target name, stem, or alias maps to an `exclude` page.
+            if classify_page(target, rules) == "exclude":
+                return {
+                    "ok": True,
+                    "target": target,
+                    "resolution": "not_found",
+                    "matches": [],
+                    "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
+                    "llm_called": False,
+                    "semantic_model_loaded": False,
+                }
+            tn_q = normalize_key(target)
+            if tn_q:
+                ex_rows = conn.execute(
+                    "SELECT page_key, decoded_name FROM pages WHERE decoded_norm = ? OR stem_norm = ? OR rel_noext_norm = ?",
+                    (tn_q, tn_q, tn_q),
+                ).fetchall()
+                ex_alias_rows = conn.execute(
+                    "SELECT page_key FROM aliases WHERE alias_norm = ?",
+                    (tn_q,),
+                ).fetchall()
+                if any(
+                    classify_page(str(pk), rules) == "exclude" or classify_page(str(dn), rules) == "exclude"
+                    for pk, dn in ex_rows
+                ) or any(classify_page(str(pk), rules) == "exclude" for (pk,) in ex_alias_rows):
+                    return {
+                        "ok": True,
+                        "target": target,
+                        "resolution": "not_found",
+                        "matches": [],
+                        "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
+                        "llm_called": False,
+                        "semantic_model_loaded": False,
+                    }
+            vc_backlinks: list[dict[str, object]] = []
+            vc_pages: set[str] = set()
+            vc_has_more = False
+            vc_next_offset: int | None = None
+            eff_bl_off = max(0, int(backlink_offset))
+            eff_bl_lim = max(1, min(100, int(backlink_limit)))
+            eff_scan_cap = max(eff_bl_lim, min(2000, int(scan_budget)))
+            if tn_q:
+                # Bounded cursor-based scan: unauthorized rows are skipped silently without counting
+                # against authorized `LIMIT`, so valid backlinks past 120+ excluded rows are still found!
+                cursor_pg = ""
+                cursor_ln = -1
+                scanned = 0
+                auth_seen_total = 0
+                seen_vc: set[tuple[str, int]] = set()
+                chunk_size = 120
+                exhausted = False
+                while scanned < eff_scan_cap and len(vc_backlinks) < eff_bl_lim:
+                    vc_rows = conn.execute(
+                        """
+                        SELECT r.src_page_key, r.src_line, r.src_block_id, r.src_heading_path,
+                               r.ref_kind, r.raw_target, b.snippet
+                        FROM refs r
+                        LEFT JOIN blocks b ON b.page_key = r.src_page_key AND b.line_no = r.src_line
+                        WHERE r.target_norm = ? AND r.resolved_page_key = '' AND r.ref_kind NOT IN ('image', 'attachment')
+                          AND (r.src_page_key > ? OR (r.src_page_key = ? AND r.src_line > ?))
+                        ORDER BY r.src_page_key, r.src_line
+                        LIMIT ?
+                        """,
+                        (tn_q, cursor_pg, cursor_pg, cursor_ln, chunk_size),
+                    ).fetchall()
+                    if not vc_rows:
+                        exhausted = True
+                        break
+                    for spk, sln, sbid, shp, rknd, rraw, bsnip in vc_rows:
+                        scanned += 1
+                        spk_s = str(spk)
+                        sln_i = int(sln or 0)
+                        cursor_pg = spk_s
+                        cursor_ln = sln_i
+                        if (spk_s, sln_i) in seen_vc:
+                            continue
+                        ok_c, ok_b, _st = _is_page_allowed(conn, spk_s, rules, policy)
+                        if not ok_c or not ok_b:
+                            continue
+                        seen_vc.add((spk_s, sln_i))
+                        auth_seen_total += 1
+                        if auth_seen_total <= eff_bl_off:
+                            continue
+                        if len(vc_backlinks) >= eff_bl_lim:
+                            vc_has_more = True
+                            break
+                        vc_pages.add(spk_s)
+                        item_vc: dict[str, object] = {
+                            "src_page": spk_s,
+                            "line": sln_i,
+                            "ref_kind": str(rknd or "wikilink"),
+                        }
+                        if sbid:
+                            item_vc["block_id"] = str(sbid)
+                        if shp:
+                            safe_hp = _WIKILINK_RE.sub(
+                                lambda m: "[restricted]" if classify_page(m.group(1).split("|", 1)[0].split("#", 1)[0].strip(), rules) == "exclude" else m.group(0),
+                                str(shp),
+                            )
+                            item_vc["heading_path"] = safe_hp[:120]
+                        if bsnip:
+                            # Redact excluded wikilinks BEFORE truncating so partial `[[Excl...` never leaks!
+                            safe_snip = _WIKILINK_RE.sub(
+                                lambda m: "[restricted]" if classify_page(m.group(1).split("|", 1)[0].split("#", 1)[0].strip(), rules) == "exclude" else m.group(0),
+                                str(bsnip).strip(),
+                            )
+                            item_vc["snippet"] = safe_snip[:160]
+                        vc_backlinks.append(item_vc)
+                    if vc_has_more or len(vc_rows) < chunk_size:
+                        if len(vc_rows) < chunk_size and not vc_has_more:
+                            exhausted = True
+                        break
+                if not exhausted and not vc_has_more and vc_backlinks:
+                    vc_has_more = scanned >= eff_scan_cap
+                if vc_has_more and vc_backlinks:
+                    vc_next_offset = eff_bl_off + len(vc_backlinks)
+                else:
+                    vc_has_more = False
+                    vc_next_offset = None
+            if vc_backlinks:
+                out_vc: dict[str, object] = {
+                    "ok": True,
+                    "target": target,
+                    "resolution": "virtual_concept",
+                    "has_file": False,
+                    "matches": [],
+                    "alias_group_peers": [],
+                    "aliases": [],
+                    "has_alias_owners": False,
+                    "has_group_peers": False,
+                    "has_backlinks": True,
+                    "has_tagged_blocks": False,
+                    "ambiguous": False,
+                    "related_unread_count": len(vc_pages),
+                    "counts": {
+                        "backlink_refs": len(vc_backlinks),
+                        "backlink_pages": len(vc_pages),
+                    },
+                    "has_more": vc_has_more,
+                    "next_offset": vc_next_offset,
+                    "next_actions": ["read_referencing_pages"],
+                    "note": "No standalone file exists for this concept; results list authorized pages explicitly linking to it.",
+                    "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
+                    "llm_called": False,
+                    "semantic_model_loaded": False,
+                }
+                kept_vc: list[dict[str, object]] = []
+                trimmed_by_chars = False
+                for vb in vc_backlinks:
+                    out_vc["backlinks"] = kept_vc + [vb]
+                    if len(json.dumps(out_vc, ensure_ascii=False)) > max_chars:
+                        out_vc["backlinks"] = kept_vc
+                        out_vc["backlinks_truncated"] = True
+                        trimmed_by_chars = True
+                        break
+                    kept_vc.append(vb)
+                out_vc["backlinks"] = kept_vc
+                kept_pages = {str(x.get("src_page") or "") for x in kept_vc if x.get("src_page")}
+                out_vc["counts"] = {"backlink_refs": len(kept_vc), "backlink_pages": len(kept_pages)}
+                out_vc["related_unread_count"] = len(kept_pages)
+                if trimmed_by_chars and kept_vc:
+                    out_vc["has_more"] = True
+                    out_vc["next_offset"] = eff_bl_off + len(kept_vc)
+                return out_vc
             return {
                 "ok": True,
                 "target": target,

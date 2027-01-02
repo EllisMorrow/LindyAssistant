@@ -299,3 +299,62 @@ def expand_text(
         warnings.append(f"truncated:{len(out)}>{max_chars}")
         out = out[:max_chars] + "\n[TRUNCATED]"
     return out, deps, warnings
+
+
+_COLLAPSIBLE_WARN_PREFIXES = (
+    "expansion_budget_exceeded:",
+    "unresolved_or_restricted:",
+    "unresolved_or_restricted_page:",
+    "max_depth:",
+    "max_depth_page:",
+    "cycle:",
+    "cycle_page:",
+    "ambiguous_page:",
+)
+
+
+def summarize_warnings(warnings: list[str], *, sample_limit: int = 5) -> dict[str, object]:
+    """Deterministically fold repetitive per-UUID/per-page warnings while preserving honesty.
+
+    Never drops truncation facts or hides that items were omitted; keeps at most `sample_limit`
+    representative samples per category so callers can inspect or resume without token bloat.
+    """
+    if not warnings:
+        return {"total": 0, "collapsed": False, "categories": {}, "other": []}
+    cats: dict[str, list[str]] = {}
+    other: list[str] = []
+    for w in warnings:
+        ws = str(w)
+        matched_prefix = None
+        for pref in _COLLAPSIBLE_WARN_PREFIXES:
+            if ws.startswith(pref):
+                matched_prefix = pref[:-1]
+                cats.setdefault(matched_prefix, []).append(ws[len(pref):])
+                break
+        if matched_prefix is None:
+            other.append(ws)
+    cat_summary: dict[str, dict[str, object]] = {}
+    total_saved = 0
+    for cname, vals in sorted(cats.items()):
+        uniq_vals = list(dict.fromkeys(vals))
+        samp = uniq_vals[:sample_limit]
+        entry: dict[str, object] = {"count": len(vals), "unique_count": len(uniq_vals)}
+        if samp:
+            entry["sample"] = samp
+        if len(uniq_vals) > len(samp):
+            entry["more"] = len(uniq_vals) - len(samp)
+            total_saved += len(vals) - len(samp)
+        cat_summary[cname] = entry
+    critical_other = [w for w in other if w.startswith("truncated:")]
+    normal_other = [w for w in other if not w.startswith("truncated:")]
+    kept_other = critical_other + normal_other[:10]
+    other_more = max(0, len(normal_other) - 10)
+    out_sum: dict[str, object] = {
+        "total": len(warnings),
+        "collapsed": (total_saved > 0) or (other_more > 0),
+        "categories": cat_summary,
+        "other": kept_other,
+    }
+    if other_more > 0:
+        out_sum["other_more"] = other_more
+    return out_sum
