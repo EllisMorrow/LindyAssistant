@@ -739,10 +739,14 @@ def write_dashboard_snapshot(
     if session_ro:
         return False, {"status": "session_readonly", "error": "session_readonly_blocks_dashboard_write"}
     target = (out_path if out_path is not None else default_dashboard_path(paths, status)).expanduser()
-    # Refuse dangling/live symlinks and reparse-point / junction targets & existing parents!
+    # Refuse dangling/live symlinks and reparse-point / junction targets & user-level parent dirs.
+    # Ignore macOS OS-level root symlinks (`/var`, `/tmp`, `/etc` -> `/private/...`).
+    _DARWIN_SYS_SYMLINKS = frozenset({"/var", "/tmp", "/etc"})
     if target.is_symlink():
         return False, {"status": "unsafe_output_path", "error": "refuse_symlink_output_target"}
     for anc in (target, *target.parents):
+        if os.name == "posix" and str(anc) in _DARWIN_SYS_SYMLINKS:
+            continue
         try:
             st_anc = os.lstat(anc)
         except OSError:

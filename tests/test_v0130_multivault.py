@@ -58,12 +58,15 @@ class TestMultiVaultIsolation(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="lindy_v0130_mv_")
         self.root = Path(self._tmp.name)
+        self.mock_home = self.root / "home"
         self.mock_appdata = self.root / "appdata"
         self.mock_localappdata = self.root / "localappdata"
+        self.mock_home.mkdir(parents=True, exist_ok=True)
         self.mock_appdata.mkdir(parents=True, exist_ok=True)
         self.mock_localappdata.mkdir(parents=True, exist_ok=True)
         self.env = {
             **os.environ,
+            "HOME": str(self.mock_home),
             "APPDATA": str(self.mock_appdata),
             "LOCALAPPDATA": str(self.mock_localappdata),
             "XDG_CONFIG_HOME": str(self.mock_appdata / "xdg_cfg"),
@@ -240,8 +243,11 @@ class TestMultiVaultIsolation(unittest.TestCase):
 
         v2.mkdir(parents=True, exist_ok=True)
         (v2 / "config.json").write_text(json.dumps({"cache_root": str(shared_cache)}), encoding="utf-8")
-        boot_p = self.mock_appdata / "LindyAssistant" / "bootstrap.json"
-        if not boot_p.parent.is_dir():
+        if sys.platform == "darwin":
+            boot_p = self.mock_home / "Library" / "Application Support" / "LindyAssistant" / "bootstrap.json"
+        elif os.name == "nt":
+            boot_p = self.mock_appdata / "LindyAssistant" / "bootstrap.json"
+        else:
             boot_p = self.mock_appdata / "xdg_cfg" / "LindyAssistant" / "bootstrap.json"
         boot_p.parent.mkdir(parents=True, exist_ok=True)
         p2 = resolve_paths(v2, bootstrap_path=boot_p)
