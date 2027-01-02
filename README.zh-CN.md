@@ -15,7 +15,7 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.11.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.11.0)
+[![版本](https://img.shields.io/badge/version-v0.12.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.12.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
@@ -146,9 +146,19 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.11.0`）与适用场景
+## 核心能力（`v0.12.0`）与适用场景
 
-**v0.11.0 核心更新 —— 个人知识关联与运用能力增强**：
+**v0.12.0 核心更新 —— 深度学习、诚实缺口检查与依赖精准保护**：
+
+- **围绕主题深入探索（`study-frontier`）**：沿双链、大纲、块引用/嵌入、反链、标签及按需未链接提及渐进展开，可穿透短目录/总纲页触达深层原则与案例；无 `structure` 索引时自动降级为同目录兄弟页与链接（当前仍要求含 `pages/` 与 `journals/` 目录结构，不支持完全扁平纯 `.md` 文件夹），并纳入 `__dialogue__` 对话经验。
+- **主动发现学习遗漏（`study-frontier --check`）**：明确报告未探索分支、资源/深度/分支/输出截断原因（`stop_reasons` 与可续学 `boundary_pages`）、过期来源及结构化案例状态（`case_evidence_status`：`linked` / `partial` / `keyword_hint_only` / `unknown` / `not_required`），绝不把阅读计数或触达上限等同于“彻底掌握”（固定 `understanding: "unverified_by_program"`）。
+- **跨窗口持续学习**：检查点可选保存 `study_stage`、`frontier_remaining` 与 `pause_reason`，在共享同一本地数据目录的受支持 Agent 之间从边界续学；新增完成页自动从保留待办中移除，任务标记 `completed` 自动清空旧暂停原因（*不包含跨设备/云端自动同步*）。
+- **更精准的内容依赖与隐私保护（统一纳入 `v0.11.1` 修复）**：前向依赖仅检查实际被引用块的子树，避免无关兄弟块连带拦截（同时继续拦截被引用块子树及整页嵌入内的受限内容）；`exclude`/`catalog_only`/`missing` 依赖名统一脱敏为 `[restricted]`；`task-save` 即时输出同步脱敏不回显受限页名；修复多处未转义 SQLite 只读 URI（兼容空格/中文/`#`/`%` 路径）。
+- **大型知识库查询优化与低 Token 开销**：命中 partial index（`idx_rel_refs_dst`）、复用预编译 `O(1)` 规则集合并保持紧凑有界输出，无新增常驻进程、额外模型或第三方核心依赖（保持 `schema v11`）。你可以直接说：*“围绕这个主题，深入学习我的知识体系”*、*“检查一下之前的学习还有哪些重要遗漏”*、*“继续上次没有完成的研究”* 或 *“结合以前的经验帮我分析这个新问题”*。
+
+*诚实边界*：不保证 AI 永远不遗漏或 100% 掌握全部知识；效果随宿主模型与笔记组织方式变化；不宣称固定比例套餐 Token 节省；10,500 页 / 35,000 引用基准（约 `78 ms`、峰值 `0.85 MB`）系单机匿名合成数据实测，不作为普遍性能承诺。文档：[学习指南](LindyAssistant/LEARNING_GUIDE.zh-CN.md) · [命令参考](docs/CLI-REFERENCE.zh-CN.md) · [权限说明](docs/PERMISSIONS.zh-CN.md) · [架构说明](docs/ARCHITECTURE.zh-CN.md)。
+
+**上一版重点（v0.11.0 —— 个人知识关联与运用能力增强）**：
 
 - **极简领域知识地图与方法提示**：按需取得某领域的主干、有效纠偏、未核实缺口，以及基于用户明确依据提炼的 `when`/`limit` 适用提示（排除 AI 候选推断）。
 - **原始笔记背景与跨来源关联**：按需继承大纲父级/标题路径与实时鉴权 1 跳邻居，并通过带方向语义的显式概念关联（如前提、限制、反例、修正）打通对话经验与笔记知识。

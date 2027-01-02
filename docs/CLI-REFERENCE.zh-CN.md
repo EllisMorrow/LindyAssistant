@@ -80,7 +80,7 @@
 ## 4. 权限规则
 
 ### `rules-set` / `rules-show`
-- `rules-set --rules <RULES_JSON> [--graph G] [--data-root DIR] [--trial] [--json]`：保存图谱持久规则至 `<data_root>/rules/<graph_id>.json`。与命令行 `--rules` 按**最严格口径合并**。撤权后立即隔离受限条目并脱敏重写受影响派生 Markdown（不删人工纠正，也不因放宽规则自动复活）。
+- `rules-set --rules <RULES_JSON_FILE> [--graph G] [--data-root DIR] [--trial] [--json]`：保存图谱持久规则至 `<data_root>/rules/<graph_id>.json`。与命令行 `--rules` 按**最严格口径合并**。撤权后立即隔离受限条目并脱敏重写受影响派生 Markdown（不删人工纠正，也不因放宽规则自动复活）。
 - `rules-show [--graph G] [--data-root DIR] [--trial] [--json]`：纯只读查看当前图谱持久权限规则（未初始化目录返回 `initialized: false` 与 `env_state`，不创建目录）。
 
 ---
@@ -206,9 +206,10 @@
 
 ---
 
-## 8. 任务检查点
+## 8. 任务检查点与深度学习前沿
 
-- `task-save --task-id <ID> [--graph G] [--goal] [--topic] [--status] [--agent] [--completed ...] [--pending ...] [--knowledge-ids ...] [--open-questions ...] [--constraints ...] [--next-step] [--expected-rev N] [--data-root DIR] [--trial] [--json]`：更新既有检查点**必传** `--expected-rev`。`--completed`/`--pending` 仅用于真实图谱页面名；非页面说明、待核问题与拟申请授权清单应放入 `--open-questions` 或 `--next-step`（避免任意非白名单字符串触发 `restricted_free_text`）。
+- `study-frontier [--topic <T>] [--pages <P...>] [--goal <G>] [--task-id <ID>] [--max-hops 8] [--include-mentions] [--limit 8] [--offset 0] [--max-chars 1400] [--check] [--graph G] [--rules JSON] [--data-root DIR] [--trial] [--json]`：纯只读（`mode=ro`，绝不初始化目录或数据库）多跳深度学习前沿，支持四面发现、普通 Markdown 降级、`nav_entry` 导航透传、`__dialogue__` 纳入与分页。显式返回截断边界（`stop_reasons`：`depth_cap|branch_cap|visit_cap|hub_throttled|output_budget|pagination_has_more`，以及用于分阶段突破单次 `max_hops=15` 的已授权 `boundary_pages`）。宣布完成前加 `--check`（返回 `can_claim_complete`、`discovered_authorized_pages` [兼容旧名 `visited_authorized_pages`，表示 BFS 可达授权页而非已阅读页]、`gaps.case_evidence_status`：`linked|partial|keyword_hint_only|unknown|not_required` 与固定 `understanding: "unverified_by_program"`）。`read-batch --discover-depth` 现支持 `{0,1,2,3}`（默认 `0`）。
+- `task-save --task-id <ID> [--graph G] [--goal] [--topic] [--status] [--agent] [--completed ...] [--pending ...] [--knowledge-ids ...] [--open-questions ...] [--constraints ...] [--next-step] [--study-stage-json JSON] [--frontier-remaining ...] [--pause-reason TEXT] [--expected-rev N] [--data-root DIR] [--trial] [--json]`：更新既有检查点**必传** `--expected-rev`。`--completed`/`--pending` 仅用于真实图谱页面名；非页面说明、待核问题与拟申请授权清单应放入 `--open-questions` 或 `--next-step`（避免任意非白名单字符串触发 `restricted_free_text`）。即时返回同样经过实时权限脱敏（不回显受限页名）。可选 `--study-stage-json` / `--frontier-remaining` / `--pause-reason` 保存跨窗口深度学习进度（拒绝非法阶段枚举；新增已完成页自动从保留的 `pending_pages`/`frontier_remaining` 移除；`--status completed` 自动清空旧 `pause_reason`；显式传空列表或 `--pause-reason ""` 可主动清空）。
 - `task-list [--graph G] [--data-root DIR] [--trial] [--json]`：列出已有检查点摘要。
 - `task-show --task-id <ID> [--graph G] [--data-root DIR] [--trial] [--json]`：查看详情与 `stale_sources`（自动隐藏已 `exclude` 的页面名）。
 

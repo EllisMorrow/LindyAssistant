@@ -220,3 +220,10 @@
 - **按需上下文展开与极简领域地图**：仅在确需纵向父级背景（兼容 Logseq/Tine `parent_line_no` 与普通 Markdown `heading_path`）或 1 跳已授权高相关邻居（默认 ≤ 5 个、动态过滤高入度 Hub）时加 `--with-context`。需要了解领域主干与用户明确思维锚点时使用 `recall --topic <T> --nav --brief`（约 150–300 估算 Token，排除 AI 候选推断）。普通看盘与简单问答保持零触发。
 - **渐进维护与有依据的反向查漏**：新增经验时区分补充、修正、替代、例外与冲突（仅在真实替代时设 `supersedes_id`；禁止自动删除低频知识）。用户讲述分析时，**仅在具备真实依据与实际价值时**提醒可能遗漏的重要因素、限制或反例——不把未提及直接当成没考虑，不迎合，不机械凑数。
 - **六维重要性纪律（防 AI 自强化）**：严格区分 **① 用户明确赋予的重要性 ② 原始笔记明确标记 ③ AI 候选重要性 ④ 当前问题临时相关性 ⑤ 个人复习安排 ⑥ 知识可信度与有效性**，不得混为一分。检索次数、最近访问时间、AI 自身重复引用及同源多摘要均不构成独立证据，**绝不得**借此抬高权重或降级低频核心原则。发现未知重复标记时仅按需运行 `priority-discover` 呈现候选，未经用户确认不得写入永久权重。
+
+## 14. 递进式深度学习与诚实完成门禁（`v0.12.0`）
+
+- **四档学习强度路由**：按用户真实意图匹配深度——① 简单问答（仅 `recall`）② 单概念理解（`read-batch --mode focused`）③ 系统主题学习（`study-frontier` → 分批精读 → `study-frontier --check`）④ 穷尽式深学（沿 `offset`/`next_offset` 翻页，并用 `task-save --study-stage-json --frontier-remaining --pause-reason` 保存跨窗口断点）。日常单点问答不要调用 `study-frontier`。
+- **四面发现与通用降级**：有 `relation_index` 时覆盖页内 `[[子页面]]`/页面嵌入、块引用/嵌入（含 `dependencies`）、反链/`#tag` 引用及显式按需 `--include-mentions`；无 `relation_index`（普通 Markdown 目录）自动降级为同目录兄弟页与链接，同时纳入相关的 `__dialogue__` 口述原则、纠偏与案例。短目录/总纲/索引页（`role: "nav_entry"`）享有更低相关性衰减，避免隐藏在 5 层以下的关键节点被过早剪枝。
+- **诚实阶段与完成前校验**：区分 `discovered | skimmed | partial | deep_read | distilled | verified | stale | paused | unknown_history`；缺少阅读缓存仅标记为 `no_read_record`（不等同从未读过）。宣布主题学习完成前必须运行 `study-frontier --check`：出现 `can_claim_complete: false`（含 `depth_cap`、`branch_cap`、`visit_cap`、`hub_throttled`、`output_budget`、`pagination_has_more`、`stale_or_changed` 或实质缺口）时严禁宣称已完成；返回 `boundary_pages` 时从边界节点续学而非重复从头扫盘。即便 `stage_complete` 也仅表示当前已发现的授权范围阶段完成（`understanding` 固定为 `"unverified_by_program"`）。
+- **结构化案例判断与历史部分学习深化**：优先依据结构化证据（`knowledge_sources.role=case`、`concept_links` 的 `case|counterexample|verify`、`manual_correction`），而非标题关键词（`case_evidence_status`：`linked | partial | keyword_hint_only | unknown | not_required`）；基础事实、偏好与目录页不强制要求案例。早期 `independent_primary_partial_page` 仅在确实缺少条件/例外或阅读不完整时阻止阶段完成，避免机械永久锁死。深学结束后，建议用未提前透露专业术语的新问题或反例检验真实运用能力。

@@ -339,7 +339,7 @@ def get_semantic_status(paths: StoragePaths, graph_id: str | None = None) -> dic
         vdb = vector_db_path(paths, graph_id)
         if vdb.is_file():
             try:
-                conn = sqlite3.connect(f"file:{vdb.resolve().as_posix()}?mode=ro", uri=True)
+                conn = sqlite3.connect(f"{vdb.resolve().as_uri()}?mode=ro", uri=True)
                 try:
                     meta = {
                         str(r[0]): str(r[1])
@@ -1159,7 +1159,7 @@ def search_semantic_vectors(
     if not vdb_path.is_file():
         return False, [], "index_missing"
     try:
-        conn = sqlite3.connect(f"file:{vdb_path.resolve().as_posix()}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{vdb_path.resolve().as_uri()}?mode=ro", uri=True)
         try:
             meta = {str(r[0]): str(r[1]) for r in conn.execute("SELECT key, value FROM semantic_meta").fetchall()}
             if (

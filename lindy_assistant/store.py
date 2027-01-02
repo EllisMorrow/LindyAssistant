@@ -428,32 +428,256 @@ def replace_dependencies(
         conn.commit()
 
 
-def collect_forward_content_deps(conn: sqlite3.Connection, graph_id: str, root_page: str) -> set[tuple[str, str]]:
-    """Return {(dst_page, role)} transitively contributing expanded content to root_page.
+def _has_symlink_ancestor(cand_raw: Path, base: Path) -> bool:
+    """Check leaf AND every intermediate component strictly below `base` for symlink/reparse points."""
+    import os
+    from .admission import is_reparse_or_symlink_stat
 
-    Includes BOTH embeds (`is_embed=1`, role='embedded') AND ordinary block refs (`is_embed=0`, role='referenced'),
-    since `expand_text` expands the target text of both. Plain `[[page]]` links are NOT in `dependencies`
-    and therefore never block learning the primary page.
+    cur = cand_raw
+    while True:
+        try:
+            st = os.lstat(cur)
+        except OSError:
+            return True
+        if is_reparse_or_symlink_stat(st):
+            return True
+        if cur == base or cur.parent == cur:
+            break
+        cur = cur.parent
+    return False
+
+
+def _resolve_page_file_ro(graph_dir: Path, page_name: str) -> Path | None:
+    """Resolve an authorized page name to its unique `.md` file strictly inside `graph_dir` (read-only).
+
+    Rejects path separators, traversal segments, filename collisions, symlinks, and Windows
+    reparse points/junctions (including intermediate parent directories).
     """
-    visited: set[str] = {root_page}
-    found: dict[str, str] = {}
-    frontier = [root_page]
-    while frontier:
-        current = frontier.pop()
-        rows = conn.execute(
-            "SELECT DISTINCT dst_page, is_embed FROM dependencies WHERE graph_id = ? AND src_page = ?",
-            (graph_id, current),
+    from .locator import _is_within_root
+
+    if not page_name or "/" in page_name or "\\" in page_name or ".." in page_name:
+        return None
+    if Path(page_name).name != page_name:
+        return None
+    base = graph_dir.resolve()
+    matches: list[Path] = []
+    for rel in (Path("pages") / f"{page_name}.md", Path("journals") / f"{page_name}.md", Path(f"{page_name}.md")):
+        cand_raw = base / rel
+        if not cand_raw.exists() and not cand_raw.is_symlink():
+            continue
+        if _has_symlink_ancestor(cand_raw, base):
+            return None
+        cand = cand_raw.resolve()
+        if not _is_within_root(cand, base):
+            continue
+        if cand.is_file():
+            matches.append(cand)
+    return matches[0] if len(matches) == 1 else None
+
+
+def _collect_subtree_deps(
+    conn: sqlite3.Connection,
+    graph_id: str,
+    graph_dir: Path,
+    page_name: str,
+    block_id: str,
+    *,
+    effective_rules: object | None,
+    parsed_cache: dict[str, dict[str, object] | None],
+    page_index: object | None = None,
+) -> tuple[bool, list[tuple[str, str, bool]]]:
+    """Extract refs/embeds strictly inside `block_id`'s own subtree on an authorized page.
+
+    Returns `(verified_ok, [(dst_page, dst_block_id, is_embed), ...])`.
+    Security invariants:
+    - NEVER reads `reference`, `catalog_only`, or `exclude` bodies.
+    - Case-insensitive `block_id` lookup (avoids hex-case bypasses).
+    - Preserves ALL owning pages when duplicate `block_id`s exist across pages.
+    - Fails closed (`(False, [])`) if ANY referenced/embedded `block_id` inside the subtree
+      is missing from `block_index` (e.g., `exclude`/`catalog_only` or post-scan edit), or if
+      the authorized target file or `block_id` cannot be verified.
+    """
+    from .parser import BLOCK_EMBED_RE, PAGE_EMBED_RE, REF_RE, parse_markdown_outline
+    from .scope import can_read_body, classify_page
+
+    if effective_rules is not None:
+        sc = classify_page(page_name, effective_rules)  # type: ignore[arg-type]
+        if not can_read_body(sc) or sc == "reference":
+            return False, []
+
+    if page_name not in parsed_cache:
+        fp: Path | None = None
+        if page_index is not None:
+            from .locator import _is_within_root
+            p_cand, p_err = page_index.resolve(page_name)  # type: ignore[attr-defined]
+            if p_err is None and p_cand is not None:
+                base_dir = graph_dir.resolve()
+                try:
+                    if not _has_symlink_ancestor(p_cand, base_dir):
+                        p_res = p_cand.resolve()
+                        if _is_within_root(p_res, base_dir) and p_res.is_file():
+                            fp = p_res
+                except (OSError, ValueError):
+                    fp = None
+        else:
+            fp = _resolve_page_file_ro(graph_dir, page_name)
+        if fp is None:
+            parsed_cache[page_name] = None
+        else:
+            try:
+                raw = fp.read_text(encoding="utf-8")
+                blks, w_list = parse_markdown_outline(page_name, raw)
+                dup_bids: set[str] = {
+                    w.split(":", 2)[1].lower()
+                    for w in w_list
+                    if w.startswith("duplicate_id:") and len(w.split(":", 2)) >= 2
+                }
+                folded: dict[str, object] = {}
+                for k, v in blks.items():
+                    kl = k.lower()
+                    if kl in folded or kl in dup_bids:
+                        # Fail closed on duplicate / case-colliding block_id!
+                        folded[kl] = None
+                    else:
+                        folded[kl] = v
+                parsed_cache[page_name] = folded
+            except (OSError, UnicodeDecodeError):
+                parsed_cache[page_name] = None
+
+    blks_map = parsed_cache[page_name]
+    bid_low = block_id.lower()
+    if not blks_map or bid_low not in blks_map or blks_map[bid_low] is None:
+        return False, []
+
+    blk = blks_map[bid_low]
+    sub_txt = blk.subtree_text()  # type: ignore[attr-defined]
+    page_embeds = {p.strip() for p in PAGE_EMBED_RE.findall(sub_txt) if p.strip()}
+    blk_embeds = {b.lower() for b in BLOCK_EMBED_RE.findall(sub_txt)}
+    blk_refs = {b.lower() for b in REF_RE.findall(sub_txt)} - blk_embeds
+
+    out: list[tuple[str, str, bool]] = [(p, "", True) for p in sorted(page_embeds)]
+    needed_bids = sorted(blk_embeds | blk_refs)
+    if needed_bids:
+        ph = ",".join("?" for _ in needed_bids)
+        bid_rows = conn.execute(
+            f"SELECT lower(block_id), page FROM block_index WHERE graph_id = ? AND lower(block_id) IN ({ph})",
+            (graph_id, *needed_bids),
         ).fetchall()
-        for dst_page, is_embed in rows:
+        bid_to_pages: dict[str, list[str]] = {}
+        for b_val, p_val in bid_rows:
+            bid_to_pages.setdefault(str(b_val), []).append(str(p_val))
+        # Fail closed if ANY block_id in the subtree cannot be resolved via block_index
+        # (could belong to `exclude`/`catalog_only` or a post-scan edit!).
+        for bid in needed_bids:
+            if not bid_to_pages.get(bid):
+                return False, []
+        for bid in sorted(blk_embeds):
+            for owner_p in sorted(set(bid_to_pages[bid])):
+                out.append((owner_p, bid, True))
+        for bid in sorted(blk_refs):
+            for owner_p in sorted(set(bid_to_pages[bid])):
+                out.append((owner_p, bid, False))
+    return True, out
+
+
+def collect_forward_content_deps(
+    conn: sqlite3.Connection,
+    graph_id: str,
+    root_page: str,
+    *,
+    graph_dir: Path | None = None,
+    effective_rules: object | None = None,
+    legacy_page_bfs: bool = False,
+    page_index: object | None = None,
+) -> set[tuple[str, str]]:
+    """Return {(dst_page, role)} contributing content to root_page without unrelated sibling spillover.
+
+    - Always checks every resolved row directly recorded for `src_page = root_page` (which already
+      holds `scan`'s recursive `expand_text()` results).
+    - Conservatively closes whole-page embeds (`is_embed=1` and `dst_block_id=''`).
+    - For block refs / block embeds (`dst_block_id != ''`) pointing into authorized `core`/`progressive`
+      pages when `graph_dir` is available, inspects ONLY the referenced block's own subtree
+      (catches child-block embeds like P2.4.1 Check 3 without spilling into unrelated sibling blocks!).
+      Fails closed to full target-page `dependencies` only if the authorized file/block cannot be verified.
+    - Plain `[[page]]` links are not in `dependencies` and never block learning.
+    """
+    visited_pages: set[str] = {root_page}
+    visited_blocks: set[tuple[str, str]] = set()
+    found: dict[str, str] = {}
+    parsed_cache: dict[str, dict[str, object] | None] = {}
+
+    def _record(dst_page: str, is_embed: bool) -> None:
+        if not dst_page or dst_page == root_page:
+            return
+        role = "embedded" if is_embed else "referenced"
+        if found.get(dst_page) != "embedded":
+            found[dst_page] = role
+
+    def _is_distillable_target(pname: str) -> bool:
+        if effective_rules is not None:
+            from .scope import classify_page
+            return classify_page(pname, effective_rules) in ("core", "progressive")  # type: ignore[arg-type]
+        row = conn.execute(
+            "SELECT scope_state FROM catalog_state WHERE graph_id = ? AND page = ?",
+            (graph_id, pname),
+        ).fetchone()
+        return bool(row and str(row[0]) in ("core", "progressive"))
+
+    # Seed from `root_page`'s own stored `dependencies` rows
+    frontier: list[tuple[str, str]] = [(root_page, "")]
+    while frontier:
+        cur_page, cur_bid = frontier.pop()
+        if cur_bid and not legacy_page_bfs:
+            # Verify ONLY the referenced block's own subtree (never unrelated sibling blocks!)
+            if not _is_distillable_target(cur_page):
+                continue
+            if graph_dir is not None:
+                ok_sub, sub_deps = _collect_subtree_deps(
+                    conn, graph_id, graph_dir, cur_page, cur_bid,
+                    effective_rules=effective_rules,
+                    parsed_cache=parsed_cache,
+                    page_index=page_index,
+                )
+                if ok_sub:
+                    for dp, dbid, emb in sub_deps:
+                        _record(dp, emb)
+                        if not dp or dp == root_page or not _is_distillable_target(dp):
+                            continue
+                        if emb and not dbid:
+                            if dp not in visited_pages:
+                                visited_pages.add(dp)
+                                frontier.append((dp, ""))
+                        elif dbid and (dp, dbid) not in visited_blocks:
+                            visited_blocks.add((dp, dbid))
+                            frontier.append((dp, dbid))
+                    continue
+            else:
+                # No graph_dir supplied: trust `scan`'s already-flattened rows on `root_page`
+                continue
+
+        # Root page or whole-page embed (or fail-closed fallback when block subtree unreadable)
+        rows = conn.execute(
+            "SELECT DISTINCT dst_page, dst_block_id, is_embed FROM dependencies WHERE graph_id = ? AND src_page = ?",
+            (graph_id, cur_page),
+        ).fetchall()
+        for dst_page, dst_block_id, is_embed in rows:
             if not dst_page or dst_page == root_page:
                 continue
-            role = "embedded" if is_embed else "referenced"
-            # Strongest role wins if a page is both embedded and referenced.
-            if found.get(dst_page) != "embedded":
-                found[dst_page] = role
-            if dst_page not in visited:
-                visited.add(dst_page)
-                frontier.append(dst_page)
+            emb_b = bool(is_embed)
+            bid_s = str(dst_block_id or "").strip()
+            _record(dst_page, emb_b)
+            if legacy_page_bfs:
+                if dst_page not in visited_pages:
+                    visited_pages.add(dst_page)
+                    frontier.append((dst_page, ""))
+            elif emb_b and not bid_s:
+                if dst_page not in visited_pages:
+                    visited_pages.add(dst_page)
+                    frontier.append((dst_page, ""))
+            elif bid_s and graph_dir is not None and _is_distillable_target(dst_page):
+                if (dst_page, bid_s) not in visited_blocks:
+                    visited_blocks.add((dst_page, bid_s))
+                    frontier.append((dst_page, bid_s))
     return set(found.items())
 
 

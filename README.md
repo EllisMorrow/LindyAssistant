@@ -15,7 +15,7 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.11.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.11.0)
+[![Version](https://img.shields.io/badge/version-v0.12.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.12.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
@@ -146,9 +146,19 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.11.0`) & Use Cases
+## Core Capabilities (`v0.12.0`) & Use Cases
 
-**What’s new in v0.11.0 — Personal Knowledge Association & Application**:
+**What’s new in v0.12.0 — Progressive Deep Study, Honest Gaps & Precision Dependencies**:
+
+- **Deep topic exploration (`study-frontier`)**: Follow meaningful links across pages, outlines, block refs/embeds, backlinks, tags, and opt-in unlinked mentions—passing cleanly through short directory/index pages to reach deeper principles and cases. Works with plain Markdown directories (with `pages/` and `journals/` layout; flat linkless folders are not yet supported) and integrates dialogue-based insights.
+- **Honest gap & boundary checks (`study-frontier --check`)**: Surfaces unexplored branches, resource/depth/branch/output limits (`stop_reasons` + `boundary_pages`), stale sources, and structured case links (`case_evidence_status`: `linked` / `partial` / `keyword_hint_only` / `unknown` / `not_required`). Never confuses reading counts or frontier limits with full mastery (`understanding: "unverified_by_program"`).
+- **Cross-window study continuity**: Task checkpoints persist `study_stage`, `frontier_remaining`, and `pause_reason` across supported agents sharing the same local data root, pruning newly completed items automatically and clearing `pause_reason` when completed *(no automatic cloud/cross-device sync)*.
+- **More accurate permission & dependency protection (includes `v0.11.1` fixes)**: Forward dependency checks inspect only referenced block subtrees (stopping spillover from unrelated sibling blocks while blocking restricted content inside referenced subtrees or full-page embeds), redact `exclude` / `catalog_only` / `missing` dependency names to `[restricted]`, and prevent immediate `task-save` echo of excluded names.
+- **Large-graph speed & low Token overhead**: Proper partial-index lookup (`idx_rel_refs_dst`), precompiled `O(1)` rule checks, and compact bounded JSON outputs keep exploration fast and lean without adding daemons, ML models, or core dependencies (`schema v11` unchanged). Try saying: *“Study this topic system deeply”*, *“Check what important gaps remain”*, *“Continue where we left off”*, or *“Analyze this new problem using my past experience.”*
+
+*Honest limits*: Deep study never guarantees 100% coverage or comprehension; model behavior varies across hosts and note structures; no fixed billing-Token savings percentage is claimed; the 10,500-page / 35,000-ref benchmark (`~78 ms`, `0.85 MB` peak) used anonymous synthetic data on one local machine. Guides: [Learning Guide](LindyAssistant/LEARNING_GUIDE.md) · [CLI Reference](docs/CLI-REFERENCE.md) · [Permissions](docs/PERMISSIONS.md) · [Architecture](docs/ARCHITECTURE.md).
+
+**Previous highlight (v0.11.0 — Personal Knowledge Association & Application)**:
 
 - **Compact domain maps & user method hints**: Retrieve a concise overview of core trunks, active corrections, open gaps, and user-stated `when`/`limit` hints without loading entire topics (AI inferences are excluded).
 - **Original note context & cross-source links**: Pull outline/heading background and live-authorized 1-hop neighbors on demand, and connect dialogue-based experiences with note pages or other entries using explicit directional roles (e.g., `premise`, `limit`, `counterexample`, `correction`).
