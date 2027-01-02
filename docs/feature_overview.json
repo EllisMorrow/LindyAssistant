@@ -121,12 +121,12 @@
     "tier": "core",
     "tier_en": "Built-in",
     "tier_zh": "内置",
-    "name_en": "Local HTML Control Panel & Status",
-    "name_zh": "单文件本地 HTML 控制面板",
-    "desc_en": "Generate a zero-server, zero-CDN, light/dark bilingual status snapshot with unified model, tool, task, and opt-in call views.",
-    "desc_zh": "生成零服务端、零外网、支持深浅色与中英切换的本地状态快照，一屏总览库、模型、工具与任务。",
-    "prompt_en": "Open the Lindy Assistant control panel.",
-    "prompt_zh": "打开林迪助手控制面板。",
+    "name_en": "Local Control Panel & Memory Browser",
+    "name_zh": "本地控制面板与只读记忆库浏览器",
+    "desc_en": "Zero-server, zero-CDN, zero-LLM offline HTML snapshots for vaults, models, tools, tasks, accurate counts, and paginated authorized knowledge browsing (keyset history batches + full-vault search + ownership-verified cleanup).",
+    "desc_zh": "零服务端、零外网、零大模型调用的离线 HTML 快照：总览库/模型/工具/任务与精确统计，并支持按主题、状态与游标分页浏览已授权知识（含全库搜索与归属校验清理）。",
+    "prompt_en": "Open my memory browser and control panel.",
+    "prompt_zh": "打开我的记忆库和控制面板。",
     "doc": "CLI-REFERENCE"
   },
   {

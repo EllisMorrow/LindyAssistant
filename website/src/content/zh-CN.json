@@ -2,7 +2,7 @@
   "lang": "zh-CN",
   "other_lang": "en",
   "repo": {
-    "version": "v0.13.0",
+    "version": "v0.14.0",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -12,7 +12,7 @@
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md",
     "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.zh-CN.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
-    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.13.0",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.14.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -448,7 +448,7 @@
     "footnote": "实际使用中，很多工作流也可以将通用记忆与基于笔记的个人专家库互补使用。"
   },
   "capabilities": {
-    "eyebrow": "产品核心能力（v0.13.0）",
+    "eyebrow": "产品核心能力（v0.14.0）",
     "title": "轻量、透明、可长期信赖。",
     "lead": "核心仅依赖 Python 3.10+ 标准库与内置 SQLite —— 无需云端托管、常驻后台或重型数据库。",
     "groups": [
@@ -485,6 +485,7 @@
           { "title": "五级权限管理与精准依赖保护", "desc": "排除页面不读、不存、不计数、不回显（含 `task-save` 即时输出脱敏）；块子树依赖校验减少无关兄弟块连带拦截，受限依赖名统一脱敏为 `[restricted]`；QuickKV 调用强制校验显式数据目录。" },
           { "title": "低开销研究准备与证据汇总", "desc": "批量读取自动去重共享块、分页并仅存纯哈希覆盖缓存；同时汇总已有条目、人工纠正与待复核失效项。" },
           { "title": "跨窗口持续学习与进度接续", "desc": "单次只读恢复即可带回环境状态、检查点（`study_stage`、`frontier_remaining`、`pause_reason`）与相关召回；需共享同一本地数据目录（不包含跨设备/云端自动同步）。" },
+          { "title": "本地控制面板与只读记忆库浏览器", "desc": "零服务端、零外网、零大模型调用的离线 HTML 快照（`dashboard --with-memory` / `memory`）：清晰区分正式经验、人工纠偏与候选知识；支持主题导航、每页 30 条分页、游标分批历史浏览（`--before-cursor`）与全库 SQL 搜索（`--query`）；完整本地路径仅出现在私有 HTML 中；归属校验清理（`--clean-snapshots [--dry-run]`）避免误删个人文件。无需安装本地模型即可开箱使用。" },
           { "title": "备份与迁移", "desc": "WAL 安全 ZIP 导出/恢复，支持跨机器平滑迁移。" }
         ]
       }
@@ -555,7 +556,7 @@
       "agent_setup": "AI 部署指南",
       "prompts": "研究提示词",
       "source": "GitHub 源码",
-      "release": "最新 Release (v0.13.0)"
+      "release": "最新 Release (v0.14.0)"
     }
   },
   "faq": {
