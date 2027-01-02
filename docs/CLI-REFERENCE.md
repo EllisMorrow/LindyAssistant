@@ -80,7 +80,7 @@ Truncated queries return `truncated: true` and withhold incomplete statistics. P
 ## 4. Scope & Permissions
 
 ### `rules-set` / `rules-show`
-- `rules-set --rules <RULES_JSON> [--graph G] [--data-root DIR] [--trial] [--json]` — persists graph rules to `<DATA_ROOT>/rules/<graph_id>.json`. Combined with CLI `--rules` via **most-restrictive-wins** merge. Revoking access immediately isolates affected items and redacts derived Markdown (preserves manual corrections; relaxing rules never auto-revives isolated items).
+- `rules-set --rules <RULES_JSON_FILE> [--graph G] [--data-root DIR] [--trial] [--json]` — persists graph rules to `<DATA_ROOT>/rules/<graph_id>.json`. Combined with CLI `--rules` via **most-restrictive-wins** merge. Revoking access immediately isolates affected items and redacts derived Markdown (preserves manual corrections; relaxing rules never auto-revives isolated items).
 - `rules-show [--graph G] [--data-root DIR] [--trial] [--json]` — read-only display of persisted rules (returns `initialized: false` and `env_state` if uninitialized).
 
 ---
@@ -210,9 +210,10 @@ Truncated queries return `truncated: true` and withhold incomplete statistics. P
 
 ---
 
-## 9. Task Checkpoints
+## 9. Task Checkpoints & Deep Study Frontier
 
-- `task-save --task-id <ID> [--graph G] [--goal] [--topic] [--status] [--agent] [--completed ...] [--pending ...] [--knowledge-ids ...] [--open-questions ...] [--constraints ...] [--next-step] [--expected-rev N] [--data-root DIR] [--trial] [--json]` — Updating an existing checkpoint requires `--expected-rev`. Put only real graph page names in `--completed`/`--pending`; put notes, questions, and proposed scope requests in `--open-questions` or `--next-step` (otherwise non-allowlisted strings can trigger `restricted_free_text` redaction).
+- `study-frontier [--topic <T>] [--pages <P...>] [--goal <G>] [--task-id <ID>] [--max-hops 8] [--include-mentions] [--limit 8] [--offset 0] [--max-chars 1400] [--check] [--graph G] [--rules JSON] [--data-root DIR] [--trial] [--json]` — Strictly read-only (`mode=ro`, never initializes dirs/DBs) multi-hop deep study frontier with 4-facet discovery + plain Markdown fallback, `nav_entry` pass-through, `__dialogue__` integration, and pagination. Reports explicit truncation boundaries (`stop_reasons`: `depth_cap|branch_cap|visit_cap|hub_throttled|output_budget|pagination_has_more`, plus authorized `boundary_pages` for staged continuation beyond single-call `max_hops=15`). Add `--check` before claiming study completion (`can_claim_complete`, `discovered_authorized_pages` [compat alias `visited_authorized_pages` — reachable, not necessarily read], `gaps.case_evidence_status`: `linked|partial|keyword_hint_only|unknown|not_required`, `understanding: "unverified_by_program"`). `read-batch --discover-depth` now accepts `{0,1,2,3}` (default `0`).
+- `task-save --task-id <ID> [--graph G] [--goal] [--topic] [--status] [--agent] [--completed ...] [--pending ...] [--knowledge-ids ...] [--open-questions ...] [--constraints ...] [--next-step] [--study-stage-json JSON] [--frontier-remaining ...] [--pause-reason TEXT] [--expected-rev N] [--data-root DIR] [--trial] [--json]` — Updating an existing checkpoint requires `--expected-rev`. Put only real graph page names in `--completed`/`--pending`; put notes, questions, and proposed scope requests in `--open-questions` or `--next-step` (otherwise non-allowlisted strings can trigger `restricted_free_text` redaction). Immediate `task-save` responses also apply live visibility redaction so restricted names are never echoed. Optional `--study-stage-json` / `--frontier-remaining` / `--pause-reason` persist cross-window deep-study state (rejects unknown stage enums; newly completed pages automatically prune matching retained `pending_pages`/`frontier_remaining`; `--status completed` clears retained `pause_reason` unless explicitly set; pass empty `--pending` / `--frontier-remaining` or `--pause-reason ""` to clear explicitly).
 - `task-list [--graph G] [--data-root DIR] [--trial] [--json]` — Lists checkpoint summaries (read-only; redacts restricted free text when rules fail or references hit excluded pages).
 - `task-show --task-id <ID> [--graph G] [--data-root DIR] [--trial] [--json]` — Shows checkpoint details and `stale_sources` (hides `exclude` page names).
 

@@ -620,7 +620,7 @@ def prepare_research_batch(
     rel_conn: sqlite3.Connection | None = None
     if paths.state_db.exists():
         try:
-            ro_conn = sqlite3.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+            ro_conn = sqlite3.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
         except sqlite3.Error:
             ro_conn = None
     if resolve_aliases:
@@ -702,14 +702,17 @@ def prepare_research_batch(
         for rp in requested_pages:
             _register_target(rp, origin="requested")
 
-        # Optional 1-hop authorized discovery (fence/comment masked, capped at max_pages, zero cycles)
+        # Optional bounded multi-hop authorized discovery (fence/comment masked, capped at max_pages, zero cycles)
         discovered_extra: list[str] = []
         if discover_depth > 0 and len(canonical_order) < max_pages:
+            from collections import deque as _deque
             from .md_parse import parse_document
-            seed_copy = list(canonical_order)
-            for sp in seed_copy:
-                if len(canonical_order) >= max_pages:
-                    break
+            disc_q: _deque[tuple[str, int]] = _deque((sp, 0) for sp in list(canonical_order))
+            disc_seen: set[str] = set(canonical_order)
+            while disc_q and len(canonical_order) < max_pages:
+                sp, sp_d = disc_q.popleft()
+                if sp_d >= discover_depth:
+                    continue
                 sp_state = classify_page(sp, rules)
                 if not can_read_body(sp_state):
                     continue
@@ -721,18 +724,32 @@ def prepare_research_batch(
                 except (OSError, UnicodeDecodeError):
                     continue
                 parsed_s = parse_document(raw_s, is_journal=False)
+                cand_targets: list[str] = []
                 for ref in parsed_s.refs:
-                    if ref.ref_kind not in ("wikilink", "page_embed"):
-                        continue
-                    t = (ref.raw_target or "").strip()
+                    if ref.ref_kind in ("wikilink", "page_embed"):
+                        t = (ref.raw_target or "").strip()
+                        if t:
+                            cand_targets.append(t)
+                    elif ref.ref_kind in ("block_ref", "block_embed") and ro_conn is not None:
+                        bid_r = (ref.raw_target or "").strip().lower()
+                        if bid_r:
+                            for (bp,) in ro_conn.execute(
+                                "SELECT DISTINCT page FROM block_index WHERE graph_id = ? AND lower(block_id) = ?",
+                                (graph_id, bid_r),
+                            ).fetchall():
+                                cand_targets.append(str(bp))
+                for t in cand_targets:
                     if not t or t in aliases_by_canonical or len(canonical_order) >= max_pages:
                         continue
                     t_state = classify_page(t, rules)
                     if can_read_body(t_state):
                         before_len = len(canonical_order)
-                        added_canon = _register_target(t, origin=f"1hop:{sp}")
+                        added_canon = _register_target(t, origin=f"{sp_d + 1}hop:{sp}")
                         if added_canon and len(canonical_order) > before_len:
                             discovered_extra.append(added_canon)
+                        if added_canon and added_canon not in disc_seen:
+                            disc_seen.add(added_canon)
+                            disc_q.append((added_canon, sp_d + 1))
 
         # Fetch existing knowledge map ONCE for all authorized canonical pages
         existing_k = _collect_existing_knowledge(ro_conn, graph_id, canonical_order, rules, paths.knowledge_dir)
@@ -993,7 +1010,14 @@ def prepare_research_batch(
                     continue
                 entry["focus_fallback"] = "no_exact_term_match_returned_outline"
                 entry["completeness"] = "outline_only"
-                entry["outline"] = extract_outline_summary(raw)
+                out_sum = extract_outline_summary(raw)
+                if not out_sum:
+                    out_sum = [
+                        {"line": li, "text": ln_t.strip()[:120]}
+                        for li, ln_t in enumerate(raw.splitlines(), 1)
+                        if _HEADING_RE.match(ln_t)
+                    ][:20]
+                entry["outline"] = out_sum
                 emitted_authorized = True
                 coverage_summary["returned_outline"] += 1
                 results.append(entry)

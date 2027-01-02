@@ -60,6 +60,9 @@ def save_checkpoint(
     next_step: str = "",
     expected_rev: int | None = None,
     completed_fingerprints: dict[str, str] | None = None,
+    study_stage: dict[str, str] | None = None,
+    frontier_remaining: list[str] | None = None,
+    pause_reason: str | None = None,
 ) -> tuple[bool, dict[str, object]]:
     """Create or update a task checkpoint safely with optimistic concurrency."""
     tid = _validate_task_id(task_id)
@@ -105,6 +108,35 @@ def save_checkpoint(
         if completed_fingerprints:
             merged_fps.update({str(k): str(v) for k, v in completed_fingerprints.items()})
 
+        _ALLOWED_STAGES = {"discovered", "skimmed", "partial", "deep_read", "distilled", "verified", "stale", "paused", "unknown_history"}
+        merged_stages = dict(existing.get("study_stage") or {}) if isinstance(existing.get("study_stage"), dict) else {}
+        if study_stage is not None:
+            for k, v in study_stage.items():
+                ks, vs = str(k).strip(), str(v).strip().lower()
+                if ks and vs in _ALLOWED_STAGES:
+                    merged_stages[ks] = vs
+        eff_completed = _uniq(completed_pages, existing.get("completed_pages"))  # type: ignore[arg-type]
+        completed_set = set(eff_completed)
+        raw_pending = _uniq(pending_pages, existing.get("pending_pages"))  # type: ignore[arg-type]
+        # When caller reports newly completed pages without explicitly passing pending/frontier,
+        # automatically drop those newly completed items so they don't stay stuck as pending.
+        newly_done = set(_uniq(completed_pages)) if completed_pages else set()
+        if pending_pages is None and newly_done:
+            eff_pending = [p for p in raw_pending if p not in completed_set]
+        else:
+            eff_pending = raw_pending
+        raw_frontier = _uniq(frontier_remaining, existing.get("frontier_remaining"))  # type: ignore[arg-type]
+        if frontier_remaining is None and newly_done:
+            eff_frontier = [p for p in raw_frontier if p not in completed_set][:60]
+        else:
+            eff_frontier = raw_frontier[:60]
+        if pause_reason is not None:
+            eff_pause = str(pause_reason).strip()[:80]
+        elif str(status).strip().lower() == "completed":
+            eff_pause = ""
+        else:
+            eff_pause = str(existing.get("pause_reason") or "")
+
         record: dict[str, object] = {
             "task_id": tid,
             "graph_id": graph_id or str(existing.get("graph_id", "")),
@@ -116,14 +148,20 @@ def save_checkpoint(
             "created_by": str(existing.get("created_by") or (agent or "unknown")),
             "updated_at": now,
             "updated_by": agent or "unknown",
-            "completed_pages": _uniq(completed_pages, existing.get("completed_pages")),  # type: ignore[arg-type]
-            "pending_pages": _uniq(pending_pages, existing.get("pending_pages")),  # type: ignore[arg-type]
+            "completed_pages": eff_completed,
+            "pending_pages": eff_pending,
             "knowledge_ids": _uniq(knowledge_ids, existing.get("knowledge_ids")),  # type: ignore[arg-type]
             "open_questions": _uniq(open_questions, existing.get("open_questions")),  # type: ignore[arg-type]
             "constraints": _uniq(constraints, existing.get("constraints")),  # type: ignore[arg-type]
             "next_step": next_step if next_step else str(existing.get("next_step", "")),
             "completed_fingerprints": merged_fps,
         }
+        if merged_stages:
+            record["study_stage"] = merged_stages
+        if eff_frontier:
+            record["frontier_remaining"] = eff_frontier
+        if eff_pause:
+            record["pause_reason"] = eff_pause
         atomic_write_json(tp, record)
         return True, record
 
@@ -170,6 +208,7 @@ def _apply_checkpoint_visibility(
         target["next_step"] = "[restricted_free_text]"
         target["open_questions"] = []
         target["constraints"] = []
+        target["pause_reason"] = ""
         target["restricted_free_text"] = True
 
     if r_status == "rules_unreadable" or missing_unexpected:
@@ -178,6 +217,10 @@ def _apply_checkpoint_visibility(
         out["pending_pages"] = []
         out["completed_fingerprints"] = {}
         out["knowledge_ids"] = []
+        if "study_stage" in out:
+            out["study_stage"] = {}
+        if "frontier_remaining" in out:
+            out["frontier_remaining"] = []
         _hide_free_text(out)
         out["rules_status"] = err_key
         out["warning"] = err_key
@@ -220,6 +263,32 @@ def _apply_checkpoint_visibility(
                 else:
                     redacted_count += 1
             out["completed_fingerprints"] = kept_fps
+        ss_orig = out.get("study_stage")
+        if isinstance(ss_orig, dict):
+            kept_ss: dict[str, str] = {}
+            for k, v in ss_orig.items():
+                ks = str(k)
+                st = classify_page(ks, rules)
+                if not can_read_body(st):
+                    free_text_restricted = True
+                if can_catalog(st):
+                    kept_ss[ks] = str(v)
+                else:
+                    redacted_count += 1
+            out["study_stage"] = kept_ss
+        fr_orig = out.get("frontier_remaining")
+        if isinstance(fr_orig, list):
+            kept_fr: list[str] = []
+            for p in fr_orig:
+                ps = str(p)
+                st = classify_page(ps, rules)
+                if not can_read_body(st):
+                    free_text_restricted = True
+                if can_catalog(st):
+                    kept_fr.append(ps)
+                else:
+                    redacted_count += 1
+            out["frontier_remaining"] = kept_fr
 
     # Validate every referenced knowledge_id against live permissions & withdrawn/isolated state.
     raw_kids = out.get("knowledge_ids") or []

@@ -726,7 +726,7 @@ class _CompiledRules:
 
     __slots__ = (
         "excl_exact", "excl_sub", "excl_prefixes",
-        "cat_exact", "cat_norms", "core_exact", "prog_exact", "ref_exact",
+        "cat_exact", "cat_norms", "core_exact", "core_prefixes", "prog_exact", "ref_exact",
         "policy_cat_norms",
     )
 
@@ -740,6 +740,7 @@ class _CompiledRules:
             normalize_key(p) for p in (policy.index_catalog_only_pages if policy is not None else ())
         )
         self.core_exact = frozenset(rules.core_pages or ())
+        self.core_prefixes = tuple(p for p in (rules.core_prefixes or ()) if p)
         self.prog_exact = frozenset(rules.progressive_pages or ())
         self.ref_exact = frozenset(rules.reference_pages or ())
 
@@ -758,6 +759,10 @@ class _CompiledRules:
             return "catalog_only"
         if page_name in self.core_exact:
             return "core"
+        if self.core_prefixes:
+            for pref in self.core_prefixes:
+                if page_name.startswith(pref):
+                    return "core"
         if page_name in self.prog_exact:
             return "progressive"
         if page_name in self.ref_exact:
@@ -2369,6 +2374,43 @@ def build_read_relation_hints(
             {"page": str(p["page_key"]), "body_allowed": bool(p.get("body_allowed"))}
             for p in peers[:5]
         ]
+    # Surface up to 3 compact authorized backlink/tag-ref samples only when counts > 0 (zero body leaks).
+    primary_key_s = (
+        str(primary_direct["page_key"])
+        if primary_direct is not None and primary_direct.get("body_allowed")
+        else ""
+    )
+    if primary_key_s and (int(hints_obj["backlink_refs"]) > 0 or int(hints_obj["tag_hits"]) > 0):
+        rconn_s = open_relation_db(db_p, readonly=True)
+        if rconn_s is not None:
+            try:
+                pk_s = primary_key_s
+                if int(hints_obj["backlink_refs"]) > 0:
+                    bl_rows = rconn_s.execute(
+                        "SELECT DISTINCT src_page_key FROM refs WHERE resolved_page_key = ? AND resolved_page_key != '' AND src_page_key != ? ORDER BY src_page_key LIMIT 12",
+                        (pk_s, pk_s),
+                    ).fetchall()
+                    bl_samp = [
+                        str(r[0]) for r in bl_rows
+                        if _is_page_allowed(rconn_s, str(r[0]), rules)[1]
+                    ][:3]
+                    if bl_samp:
+                        hints_obj["backlinks_sample"] = bl_samp
+                if int(hints_obj["tag_hits"]) > 0:
+                    tg_rows = rconn_s.execute(
+                        "SELECT DISTINCT page_key FROM tags WHERE tag_norm = ? AND page_key != ? ORDER BY page_key LIMIT 12",
+                        (normalize_tag(pk_s), pk_s),
+                    ).fetchall()
+                    tg_samp = [
+                        str(r[0]) for r in tg_rows
+                        if _is_page_allowed(rconn_s, str(r[0]), rules)[1]
+                    ][:3]
+                    if tg_samp:
+                        hints_obj["tag_refs_sample"] = tg_samp
+            except sqlite3.DatabaseError:
+                pass
+            finally:
+                rconn_s.close()
     if (is_empty or is_stub) and (alias_owners or peers or hints_obj["has_tagged_blocks"] or hints_obj["has_backlinks"]):
         hints_obj["hint"] = (
             "Empty/stub/header-only page with related alias owners, peers, backlinks, or tagged blocks; "

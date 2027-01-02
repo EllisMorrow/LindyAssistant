@@ -2,6 +2,17 @@
 
 # Changelog
 
+## v0.12.0
+
+- **Progressive Deep Study, Honest Gaps & Precision Dependencies** (unified release including `v0.11.1` dependency-scope hardening; pure Python 3.10+ stdlib, `schema v11` unchanged, zero new mandatory dependencies).
+- Added strictly read-only `study-frontier` (`--check` pre-completion gate): 4-facet discovery (inline links/embeds, block refs/embeds + `dependencies`, backlinks/`#tag`, opt-in `--include-mentions`), plain-Markdown sibling fallback, `__dialogue__` integration, `nav_entry` directory pass-through, CamelCase/acronym token splitting, and `read-batch --discover-depth {0,1,2,3}` (default `0`).
+- Eliminated truncation-induced false completion: explicitly reports `stop_reasons` (`depth_cap`, `branch_cap`, `visit_cap`, `hub_throttled`, `output_budget`, `pagination_has_more`) and authorized `boundary_pages` for staged continuation beyond single-call `max_hops=15`; adds `discovered_authorized_pages` (compat alias `visited_authorized_pages`), `no_read_record` phrasing, and fixed `understanding: "unverified_by_program"`.
+- Added structured-first `case_evidence_status` (`linked | partial | keyword_hint_only | unknown | not_required`) prioritizing `knowledge_sources.role=case` and `active` `concept_links` over title keywords; historical `independent_primary_partial_page` blocks completion only when open gaps remain (missing conditions/exceptions, `unverified_notes`, or incomplete read/expansion).
+- Extended task checkpoints (`task-save`) with optional backward-compatible `study_stage`, `frontier_remaining` (cap 60), and `pause_reason`; validates stage enums, auto-prunes newly completed pages from retained `pending_pages`/`frontier_remaining`, clears `pause_reason` on `--status completed`, and verifies `graph_id` matching during `study-frontier --task-id`.
+- **Included `v0.11.1` security & dependency precision fixes**: `collect_forward_content_deps` inspects only referenced block subtrees (avoiding unrelated sibling spillover while keeping referenced subtrees and full-page embeds protected), reuses `PageIndex` for nested subdirectories, checks parent-dir symlinks/junctions, fails closed on duplicate/case-colliding `block_id`s, redacts `exclude`/`catalog_only`/`missing` dep names to `[restricted]`, emits fixed anonymized `dep_diag` enums on failure, and applies live visibility redaction to immediate `task-save` responses.
+- **Performance & URI safety**: Matched SQLite partial index `idx_rel_refs_dst` (`AND resolved_page_key != ''`) and reused `_CompiledRules` (fixing missing `core_prefixes` parity); in a local 10,500-page / 35,000-ref synthetic benchmark, `study-frontier` dropped from `~1,681 ms` to `~78 ms` (`0.85 MB` peak). Switched remaining `file:` read-only SQLite URIs across `__main__.py`, `prep.py`, and `semantic.py` to `.as_uri()` (handles spaces, CJK, `#`, `%`).
+- Fixed ATX `#`/`##` Markdown heading outline fallback when `read-batch --mode focused --query` hits zero exact matches, and surfaced up to 3 bounded authorized `backlinks_sample`/`tag_refs_sample` in `build_read_relation_hints`.
+
 ## v0.11.0
 
 - **Personal Knowledge Association & Application** (cross-domain, cross-agent, pure Python stdlib, `schema v11` unchanged, zero new mandatory dependencies).

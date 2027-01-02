@@ -340,6 +340,7 @@ def _verify_live_source_freshness(
     block_id: str = "",
     *,
     admission_policy=None,
+    effective_rules: ScopeRules | None = None,
 ) -> tuple[bool, str]:
     """Verify the actual source file (and block UUID / direct deps) has not changed since last scan.
 
@@ -379,30 +380,36 @@ def _verify_live_source_freshness(
         if not _re.search(rf"^\s*id::\s*{_re.escape(block_id)}\s*$", raw, _re.MULTILINE):
             return False, "source_block_missing_on_disk_rescan_required"
 
-    if not primary_only:
-        dep_rows = conn.execute(
-            "SELECT DISTINCT dst_page FROM dependencies WHERE graph_id = ? AND src_page = ?",
-            (graph_id, source_page),
-        ).fetchall()
-        for (dst_page,) in dep_rows:
-            if not dst_page or dst_page == source_page:
-                continue
-            d_path, d_err = idx.resolve(dst_page)
-            if d_err == "ambiguous":
-                return False, f"dep_ambiguous_rescan_required:{dst_page}"
-            if d_err is not None or d_path is None or not d_path.is_file():
-                return False, f"dep_missing_or_moved_rescan_required:{dst_page}"
-            try:
-                draw = d_path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
-            except (OSError, UnicodeDecodeError):
-                return False, f"dep_read_failed_rescan_required:{dst_page}"
-            live_dpfp = hashlib.sha256(draw.encode("utf-8")).hexdigest()[:16]
-            d_row = conn.execute(
-                "SELECT primary_fingerprint FROM catalog_state WHERE graph_id = ? AND page = ?",
-                (graph_id, dst_page),
-            ).fetchone()
-            if d_row and d_row[0] and live_dpfp != d_row[0]:
-                return False, f"dep_changed_on_disk_rescan_required:{dst_page}"
+    from .store import collect_forward_content_deps
+    dep_targets = sorted({
+        dp for dp, _r in collect_forward_content_deps(
+            conn, graph_id, source_page, graph_dir=graph_dir, effective_rules=effective_rules, page_index=idx,
+        )
+        if dp and dp != source_page
+    })
+    for dst_page in dep_targets:
+        if effective_rules is not None and classify_page(dst_page, effective_rules) not in ("core", "progressive"):
+            # Defer restricted-dep rejection to ingest_l2_item without reading restricted files.
+            continue
+        d_row = conn.execute(
+            "SELECT scope_state, primary_fingerprint FROM catalog_state WHERE graph_id = ? AND page = ?",
+            (graph_id, dst_page),
+        ).fetchone()
+        if d_row is None or str(d_row[0]) not in ("core", "progressive"):
+            # Defer missing/restricted dep rejection to ingest_l2_item.
+            continue
+        d_path, d_err = idx.resolve(dst_page)
+        if d_err == "ambiguous":
+            return False, f"dep_ambiguous_rescan_required:{dst_page}"
+        if d_err is not None or d_path is None or not d_path.is_file():
+            return False, f"dep_missing_or_moved_rescan_required:{dst_page}"
+        try:
+            draw = d_path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        except (OSError, UnicodeDecodeError):
+            return False, f"dep_read_failed_rescan_required:{dst_page}"
+        live_dpfp = hashlib.sha256(draw.encode("utf-8")).hexdigest()[:16]
+        if d_row[1] and live_dpfp != d_row[1]:
+            return False, f"dep_changed_on_disk_rescan_required:{dst_page}"
 
     return True, "ok"
 
@@ -652,7 +659,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_rbatch.add_argument("--coverage-status", action="store_true", help="Read-only coverage status view without returning page bodies.")
     p_rbatch.add_argument("--expand", action="store_true", help="Expand referenced block UUIDs once across the batch (deduplicated).")
     p_rbatch.add_argument("--resolve-aliases", action="store_true", help="Resolve alias targets via relation index and collapse duplicate canonical pages.")
-    p_rbatch.add_argument("--discover-depth", type=int, choices=[0, 1], default=0, help="Optional 1-hop authorized link discovery (capped by --max-pages).")
+    p_rbatch.add_argument("--discover-depth", type=int, choices=[0, 1, 2, 3], default=0, help="Optional bounded multi-hop authorized discovery (wikilink, embed, block ref; capped by --max-pages).")
     p_rbatch.add_argument("--max-pages", type=int, default=20)
     p_rbatch.add_argument("--max-chars", type=int, default=0, help="Total body char budget with boundary-safe cursor pagination (0=unlimited).")
     p_rbatch.add_argument("--cursor", default=None, help="Pagination cursor returned as next_cursor by a prior call.")
@@ -938,6 +945,23 @@ def _main_impl(argv: list[str] | None = None) -> int:
     _add_data_args(p_iqry)
     p_iqry.add_argument("--json", action="store_true")
 
+    # v0.12.0: Read-only multi-hop deep study frontier & completeness checker
+    p_sfr = sub.add_parser("study-frontier")
+    p_sfr.add_argument("--graph", default=None)
+    p_sfr.add_argument("--topic", default="", help="Topic name to seed from matching authorized knowledge items.")
+    p_sfr.add_argument("--pages", nargs="*", default=None, help="Explicit authorized seed page names.")
+    p_sfr.add_argument("--goal", default="", help="Original study goal anchor for anti-drift relevance ranking.")
+    p_sfr.add_argument("--task-id", default="", help="Optional task checkpoint ID to overlay prior study stages.")
+    p_sfr.add_argument("--max-hops", type=int, default=8, help="Max BFS hop depth (1-15, default 8).")
+    p_sfr.add_argument("--include-mentions", action="store_true", help="Opt-in bounded unlinked mention discovery on seed pages.")
+    p_sfr.add_argument("--limit", type=int, default=8, help="Max frontier items per page (1-30, default 8).")
+    p_sfr.add_argument("--offset", type=int, default=0, help="Pagination offset.")
+    p_sfr.add_argument("--max-chars", type=int, default=1400, help="Char budget for emitted frontier slice.")
+    p_sfr.add_argument("--check", action="store_true", help="Emit pre-completion completeness & gap summary instead of frontier list.")
+    p_sfr.add_argument("--rules", default=None)
+    _add_data_args(p_sfr)
+    p_sfr.add_argument("--json", action="store_true")
+
     p_iauth = sub.add_parser("index-auth")
     p_iauth.add_argument("--graph", default=None)
     p_iauth.add_argument("--show", action="store_true", help="Read-only display of current relation-index authorization.")
@@ -988,6 +1012,9 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_tsave.add_argument("--open-questions", nargs="*", default=None)
     p_tsave.add_argument("--constraints", nargs="*", default=None)
     p_tsave.add_argument("--next-step", default="")
+    p_tsave.add_argument("--study-stage-json", default=None, help="Optional JSON object mapping authorized page name to study stage (discovered|skimmed|partial|deep_read|distilled|verified|stale|paused|unknown_history).")
+    p_tsave.add_argument("--frontier-remaining", nargs="*", default=None, help="Optional ordered list of remaining study frontier pages (cap 60).")
+    p_tsave.add_argument("--pause-reason", default=None, help="Optional short reason when pausing deep study.")
     p_tsave.add_argument("--expected-rev", type=int, default=None)
     _add_data_args(p_tsave)
     p_tsave.add_argument("--json", action="store_true")
@@ -1120,7 +1147,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if env["state_db_exists"] and not is_corrupt:
             import sqlite3 as _sqlite3
             try:
-                ro_conn = _sqlite3.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+                ro_conn = _sqlite3.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
                 try:
                     fts_count = count_fts_rows_readonly(ro_conn)
                     cue_meta_healthy, cue_meta_status = inspect_cue_meta_health(ro_conn)
@@ -2161,7 +2188,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 from .prep import _check_page_images
                 _im_conn = None
                 try:
-                    _im_conn = _sq_im.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+                    _im_conn = _sq_im.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
                     img_status_list = _check_page_images(_im_conn, graph_dir, gid, args.page, md_path, raw, rules)
                 except _sq_im.Error:
                     img_status_list = []
@@ -2251,7 +2278,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             from .prep import _check_page_images
             _im_conn2 = None
             try:
-                _im_conn2 = _sq_im2.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+                _im_conn2 = _sq_im2.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
                 _im_st2 = _check_page_images(_im_conn2, graph_dir, gid, args.page, md_path, raw, rules)
                 if _im_st2:
                     out_payload["image_status"] = _im_st2
@@ -2474,7 +2501,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if p_status == "missing" and paths.state_db.exists() and env["env_state"] != "db_corrupt":
             import sqlite3 as _sq3
             try:
-                _rc = _sq3.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+                _rc = _sq3.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
                 try:
                     missing_unexpected = has_unexpected_missing_rules(_rc, gid)
                 finally:
@@ -2501,17 +2528,38 @@ def _main_impl(argv: list[str] | None = None) -> int:
             return _print_graph_error(gerr or "invalid_graph", paths)
         completed_fps: dict[str, str] = {}
         if args.completed and paths.state_db.exists():
-            conn = open_store(paths.state_db)
+            import sqlite3 as _sq_fp
+            try:
+                ro_fp = _sq_fp.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
+            except _sq_fp.Error:
+                print(json.dumps({"ok": False, "status": "state_db_unreadable", "error": "state_db_unreadable"}, ensure_ascii=False))
+                return 2
             try:
                 for p in args.completed:
-                    row = conn.execute(
+                    row = ro_fp.execute(
                         "SELECT fingerprint, primary_fingerprint FROM catalog_state WHERE graph_id = ? AND page = ?",
                         (gid, p),
                     ).fetchone()
                     if row and (row[0] or row[1]):
                         completed_fps[p] = str(row[0] or row[1])
             finally:
-                conn.close()
+                ro_fp.close()
+        study_stage_parsed: dict[str, str] | None = None
+        if args.study_stage_json:
+            _VALID_SS = {"discovered", "skimmed", "partial", "deep_read", "distilled", "verified", "stale", "paused", "unknown_history"}
+            try:
+                loaded_ss = json.loads(args.study_stage_json)
+                if not isinstance(loaded_ss, dict):
+                    raise ValueError("study_stage_json_must_be_object")
+                study_stage_parsed = {}
+                for k_ss, v_ss in loaded_ss.items():
+                    vs_clean = str(v_ss).strip().lower()
+                    if vs_clean not in _VALID_SS:
+                        raise ValueError(f"invalid_study_stage:{vs_clean}")
+                    study_stage_parsed[str(k_ss)] = vs_clean
+            except (json.JSONDecodeError, ValueError) as exc:
+                print(json.dumps({"ok": False, "error": f"invalid_study_stage_json:{exc}"}, ensure_ascii=False))
+                return 2
         ok, info = save_checkpoint(
             paths,
             args.task_id,
@@ -2528,7 +2576,26 @@ def _main_impl(argv: list[str] | None = None) -> int:
             next_step=args.next_step,
             expected_rev=args.expected_rev,
             completed_fingerprints=completed_fps,
+            study_stage=study_stage_parsed,
+            frontier_remaining=args.frontier_remaining,
+            pause_reason=args.pause_reason,
         )
+        # Apply live privacy & visibility filtering to immediate task-save output (prevents echoing restricted names!)
+        if ok:
+            from .checkpoints import _apply_checkpoint_visibility
+            ro_ts = None
+            if paths.state_db.exists():
+                import sqlite3 as _sq_ts
+                try:
+                    ro_ts = _sq_ts.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
+                except _sq_ts.Error:
+                    print(json.dumps({"ok": False, "status": "state_db_unreadable", "error": "state_db_unreadable"}, ensure_ascii=False))
+                    return 2
+            try:
+                info = _apply_checkpoint_visibility(info, paths, conn=ro_ts)
+            finally:
+                if ro_ts is not None:
+                    ro_ts.close()
         print(json.dumps({"ok": ok, "checkpoint": info}, ensure_ascii=False, indent=2))
         return 0 if ok else 2
 
@@ -2542,7 +2609,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if paths.state_db.exists() and env["env_state"] != "db_corrupt":
             import sqlite3 as _sq_tl
             try:
-                ro_tl = _sq_tl.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+                ro_tl = _sq_tl.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
             except _sq_tl.Error:
                 ro_tl = None
         try:
@@ -2713,6 +2780,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             fresh_ok, fresh_reason = _verify_live_source_freshness(
                 graph_dir, gid, cache_file, eff_src_page, conn, primary_only=args.primary_only, block_id=eff_src_blk,
                 admission_policy=load_admission_policy(paths, gid),
+                effective_rules=eff_r,
             )
             if not fresh_ok:
                 conn.close()
@@ -2747,6 +2815,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             ev_fresh_ok, ev_fresh_reason = _verify_live_source_freshness(
                 graph_dir, gid, cache_file, ev_page, conn, primary_only=args.primary_only, block_id=ev_blk,
                 admission_policy=load_admission_policy(paths, gid),
+                effective_rules=eff_r,
             )
             if not ev_fresh_ok:
                 conn.close()
@@ -2780,6 +2849,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
             effective_rules=eff_r,
             independent_primary_evidence=args.independent_primary_evidence,
             image_evidence=img_ev_to_pass,
+            graph_dir=graph_dir,
         )
         cue_info: dict[str, object] | None = None
         cue_partial_fail = False
@@ -2798,6 +2868,30 @@ def _main_impl(argv: list[str] | None = None) -> int:
         stale_info = summarize_stale_cues(conn, gid, str(res), prev_active_cues) if (ok and args.revise_id and cue_info is None) else None
         conn.close()
         out_ing: dict[str, object] = {"ok": ok and not cue_partial_fail, "result": res}
+        if not ok:
+            err_s = str(res)
+            if "restricted_dep" in err_s or "scope_not_distillable" in err_s or err_s.startswith("dep_revoked_by_rules:"):
+                role_d = "embedded" if err_s.startswith("embedded_") else ("referenced" if err_s.startswith("referenced_") else "content_dep")
+                out_ing["dep_diag"] = {
+                    "kind": "restricted_dep",
+                    "role": role_d,
+                    "action": "stop_retry_authorize_or_keep_read_only",
+                }
+            elif "invalid_dep" in err_s or "status_invalid" in err_s:
+                out_ing["dep_diag"] = {
+                    "kind": "invalid_dep",
+                    "action": "rescan_source_before_retry",
+                }
+            elif "missing_or_excluded" in err_s:
+                out_ing["dep_diag"] = {
+                    "kind": "missing_or_excluded_dep",
+                    "action": "stop_retry_check_source_and_rules",
+                }
+            elif err_s.startswith("source_incomplete:") or err_s == "source_has_unresolved_refs":
+                out_ing["dep_diag"] = {
+                    "kind": "incomplete_expansion",
+                    "action": "read_no_expand_or_check_unresolved_refs",
+                }
         if cue_info is not None:
             out_ing["cues"] = cue_info
         if stale_info is not None:
@@ -3164,6 +3258,67 @@ def _main_impl(argv: list[str] | None = None) -> int:
         print(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
         return 0 if res.get("ok") else 2
 
+    if args.cmd == "study-frontier":
+        from .study_frontier import build_study_frontier
+
+        paths = resolve_paths(args.data_root, trial=args.trial)
+        env = inspect_env_state(paths)
+        if env["env_state"] == "db_corrupt":
+            print(json.dumps({"ok": False, "status": "db_corrupt", "error": "state_db_corrupt"}, ensure_ascii=False))
+            return 2
+        graph_dir, gid, gerr = resolve_graph_arg(paths, args.graph)
+        if gerr or graph_dir is None or gid is None:
+            return _print_graph_error(gerr or "invalid_graph", paths)
+        ro_sf = None
+        if paths.state_db.exists():
+            import sqlite3 as _sq_sf
+            try:
+                ro_sf = _sq_sf.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
+            except _sq_sf.Error:
+                print(json.dumps({"ok": False, "status": "state_db_unreadable", "error": "state_db_unreadable"}, ensure_ascii=False))
+                return 2
+        try:
+            try:
+                rules, persisted_r, _cli_r = _load_effective_rules(paths, gid, args.rules)
+            except RulesUnavailableError as exc:
+                print(json.dumps({"ok": False, "status": str(exc), "error": str(exc)}, ensure_ascii=False))
+                return 2
+            if persisted_r is None and ro_sf is not None and has_unexpected_missing_rules(ro_sf, gid):
+                return _print_rules_missing_error(gid)
+            adm_pol_sf = load_admission_policy(paths, gid)
+            page_idx_sf = None
+            if graph_dir.is_dir():
+                cache_file_sf = paths.cache_root / f"page_index_{gid}.json"
+                try:
+                    page_idx_sf, _ = resolve_with_cache(
+                        graph_dir, gid, cache_file_sf, page_name=None, write_cache=False, policy=adm_pol_sf,
+                    )
+                except Exception:
+                    page_idx_sf = None
+            out_sf = build_study_frontier(
+                paths,
+                graph_dir if graph_dir.is_dir() else None,
+                gid,
+                rules,
+                conn=ro_sf,
+                page_index=page_idx_sf,
+                topic=args.topic,
+                seed_pages=args.pages,
+                goal=args.goal,
+                task_id=args.task_id,
+                max_hops=args.max_hops,
+                include_mentions=bool(args.include_mentions),
+                limit=args.limit,
+                offset=args.offset,
+                max_chars=args.max_chars,
+                check_completeness=bool(args.check),
+            )
+            print(json.dumps(out_sf, ensure_ascii=False, separators=(",", ":")))
+            return 0 if out_sf.get("ok") else 2
+        finally:
+            if ro_sf is not None:
+                ro_sf.close()
+
     if args.cmd == "index-prefer":
         from .fsutil import atomic_write_json, file_lock
         from .tools import load_raw_config
@@ -3341,7 +3496,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         eff_r = rules if (persisted_r is not None or cli_r is not None) else ScopeRules()
         import sqlite3 as _ro_sq
         try:
-            conn = _ro_sq.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+            conn = _ro_sq.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
             conn.row_factory = _ro_sq.Row
         except _ro_sq.Error:
             print(json.dumps({"ok": True, "initialized": False, "links": []}, ensure_ascii=False))
@@ -3404,7 +3559,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         eff_r = rules if (persisted_r is not None or cli_r is not None) else ScopeRules()
         import sqlite3 as _ro_sq
         try:
-            conn = _ro_sq.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+            conn = _ro_sq.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
             conn.row_factory = _ro_sq.Row
         except _ro_sq.Error:
             print(json.dumps({"ok": True, "initialized": False, "candidate_markers": [], "candidate_tags": []}, ensure_ascii=False))
@@ -3473,7 +3628,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         rules, persisted_r, cli_r = _load_effective_rules(paths, gid, args.rules)
         eff_r = rules if (persisted_r is not None or cli_r is not None) else None
         import sqlite3 as _sq_res
-        ro_conn = _sq_res.connect(f"file:{paths.state_db.resolve().as_posix()}?mode=ro", uri=True)
+        ro_conn = _sq_res.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
         try:
             if persisted_r is None and cli_r is None and has_unexpected_missing_rules(ro_conn, gid):
                 return _print_rules_missing_error(gid)

@@ -1596,6 +1596,7 @@ def ingest_l2_item(
     effective_rules: ScopeRules | None = None,
     independent_primary_evidence: bool = False,
     image_evidence: list[ImageEvidence] | None = None,
+    graph_dir: Path | None = None,
 ) -> tuple[bool, str]:
     if item.kind == "manual_correction":
         return False, "forbidden_kind_for_auto_ingest"
@@ -1793,44 +1794,84 @@ def ingest_l2_item(
         elif primary_only and (not item.evidence_scope or item.evidence_scope == "full"):
             evidence_scope = "primary_only"
 
+        # Resolve authorized graph_dir read-only (for exact block-subtree dep verification)
+        eff_graph_dir = graph_dir
+        if eff_graph_dir is None:
+            gfile = knowledge_dir.parent / "graphs.json"
+            if gfile.is_file():
+                try:
+                    gdoc = json.loads(gfile.read_text(encoding="utf-8"))
+                    for g_ent in (gdoc.get("graphs") or []):
+                        if (
+                            isinstance(g_ent, dict)
+                            and g_ent.get("graph_id") == item.source_graph_id
+                            and g_ent.get("binding_verified") is not False
+                            and g_ent.get("path")
+                        ):
+                            gp = Path(str(g_ent["path"]))
+                            if gp.is_dir():
+                                eff_graph_dir = gp
+                            break
+                except (OSError, json.JSONDecodeError):
+                    eff_graph_dir = None
+
         # Multi-source / indirect content-contributing dependency validation (BOTH embedded AND referenced!).
+        def _safe_dep_label(name: str, sc: str) -> str:
+            return "[restricted]" if sc in ("exclude", "catalog_only", "missing") else name
+
         extra_source_rows: list[tuple[str, str, str]] = []
+        checked_dep_pages: dict[str, str] = {}
         dep_check_pages = ([] if is_dialogue_source(item.source_page) else [item.source_page]) + [ev.page for ev in norm_evidence if not is_dialogue_source(ev.page)]
         seen_dep_pairs: set[tuple[str, str]] = set()
         for src_p in dict.fromkeys(dep_check_pages):
-            for dst_page, role in sorted(collect_forward_content_deps(conn, item.source_graph_id, src_p)):
+            for dst_page, role in sorted(
+                collect_forward_content_deps(
+                    conn,
+                    item.source_graph_id,
+                    src_p,
+                    graph_dir=eff_graph_dir,
+                    effective_rules=live_rules,
+                )
+            ):
                 if (dst_page, role) in seen_dep_pairs:
                     continue
                 seen_dep_pairs.add((dst_page, role))
+                checked_dep_pages.setdefault(dst_page, role)
+                d_live_scope = classify_page(dst_page, live_rules) if live_rules is not None else None
                 d_row = conn.execute(
                     "SELECT scope_state, status, fingerprint FROM catalog_state WHERE graph_id = ? AND page = ?",
                     (item.source_graph_id, dst_page),
                 ).fetchone()
                 if d_row is None:
                     if independent_primary_evidence:
-                        auto_unverified_notes.append(f"unverified_dep_skipped:{dst_page}")
+                        auto_unverified_notes.append("unverified_dep_skipped:[restricted]")
                         continue
                     if commit:
                         conn.rollback()
                     if primary_only:
-                        return False, f"primary_only_blocked_by_restricted_dep:{dst_page}"
-                    return False, f"{role}_source_missing_or_excluded:{dst_page}"
+                        return False, "primary_only_blocked_by_restricted_dep:[restricted]"
+                    return False, f"{role}_source_missing_or_excluded:[restricted]"
                 d_scope, d_status, d_fp = d_row
+                eff_scope_for_lbl = str(d_scope)
+                if d_live_scope in ("exclude", "catalog_only"):
+                    eff_scope_for_lbl = str(d_live_scope)
                 if d_scope not in DISTILLABLE_SCOPES:
                     if commit:
                         conn.rollback()
+                    lbl = _safe_dep_label(dst_page, eff_scope_for_lbl)
                     if primary_only:
-                        return False, f"primary_only_blocked_by_restricted_dep:{dst_page}:{d_scope}"
-                    return False, f"{role}_source_scope_not_distillable:{dst_page}:{d_scope}"
+                        return False, f"primary_only_blocked_by_restricted_dep:{lbl}:{eff_scope_for_lbl}"
+                    return False, f"{role}_source_scope_not_distillable:{lbl}:{eff_scope_for_lbl}"
                 if d_status in ("read_failed", "stale"):
+                    lbl_st = _safe_dep_label(dst_page, eff_scope_for_lbl)
                     if independent_primary_evidence:
-                        auto_unverified_notes.append(f"invalid_dep_not_used:{dst_page}:{d_status}")
+                        auto_unverified_notes.append(f"invalid_dep_not_used:{lbl_st}:{d_status}")
                         continue
                     if commit:
                         conn.rollback()
                     if primary_only:
-                        return False, f"primary_only_blocked_by_invalid_dep:{dst_page}:{d_status}"
-                    return False, f"{role}_source_status_invalid:{dst_page}:{d_status}"
+                        return False, f"primary_only_blocked_by_invalid_dep:{lbl_st}:{d_status}"
+                    return False, f"{role}_source_status_invalid:{lbl_st}:{d_status}"
                 if not primary_only:
                     extra_source_rows.append((dst_page, d_fp or "", role))
         if independent_primary_evidence:
@@ -1846,11 +1887,16 @@ def ingest_l2_item(
                     if commit:
                         conn.rollback()
                     return False, f"evidence_revoked_by_rules:{ev.page}:{classify_page(ev.page, live_rules)}"
-            for dst_page, _, _ in extra_source_rows:
-                if classify_page(dst_page, live_rules) not in DISTILL_ALLOWED_STATES:
+            # Enforce live rule revocation on ALL checked deps — including under `--primary-only`!
+            for dst_page in checked_dep_pages:
+                d_live_scope = classify_page(dst_page, live_rules)
+                if d_live_scope not in DISTILL_ALLOWED_STATES:
                     if commit:
                         conn.rollback()
-                    return False, f"dep_revoked_by_rules:{dst_page}:{classify_page(dst_page, live_rules)}"
+                    lbl_live = _safe_dep_label(dst_page, str(d_live_scope))
+                    if primary_only:
+                        return False, f"primary_only_blocked_by_restricted_dep:{lbl_live}:{d_live_scope}"
+                    return False, f"dep_revoked_by_rules:{lbl_live}:{d_live_scope}"
 
         # Manual correction protection scoped to SAME (graph_id, topic, title, source_page)
         mc = conn.execute(

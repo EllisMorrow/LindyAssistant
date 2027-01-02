@@ -30,6 +30,7 @@ Graph rules saved via `rules-set` live in `<DATA_ROOT>/rules/<graph_id>.json` an
   - A caller can never re-grant a revoked page by passing a wider `--rules` payload.
 - **Fail-closed on damaged/missing rules**: If `rules/<graph_id>.json` exists but is unreadable or invalid JSON (`rules_unreadable`), or was previously persisted and unexpectedly disappeared (`rules_missing_unexpectedly`), read/recall/cue/checkpoint commands fail closed instead of falling back to permissive defaults.
 - **Revocation side effects**: Calling `rules-set` to restrict or exclude a page immediately isolates affected knowledge items and redacts derived topic Markdown. Manual corrections are preserved safely, and later relaxing rules **never** auto-revives isolated items.
+- **Block-subtree dependency precision & error redaction (`v0.11.1`)**: Forward dependency checks inspect only referenced block subtrees (never spilling across unrelated sibling blocks while still blocking restricted content inside a referenced block's own subtree or full-page embed). On `ingest` rejection, `dep_diag` emits fixed anonymized enums only, and `exclude` / `catalog_only` / `missing` dependency names are redacted to `[restricted]` in `result` and `auto_unverified_notes`.
 
 ---
 

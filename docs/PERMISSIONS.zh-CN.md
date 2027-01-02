@@ -30,6 +30,7 @@
   - 调用方无法通过传入更宽的 `--rules` 重新放开已被撤销的页面。
 - **规则损坏或意外缺失时默认拒绝（Fail-Closed）**：若 `rules/<graph_id>.json` 不可读/损坏（`rules_unreadable`），或曾持久化保存后意外缺失（`rules_missing_unexpectedly`），相关读取、召回、线索与检查点命令会直接拒绝执行，绝不回退到宽松默认。
 - **撤权即时生效**：通过 `rules-set` 收窄或排除页面后，受影响知识条目会立即隔离，派生主题 Markdown 会同步脱敏重写；人工纠正不会被删除，且日后放宽规则**不会**自动复活已隔离条目。
+- **块子树精确依赖与错误输出脱敏（`v0.11.1`）**：前向内容依赖校验仅检查实际被引用块的子树（避免无关兄弟块引发连带拦截，同时继续拦截被引用块子树自身及整页嵌入内的受限依赖）。`ingest` 拦截时仅输出匿名固定枚举 `dep_diag`，并将 `exclude` / `catalog_only` / `missing` 依赖名称在 `result` 与 `auto_unverified_notes` 中脱敏为 `[restricted]`。
 
 ---
 

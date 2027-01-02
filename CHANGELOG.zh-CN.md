@@ -2,6 +2,17 @@
 
 # 更新日志
 
+## v0.12.0
+
+- **深度学习、诚实缺口检查与依赖精准保护**（统一纳入 `v0.11.1` 安全修复；纯 Python 3.10+ 标准库，保持 `schema v11` 与零新增强制依赖）。
+- 新增纯只读 `study-frontier`（含 `--check` 完成前门禁）：支持四面发现（页内链接/嵌入、块引用/嵌入与 `dependencies`、反链/`#tag`、按需 `--include-mentions`）、普通 Markdown 同目录降级、`__dialogue__` 对话经验纳入、短目录 `nav_entry` 透传、CamelCase/缩略词分词，并将 `read-batch --discover-depth` 扩展为 `{0,1,2,3}`（默认 `0`）。
+- 消除截断导致的虚假完成：显式输出 `stop_reasons`（`depth_cap`、`branch_cap`、`visit_cap`、`hub_throttled`、`output_budget`、`pagination_has_more`）与已授权 `boundary_pages` 支持分阶段突破单次 `max_hops=15`；新增 `discovered_authorized_pages`（兼容 `visited_authorized_pages`）与 `no_read_record` 诚实表述，固定 `understanding: "unverified_by_program"`。
+- 改为结构化优先的 `case_evidence_status`（`linked | partial | keyword_hint_only | unknown | not_required`），优先读取 `knowledge_sources.role=case` 与指向 `active` 条目的 `concept_links`；历史 `independent_primary_partial_page` 仅在确实缺少条件/例外、存在 `unverified_notes` 或阅读/展开不完整时阻塞阶段完成。
+- 扩展检查点（`task-save`）可选向后兼容字段 `study_stage`、`frontier_remaining`（上限 60）与 `pause_reason`：拒绝非法阶段枚举、新增完成页自动剔除旧 `pending_pages`/`frontier_remaining`、`--status completed` 自动清空旧 `pause_reason`，并在 `study-frontier --task-id` 时核验 `graph_id` 一致性。
+- **纳入 `v0.11.1` 依赖精准化与隐私修复**：`collect_forward_content_deps` 仅检查实际被引用块的子树（避免无关兄弟块连带拦截，同时继续拦截被引用块子树与整页嵌入内的受限内容），复用 `PageIndex` 支持嵌套子目录、逐级校验父目录软链/联接、对重复/大小写碰撞 `block_id` 失败封闭、`exclude`/`catalog_only`/`missing` 依赖名统一脱敏为 `[restricted]`、失败时输出匿名固定枚举 `dep_diag`，并对 `task-save` 即时返回应用实时脱敏。
+- **性能与只读 URI 修复**：补齐 `AND resolved_page_key != ''` 命中 partial index `idx_rel_refs_dst` 并复用 `_CompiledRules`（补齐 `core_prefixes`）；在单机 10,500 页 / 35,000 引用匿名合成基准中耗时从约 `1,681 ms` 降至约 `78 ms`（峰值 `0.85 MB`）。将 `__main__.py`、`prep.py`、`semantic.py` 中剩余 `file:` 只读 SQLite URI 统一改为 `.as_uri()`，安全兼容空格、中文、`#`、`%` 路径。
+- 修复 `read-batch --mode focused --query` 在普通 ATX `#`/`##` Markdown 未命中时返回空 `outline: []` 的问题，并在 `build_read_relation_hints` 按需附带最多 3 条已授权 `backlinks_sample`/`tag_refs_sample`。
+
 ## v0.11.0
 
 - **个人知识关联与运用能力增强**（跨领域、跨 Agent、纯 Python 标准库，保持 `schema v11` 与零新增强制依赖）。
