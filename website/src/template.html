@@ -55,6 +55,7 @@
 
       <nav class="nav-links" id="site-nav" aria-label="Primary navigation">
         <a href="#why">{{NAV_HOW}}</a>
+        <a href="#features">{{FO_EYEBROW}}</a>
         <a href="#demo">{{NAV_DEMO}}</a>
         <a href="#compare">{{NAV_COMPARE}}</a>
         <a href="#roadmap">{{NAV_ROADMAP}}</a>
@@ -350,6 +351,23 @@
           </table>
         </div>
         <p class="section-note">{{CMP_FOOTNOTE}}</p>
+      </div>
+    </section>
+
+    <!-- 6b. Feature Overview (shared with docs/feature_overview.json) -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">{{FO_EYEBROW}}</span>
+          <h2>{{FO_TITLE}}</h2>
+          <p class="section-lead">{{FO_LEAD}}</p>
+        </div>
+        <div class="fo-grid">
+          {{FO_CARDS}}
+        </div>
+        <div class="roadmap-footer">
+          <a href="{{FO_DOC_URL}}" target="_blank" rel="noopener noreferrer" class="text-link">{{FO_DOC_LABEL}} ↗</a>
+        </div>
       </div>
     </section>
 

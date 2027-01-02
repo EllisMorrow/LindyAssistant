@@ -15,12 +15,12 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.12.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.12.0)
+[![Version](https://img.shields.io/badge/version-v0.13.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.13.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
 
-[Official Website](https://ellismorrow.github.io/LindyAssistant/en/) · [Quick Start](#quick-start) · [See It in Action](#see-it-in-action) · [Research Prompts](docs/PROMPTS.md) · [Level 1–6 Roadmap](#long-term-capability-roadmap-level-16) · [Docs](#documentation) · [中文](README.zh-CN.md)
+[Official Website](https://ellismorrow.github.io/LindyAssistant/en/) · [Feature Overview](docs/FEATURE-OVERVIEW.md) · [Quick Start](#quick-start) · [See It in Action](#see-it-in-action) · [Research Prompts](docs/PROMPTS.md) · [Level 1–6 Roadmap](#long-term-capability-roadmap-level-16) · [Docs](#documentation) · [中文](README.zh-CN.md)
 
 *Requires Python 3.10+. Run the demo on its own. For research, use an AI client that can run local commands. Findings stay on your device; a cloud model may process excerpts you share. A new chat picks up saved work, not the entire conversation.*
 
@@ -146,9 +146,15 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.12.0`) & Use Cases
+## Core Capabilities (`v0.13.0`) & Use Cases
 
-**What’s new in v0.12.0 — Progressive Deep Study, Honest Gaps & Precision Dependencies**:
+**What’s new in v0.13.0 — Multi-Vault Isolation, Complete Reading, Optional Local LLM & Local Control Panel**:
+- **Multi-vault switching & safety**: Lightweight `vaults.json` aliases (`--vault`), instance ID verification (`--expect-instance`), `--no-create`, `--session-readonly`, process-level `LINDY_DATA_ROOT`, explicit `vault-init` (refuses non-empty or raw graph dirs), and canonical symlink/junction `cache_root` collision checks.
+- **Complete reading & virtual concepts**: Unmaterialized concept backlinks via `refs.target_norm` with cursor pagination past large excluded ranges (zero Tine dependency), direct authorized `read --block-id <UUID>`, outline `collapsed_blocks_count` & `unexpanded_block_refs_count`, and collapsed repetitive warnings (`--all-warnings` for raw output).
+- **Optional loopback local LLM & Tine hardening**: Default-OFF, loopback-only OpenAI-compatible helper (`off` / `on_demand` / `smart`, DNS-pinned loopback check, bounded batching, circuit breaker, end-to-end `recall --cards --local-filter` protecting `manual_correction` items) plus `tine.cli/1` contract parsers and layered capability probes.
+- **Control panel, status & Feature Overview**: Unified `status --summary`, opt-in default-OFF `runtime-calls`, single-file zero-server/zero-CDN local HTML `dashboard` (SHA-256 CSP, bilingual light/dark), and [Feature Overview](docs/FEATURE-OVERVIEW.md).
+
+**Previous highlight (`v0.12.0` — Progressive Deep Study, Honest Gaps & Precision Dependencies)**:
 
 - **Deep topic exploration (`study-frontier`)**: Follow meaningful links across pages, outlines, block refs/embeds, backlinks, tags, and opt-in unlinked mentions—passing cleanly through short directory/index pages to reach deeper principles and cases. Works with plain Markdown directories (with `pages/` and `journals/` layout; flat linkless folders are not yet supported) and integrates dialogue-based insights.
 - **Honest gap & boundary checks (`study-frontier --check`)**: Surfaces unexplored branches, resource/depth/branch/output limits (`stop_reasons` + `boundary_pages`), stale sources, and structured case links (`case_evidence_status`: `linked` / `partial` / `keyword_hint_only` / `unknown` / `not_required`). Never confuses reading counts or frontier limits with full mastery (`understanding: "unverified_by_program"`).

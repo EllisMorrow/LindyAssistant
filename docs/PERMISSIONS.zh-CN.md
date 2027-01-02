@@ -79,6 +79,7 @@
 - **即时撤权与清理**：`index-auth --revoke` 或 `--mode catalog` 会立即拦截查询暴露、剥离并 `VACUUM` 派生库（绝不触碰 `state.db` 或误失效已有知识）；`--purge` 在锁保护下删除派生库。
 - **纯哈希增量覆盖缓存（`v0.6.0`）**：`<CACHE_ROOT>/read_coverage_<graph_id>.json` 仅记录已授权页面的块级 SHA-256 哈希指纹（绝不保存正文原文、`exclude` 或 `catalog_only` 页面）；权限撤回时立即忽略并清理对应条目。
 - **统一文件准入规则（`v0.7.0`）**：`lindy_assistant/admission.py` 将文件系统准入与 `ScopeRules` / 关系索引授权彻底分离。可在 `config.json` 的 `admission_prefs[graph_id]` 中按需配置 `extra_exclude_dirs`、`keep_dirs`、`keep_files`、`obsidian_config_dir`、`extra_page_dirs` 与 `extra_journal_dirs`；`keep_dirs` **绝不可**覆盖 `.git`、软链/联接、路径越界或 `ScopeRules.exclude`，且允许发现绝不自动扩大 AI 正文阅读权限。
+- **多库隔离与回环 LLM 边界（`v0.13.0`）**：经 `--vault <ALIAS>` 或 `LINDY_DATA_ROOT` 切换实例时，未知别名严格失败（绝不回退默认库），配合 `--expect-instance` 校验 `instance_id`，解析软链/联接拦截共享 `cache_root` 冲突，并在 `--session-readonly` 下拦截写命令。虚拟概念页查询（`refs.target_norm`）逐页经实时 `ScopeRules` 过滤。可选 `local_llm` 仅允许本机回环地址，禁用代理与重定向，仅存 `api_key_env`，且只接收调用方已授权片段。
 
 ---
 

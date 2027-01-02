@@ -220,3 +220,18 @@
 - `backup-export --out <ZIP> [--include-query-aliases] [--include-user-tools] [--data-root DIR] [--trial] [--json]`：导出 WAL 安全快照 ZIP + SHA-256 清单（格式保持 `v1` 兼容旧包）。默认**不会**打包 `config.json`、`USER_TOOLS.md`、缓存、日志或原始笔记/附件；显式传 `--include-query-aliases` 仅导出 `query_aliases`（不含任何本机路径或凭据）；显式传 `--include-user-tools` 在通过敏感信息模式检查后才导出 `USER_TOOLS.md`（发现疑似凭据立即拒绝且不回显密钥值）。
 - `backup-verify --archive <ZIP> [--json]`：离线校验归档完整性、SHA-256 与 schema 兼容性（零写入）。
 - `backup-restore --archive <ZIP> --target-data-root <EMPTY_DIR> [--json]`：仅允许恢复至**全新空目录**（旧 `--force` 参数已弃用、从 `--help` 隐藏并在传入时被忽略，永久禁止覆盖非空目录）。恢复后所有图谱持久化标记 `binding_verified: false`，须经 `graph-relocate` 核验后解锁；若包内含 `query_aliases` 则写入仅含别名的最小 `config.json`，若含 `USER_TOOLS.md` 则暂存于 `USER_TOOLS.imported.md` 等待人工核验（不自动启用、不构成授权）。
+
+---
+
+## 10. 多知识库隔离与可选本地 LLM 辅助（`v0.13.0`）
+
+- 全局保护参数：`--vault <ALIAS>`（自动启用 `--no-create`，与 `--data-root` 互斥）、`--expect-instance <ID>`（环境变量 `LINDY_EXPECT_INSTANCE`）、`--no-create`、`--session-readonly`（环境变量 `LINDY_SESSION_RO`）。未传 `--data-root`/`--trial` 时支持进程级 `LINDY_DATA_ROOT`。
+- `vault-list [--json]` · `vault-show [--data-root DIR] [--trial] [--json]`：只读查看别名表与当前激活实例（绝不修改 `bootstrap.json`）。
+- `vault-add --alias <A> --path <DIR> [--json]` · `vault-remove --alias <A> [--json]`：在 `vaults.json` 中注册/移除别名（不删用户数据；拒绝误指原始笔记目录及 `cache_root` 冲突）。
+- `vault-init --path <DIR> [--alias <A>] [--json]`：显式初始化全新隔离实例（拒绝已有 `instance.json`/`state.db`、仓库内路径、原始笔记目录及共享 `cache_root`）。
+- `read ... [--all-warnings]`：展开模式 `--compact` 自动将重复告警折叠为 `warnings_summary`，需全量明细时加 `--all-warnings`；无独立文件但存在已授权 `refs.target_norm` 反链时返回 `status: "virtual_concept"`；`--outline` 附加 `unexpanded_block_refs_count` 与 `collapsed_blocks_count`。
+- `llm-status | llm-configure --base-url <LOOPBACK_URL> --model <M> [--api-key-env <ENV>] [--timeout 45] [--max-tokens 2048] [--mode off|on_demand|smart] [--enable] | llm-mode --mode off|on_demand|smart | llm-enable | llm-disable | llm-remove | llm-probe | llm-rerank --query <Q> --candidates-json/--candidates-file [--offset N --batch-size 50 --max-batches 4] | llm-classify --candidates-json/--candidates-file [--offset N --batch-size 50 --max-batches 4]`：可选、默认关闭、仅限本机回环的 OpenAI 兼容辅助接口，支持有界分批（零静默截断）与按实例冷却保护。仅存 `api_key_env`（绝不存明文密钥）；`llm-configure`/`mode`/`enable`/`disable`/`remove` 在 `--session-readonly` 下被拒绝。
+- `recall ... [--local-filter off|auto|on]`：进程内端到端本地证据筛选（`auto` 仅在 `smart` 模式且候选 >= 4 时触发；保护 `manual_correction`；宿主 AI 不接收未入选候选正文），返回 `retrieval_mode`（`basic|semantic_only|llm_only|dual_model`）。
+- `read --block-id <UUID> [--page <P>]`：直接按授权核验读取指定块 UUID 及其子树正文。
+- `index-query --target <NAME> [--offset N --limit M]`：虚拟概念反链支持游标式分页，避免前置受限引用遮蔽后方合法结果。
+- `status --summary [--graph G]` · `dashboard [--out <PATH>] [--open] [--deep] [--text]` · `runtime-calls [--limit N | --enable | --disable]`：统一运行状态、单文件零依赖本地 HTML 控制面板（无服务端/无 CDN/严格 CSP/拒写仓库与软链/只读回退文字）以及默认关闭的可选调用记录。

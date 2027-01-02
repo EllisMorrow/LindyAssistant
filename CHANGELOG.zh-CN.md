@@ -2,6 +2,16 @@
 
 # 更新日志
 
+## v0.13.0
+
+- **多知识库隔离、完整读取、可选本地模型协作与本地控制面板**（纯 Python 3.10+ 标准库，保持 `schema v11`、`REL_INDEX_VERSION=1` 与零新增强制依赖，现有知识库无需迁移或强制重扫）。
+- **多知识库切换与隔离守卫**：新增 `vault-list` / `vault-show` / `vault-add` / `vault-init` / `vault-remove`、进程级 `LINDY_DATA_ROOT` 及全局 `--vault`（自动启用 `--no-create`）、`--expect-instance`（`LINDY_EXPECT_INSTANCE`）、`--no-create` 与 `--session-readonly`（`LINDY_SESSION_RO`）。未知别名严格失败不回退默认库，`vault-init` 拒绝非空目录与原始笔记目录，解析软链/联接拦截 `cache_root` 冲突与嵌套；只读模式封口全部写入口（含备份导出、LLM 配置、调用记录开关与结构化扩展写操作）并强制只读读取。*（注：多窗口强隔离需由宿主按窗口传入 `--vault` 或 `LINDY_DATA_ROOT`。）*
+- **完整读取、虚拟概念页与低 Token 告警折叠**：基于 `refs.target_norm` 实现游标分页虚拟概念反链查询（零 Tine 依赖；可跳过前 120+ 受限引用找到后方合法结果，联合校验 `decoded_norm`/`stem_norm`/`rel_noext_norm`/`aliases`，`[[excluded]]` 先脱敏后截断，字符截断后同步更新计数与 `next_offset`）；新增 `read --block-id <UUID>` 定向读取授权块子树（无 `--page` 时对受限 UUID 统一返回 `not_found`）；`study-frontier` 支持虚拟概念展开；大纲附加 `unexpanded_block_refs_count` 与 `collapsed_blocks_count`；`summarize_warnings()` 自动折叠重复告警（保留 `truncated:` 并提供 `--all-warnings`）。
+- **Tine CLI 适配器加固**：新增 `tine.cli/1` 契约解析（`parse_page_show_result`、`parse_block_show_result`、`parse_refs_result`）、分层能力探测（`--version` + `doctor` + 轻量 `refs` 兜底，不杀桌面端进程）、拦截前导 `-` 参数、修复空文本回退，并在全部 `read` 分支透传 `source_status`。
+- **可选、默认关闭、仅限回环的本地模型辅助**：新增 `lindy_assistant/local_llm.py`（`llm-status|configure|mode|enable|disable|remove|probe|rerank|classify`），支持 `off` / `on_demand` / `smart` 三档、DNS 校验本机回环（禁 URL `userinfo`/代理/重定向、响应限 `2 MiB`）、仅存 `api_key_env`、有界分批零静默截断、区分 `selection_only` 与 `complete|partial|failed`、按实例冷却熔断及端到端 `recall --cards --local-filter [off|auto|on]`（全量候选正文留在本地进程内，保护 `manual_correction` 与尾部未送审条目，简单/小池自动跳过，故障不拖垮 BGE-M3 与关键词结果）。
+- **统一运行状态、可选调用记录与单文件 HTML 控制面板**：新增 `runtime_status.py`（`status --summary` 与默认关闭的 `runtime-calls`，上限 200 条脱敏元数据、零查询/正文/密钥记录）与 `dashboard.py`（`dashboard [--out] [--open] [--deep] [--text]`），生成约 `37 KB` 零服务端/零 CDN 单文件双语深浅色快照（动态 SHA-256 `script-src` CSP、HTML+JSON 双重转义防 XSS、悬空软链/父级联接/仓库/只读拒写、自然语言中文枚举与手动复制兜底）。
+- **双语功能全景**：新增共享数据源 `docs/feature_overview.json`、`docs/FEATURE-OVERVIEW.md` / `.zh-CN.md`、README 入口及官网 `#features` 模块。
+
 ## v0.12.0
 
 - **深度学习、诚实缺口检查与依赖精准保护**（统一纳入 `v0.11.1` 安全修复；纯 Python 3.10+ 标准库，保持 `schema v11` 与零新增强制依赖）。

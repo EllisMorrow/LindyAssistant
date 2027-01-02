@@ -165,12 +165,14 @@ def resolve_paths(
     repo_root: Path = REPO_ROOT,
     trial: bool = False,
 ) -> StoragePaths:
-    boot = load_bootstrap(bootstrap_path) if (data_root_override is None and not trial) else {}
+    env_dr = os.environ.get("LINDY_DATA_ROOT", "").strip() if (data_root_override is None and not trial) else ""
+    eff_override: str | Path | None = data_root_override if data_root_override is not None else (env_dr or None)
+    boot = load_bootstrap(bootstrap_path) if (eff_override is None and not trial) else {}
 
-    if trial and data_root_override is None:
+    if trial and eff_override is None:
         data_root = default_data_root(trial=True)
-    elif data_root_override is not None:
-        data_root = _expand_path(data_root_override)
+    elif eff_override is not None:
+        data_root = _expand_path(eff_override)
     elif boot.get("data_root"):
         data_root = _expand_path(str(boot["data_root"]))
     else:
@@ -200,7 +202,7 @@ def resolve_paths(
         cache_root = default_cache_root(trial=True)
     elif boot.get("cache_root"):
         cache_root = _expand_path(str(boot["cache_root"]))
-    elif data_root_override is not None:
+    elif eff_override is not None:
         # Never share formal system cache/logs with an overridden data_root!
         cache_root = (data_root / "cache").resolve()
     else:
@@ -245,6 +247,160 @@ def read_instance_id(paths: StoragePaths) -> str | None:
     except (OSError, json.JSONDecodeError):
         return None
     return None
+
+
+def vaults_registry_path(bootstrap_path: Path | None = None) -> Path | None:
+    """Locate optional lightweight vault alias registry alongside bootstrap.json (never modifies bootstrap.json)."""
+    bp = bootstrap_path if bootstrap_path is not None else default_bootstrap_path()
+    if bp is None:
+        return None
+    return bp.parent / "vaults.json"
+
+
+def load_vault_registry(bootstrap_path: Path | None = None) -> dict[str, str]:
+    """Read `{alias: data_root_path}` from vaults.json safely without creating files."""
+    vp = vaults_registry_path(bootstrap_path)
+    if vp is None or not vp.is_file():
+        return {}
+    try:
+        raw = json.loads(vp.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    entries = raw.get("vaults") if isinstance(raw.get("vaults"), dict) else raw
+    out: dict[str, str] = {}
+    for k, v in entries.items():
+        ks = str(k).strip()
+        if ks and isinstance(v, str) and v.strip():
+            out[ks] = str(v).strip()
+    return out
+
+
+def resolve_vault_alias(alias: str, bootstrap_path: Path | None = None) -> Path | None:
+    """Resolve a registered vault alias to its real expanded path (returns None if unknown)."""
+    reg = load_vault_registry(bootstrap_path)
+    target = reg.get(alias.strip())
+    if not target:
+        return None
+    return _expand_path(target)
+
+
+def save_vault_alias(
+    alias: str,
+    data_root: Path,
+    *,
+    bootstrap_path: Path | None = None,
+    repo_root: Path = REPO_ROOT,
+) -> tuple[bool, dict[str, object]]:
+    """Register or update a lightweight alias in vaults.json (never modifies bootstrap.json)."""
+    from .fsutil import atomic_write_json, file_lock
+
+    name = alias.strip()
+    if not name or "/" in name or "\\" in name or len(name) > 48:
+        return False, {"error": "invalid_vault_alias"}
+    resolved = _expand_path(data_root)
+    if is_inside_repo(resolved, repo_root):
+        return False, {"error": "refuse_vault_inside_repo"}
+    vp = vaults_registry_path(bootstrap_path)
+    if vp is None:
+        return False, {"error": "vault_registry_unavailable"}
+    vp.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock(vp.with_suffix(".lock")):
+        reg = load_vault_registry(bootstrap_path)
+        reg[name] = str(resolved)
+        atomic_write_json(vp, {"vaults": reg})
+    return True, {"alias": name, "data_root": str(resolved)}
+
+
+def remove_vault_alias(alias: str, *, bootstrap_path: Path | None = None) -> bool:
+    """Remove an alias entry from vaults.json without deleting any user data."""
+    from .fsutil import atomic_write_json, file_lock
+
+    vp = vaults_registry_path(bootstrap_path)
+    if vp is None or not vp.is_file():
+        return False
+    with file_lock(vp.with_suffix(".lock")):
+        reg = load_vault_registry(bootstrap_path)
+        if alias.strip() not in reg:
+            return False
+        reg.pop(alias.strip(), None)
+        atomic_write_json(vp, {"vaults": reg})
+    return True
+
+
+def looks_like_note_graph_dir(candidate: Path) -> bool:
+    """Heuristic guard preventing users from accidentally pointing `--data-root` at a raw note vault."""
+    try:
+        if not candidate.is_dir():
+            return False
+        has_notes = (candidate / "pages").is_dir() or (candidate / "journals").is_dir()
+        has_store = (candidate / "state.db").exists() or (candidate / "instance.json").is_file() or (candidate / "graphs.json").is_file()
+        return has_notes and not has_store
+    except OSError:
+        return False
+
+
+def validate_instance_isolation(
+    paths: StoragePaths,
+    *,
+    expected_instance: str | None = None,
+    no_create: bool = False,
+    data_root_explicit: bool = False,
+    bootstrap_path: Path | None = None,
+) -> tuple[bool, str]:
+    """Verify multi-vault isolation invariants before executing reads or sensitive writes.
+
+    Detects:
+    - Missing target data_root when switching (`no_create=True`)
+    - Raw note graph directory passed by mistake as `--data-root`
+    - `cache_root` collision between an overridden instance and default bootstrap / registered vaults
+    - `expected_instance` mismatch against `<data_root>/instance.json`
+    """
+    if no_create and not paths.data_root.is_dir():
+        return False, "vault_not_found_no_create"
+    if data_root_explicit and looks_like_note_graph_dir(paths.data_root):
+        return False, "looks_like_graph_dir_not_data_root"
+    if expected_instance:
+        actual = read_instance_id(paths)
+        if not actual or actual != expected_instance.strip():
+            return False, "instance_id_mismatch"
+    if data_root_explicit:
+        # Compare canonical normalized paths (resolves symlinks/junctions!) to prevent cross-vault cache sharing.
+        norm_cache = _normalize(paths.cache_root)
+        norm_data = _normalize(paths.data_root)
+        try:
+            boot = load_bootstrap(bootstrap_path)
+        except (OSError, json.JSONDecodeError):
+            boot = {}
+        if boot.get("data_root"):
+            boot_dr = _normalize(_expand_path(str(boot["data_root"])))
+            if boot_dr != norm_data:
+                if boot.get("cache_root"):
+                    boot_cr = _normalize(_expand_path(str(boot["cache_root"])))
+                    if norm_cache == boot_cr:
+                        return False, "cache_root_shared_with_default_vault"
+                if norm_cache == boot_dr or boot_dr in norm_cache.parents:
+                    return False, "cache_root_inside_default_vault"
+        for _alias, other_raw in load_vault_registry(bootstrap_path).items():
+            other_dr = _expand_path(other_raw)
+            norm_other_dr = _normalize(other_dr)
+            if norm_other_dr == norm_data:
+                continue
+            other_cfg = other_dr / "config.json"
+            other_cr = other_dr / "cache"
+            if other_cfg.is_file():
+                try:
+                    oc = json.loads(other_cfg.read_text(encoding="utf-8"))
+                    if isinstance(oc, dict) and oc.get("cache_root"):
+                        other_cr = _expand_path(str(oc["cache_root"]))
+                except (OSError, json.JSONDecodeError):
+                    pass
+            if _normalize(other_cr) == norm_cache or norm_cache in _normalize(other_cr).parents or _normalize(other_cr) in norm_cache.parents:
+                return False, "cache_root_shared_with_other_vault"
+            if norm_cache == norm_other_dr or norm_other_dr in norm_cache.parents:
+                return False, "cache_root_inside_other_vault"
+    return True, "ok"
 
 
 def _sqlite_header_valid(db_path: Path) -> bool:

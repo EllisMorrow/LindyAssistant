@@ -35,7 +35,8 @@
 | `lindy_assistant/backup.py` | WAL-safe backup export, SHA-256 verification, and empty-directory-only restore (restored graphs default to `binding_verified: false`). |
 | `lindy_assistant/discovery.py` | Multi-signal related-page discovery built on `PageIndex` (never echoes `exclude`). |
 | `lindy_assistant/tools.py` | Manages `tine`, `caelune`, `lindy_engine`, and `quickkv` with layered status (`configured` / `path_exists` / `executable` / `functional`). |
-| `lindy_assistant/adapters/tine.py` | Read-only Tine Beta CLI adapter (timeout protection, `DEVNULL` stdin, never kills running desktop app). |
+| `lindy_assistant/adapters/tine.py` | Read-only Tine Beta CLI adapter (`tine.cli/1` contract parsers, layered `probe_capabilities()`, timeout protection, `DEVNULL` stdin, never kills running desktop app). |
+| `lindy_assistant/local_llm.py` | Optional, default-OFF, loopback-only OpenAI-compatible helper (pure stdlib `urllib.request`, no proxies/redirects, stores only `api_key_env`, advisory IDs/labels only). |
 | `lindy_assistant/adapters/quickkv.py` | Read-only QuickKV CLI adapter (`--read-only --json`, `QKV_READ_ONLY=1`) with fail-closed `data_root`/`mode` validation and response `profile.root` verification to prevent fallback to an active desktop instance. |
 | `scripts/install.py` | Cross-platform stdlib Skill installer/uninstaller (Windows junctions via `install.ps1`, POSIX symlinks via `install.sh`). Links only the single physical source `<PROJECT_ROOT>/LindyAssistant`; never copies just `SKILL.md` or touches user data. |
 | `scripts/setup_check.py` | Standalone read-only environment and client-link checker. |

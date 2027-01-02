@@ -34,7 +34,8 @@
 | `lindy_assistant/backup.py` | WAL 安全备份导出、SHA-256 校验与空目录安全恢复（恢复后默认标记图谱 `binding_verified: false`） |
 | `lindy_assistant/discovery.py` | 基于核心笔记的多维关联发现（复用 `PageIndex`，不回显 `exclude`） |
 | `lindy_assistant/tools.py` | 纳管 `tine`、`caelune`、`lindy_engine`、`quickkv`；分层报告 `configured` / `path_exists` / `executable` / `functional` |
-| `lindy_assistant/adapters/tine.py` | Tine Beta CLI 只读适配器（超时保护、`DEVNULL` stdin、不终止已有桌面实例） |
+| `lindy_assistant/adapters/tine.py` | Tine Beta CLI 只读适配器（`tine.cli/1` 契约解析、分层 `probe_capabilities()`、超时保护、`DEVNULL` stdin、不终止已有桌面实例） |
+| `lindy_assistant/local_llm.py` | 可选、默认关闭、仅限本机回环的 OpenAI 兼容辅助模块（纯标准库 `urllib.request`，禁用代理/重定向，仅存 `api_key_env`，只返回建议性 ID/标签） |
 | `lindy_assistant/adapters/quickkv.py` | QuickKV CLI 只读适配器（强制 `--read-only --json`、`QKV_READ_ONLY=1`），含 `data_root`/`mode` 强校验与响应 `profile.root` 核验，防止静默回退到活动桌面实例 |
 | `scripts/setup_check.py` | 独立于 Skill 联接的部署与联接检查脚本（物理只读） |
 

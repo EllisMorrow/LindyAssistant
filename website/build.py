@@ -194,6 +194,36 @@ def render_comparison_rows(rows: list[dict]) -> str:
     return "\n".join(out)
 
 
+def render_feature_overview(lang: str) -> str:
+    """Render shared bilingual Feature Overview cards directly from docs/feature_overview.json."""
+    fo_path = REPO_ROOT / "docs" / "feature_overview.json"
+    if not fo_path.is_file():
+        return ""
+    items = json.loads(fo_path.read_text(encoding="utf-8"))
+    zh = lang.lower().startswith("zh")
+    suffix = ".zh-CN.md" if zh else ".md"
+    doc_base = "https://github.com/EllisMorrow/LindyAssistant/blob/main/"
+    out: list[str] = []
+    for it in items:
+        tier_cls = f"fo-tier-{esc(it['tier'])}"
+        name = esc(it["name_zh"] if zh else it["name_en"])
+        tier_lbl = esc(it["tier_zh"] if zh else it["tier_en"])
+        desc = esc(it["desc_zh"] if zh else it["desc_en"])
+        prompt = esc(it["prompt_zh"] if zh else it["prompt_en"])
+        doc_key = str(it.get("doc") or "CLI-REFERENCE")
+        doc_url = doc_base + ("LindyAssistant/LEARNING_GUIDE" if doc_key == "LEARNING_GUIDE" else f"docs/{doc_key}") + suffix
+        doc_lbl = "说明" if zh else "Docs"
+        out.append(
+            f'<article class="fo-card">'
+            f'<div class="fo-head"><h3>{name}</h3><span class="fo-badge {tier_cls}">{tier_lbl}</span></div>'
+            f'<p class="fo-desc">{desc}</p>'
+            f'<p class="fo-prompt">“{prompt}”</p>'
+            f'<a class="fo-link" href="{esc(doc_url)}" target="_blank" rel="noopener noreferrer">{doc_lbl} ↗</a>'
+            f'</article>'
+        )
+    return "\n".join(out)
+
+
 def render_capabilities(groups: list[dict]) -> str:
     out = []
     for g in groups:
@@ -435,6 +465,20 @@ def render_locale_page(template: str, data: dict) -> str:
             ]
         ),
         "{{CMP_FOOTNOTE}}": esc(data["comparison"]["footnote"]),
+        "{{FO_EYEBROW}}": "功能全景" if data["lang"].startswith("zh") else "Feature Overview",
+        "{{FO_TITLE}}": "开箱即用，按需增强" if data["lang"].startswith("zh") else "Ready out of the box. Optional when you grow.",
+        "{{FO_LEAD}}": (
+            "一屏了解全部内置与可选能力。所有可选扩展均默认关闭，基础功能开箱即用。"
+            if data["lang"].startswith("zh")
+            else "See every built-in and optional capability at a glance. All optional helpers default off; core knowledge tools work out of the box."
+        ),
+        "{{FO_CARDS}}": render_feature_overview(data["lang"]),
+        "{{FO_DOC_URL}}": (
+            "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/FEATURE-OVERVIEW.zh-CN.md"
+            if data["lang"].startswith("zh")
+            else "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/FEATURE-OVERVIEW.md"
+        ),
+        "{{FO_DOC_LABEL}}": "查看完整功能全景文档" if data["lang"].startswith("zh") else "Read full Feature Overview",
         "{{CAP_EYEBROW}}": esc(data["capabilities"]["eyebrow"]),
         "{{CAP_TITLE}}": esc(data["capabilities"]["title"]),
         "{{CAP_LEAD}}": esc(data["capabilities"]["lead"]),

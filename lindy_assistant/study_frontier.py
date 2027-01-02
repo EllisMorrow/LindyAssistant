@@ -29,7 +29,7 @@ from .admission import is_reparse_or_symlink_stat
 from .checkpoints import show_checkpoint
 from .context_links import _load_concept_links_raw, compute_priority_adjustment, load_priority_prefs
 from .locator import PageIndex, _is_within_root
-from .md_parse import normalize_tag
+from .md_parse import normalize_key, normalize_tag
 from .paths import StoragePaths
 from .prep import load_read_coverage
 from .relation_index import (
@@ -356,6 +356,40 @@ def _load_relation_neighbors_for_page(
                 ).fetchone()
                 pk = str(pr[0]) if pr else ""
         if not pk:
+            # v0.13.0: Support unmaterialized virtual concept pages via authorized `refs.target_norm` backlinks.
+            # Never reveal backlinks for explicitly excluded targets (including stem/prefix/alias matches).
+            if rules is not None and classify_page(page_name, rules) == "exclude":
+                return out, meta
+            tn = normalize_key(page_name)
+            if tn:
+                if rules is not None:
+                    ex_p = rconn.execute(
+                        "SELECT page_key, decoded_name FROM pages WHERE decoded_norm = ? OR stem_norm = ? OR rel_noext_norm = ?",
+                        (tn, tn, tn),
+                    ).fetchall()
+                    ex_a = rconn.execute(
+                        "SELECT page_key FROM aliases WHERE alias_norm = ?",
+                        (tn,),
+                    ).fetchall()
+                    if any(
+                        classify_page(str(epk), rules) == "exclude" or classify_page(str(edn), rules) == "exclude"
+                        for epk, edn in ex_p
+                    ) or any(classify_page(str(epk), rules) == "exclude" for (epk,) in ex_a):
+                        return out, meta
+                v_rows = rconn.execute(
+                    "SELECT DISTINCT src_page_key FROM refs WHERE target_norm = ? AND resolved_page_key = '' ORDER BY src_page_key LIMIT 80",
+                    (tn,),
+                ).fetchall()
+                auth_added = 0
+                for (src_k,) in v_rows:
+                    sk = str(src_k)
+                    if not _perm_allowed_cached(rconn, sk, compiled_rules, perm_cache):
+                        continue
+                    out.append((sk, "backlink"))
+                    auth_added += 1
+                    if auth_added >= 40:
+                        meta["sql_truncated"] = 1
+                        break
             return out, meta
 
         # Basic page shape (for nav_entry pass-through detection)
