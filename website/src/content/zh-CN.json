@@ -2,7 +2,7 @@
   "lang": "zh-CN",
   "other_lang": "en",
   "repo": {
-    "version": "v0.11.0",
+    "version": "v0.12.0",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -12,7 +12,7 @@
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md",
     "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.zh-CN.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
-    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.11.0",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.12.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -448,7 +448,7 @@
     "footnote": "实际使用中，很多工作流也可以将通用记忆与基于笔记的个人专家库互补使用。"
   },
   "capabilities": {
-    "eyebrow": "产品核心能力（v0.11.0）",
+    "eyebrow": "产品核心能力（v0.12.0）",
     "title": "轻量、透明、可长期信赖。",
     "lead": "核心仅依赖 Python 3.10+ 标准库与内置 SQLite —— 无需云端托管、常驻后台或重型数据库。",
     "groups": [
@@ -457,7 +457,8 @@
         "title": "让散落多年的笔记稳步派上用场",
         "items": [
           { "title": "个人领域专家助手", "desc": "围绕你的专业方法、案例与权衡取舍开展持续学习。" },
-          { "title": "渐进式知识学习", "desc": "支持按大纲、重点、精读或增量分批准备，不必整库粘贴。" },
+          { "title": "深入主题探索与缺口检查（study-frontier）", "desc": "纯只读四面发现（双链、大纲、块引用/嵌入、反链、标签及按需未链接提及），穿透短目录页触达深层知识（兼容普通 Markdown 兄弟页降级与对话经验）。`--check` 显式报告截断边界（`stop_reasons`/`boundary_pages`）与结构化 `case_evidence_status`，绝不将阅读或上限等同“彻底掌握”（固定 `understanding: unverified_by_program`）。" },
+          { "title": "渐进式知识学习", "desc": "支持按大纲、重点、精读或增量分批准备（`--discover-depth 0..3`），不必整库粘贴。" },
           { "title": "主题语义导航与学习边界", "desc": "按需 `recall --nav` 呈现经验系列（含分支计数）、单跳关联主题及三层主题级边界（`evidence`、`gaps` 与固定为程序未验证的 `understanding`）。叠加 `--brief` 可取得极简领域地图与用户明确 `when`/`limit` 提示（排除 AI 猜测）。" },
           { "title": "上下文关联、总预算与可选优先级", "desc": "按需 `--with-context` 继承父级大纲/标题与实时鉴权 1 跳邻居，跨条目去重并受总字符上限控制；旁路跨来源概念关联（`link-set`/`link-list`/`link-remove`）支持方向语义并纳入备份恢复；可选 `priority_prefs` 与只读 `priority-discover` 默认关闭。" },
           { "title": "多格式适配与智能排除", "desc": "支持 Logseq（文件版）、Tine、Obsidian（v1.9+ YAML）、通用 Markdown 与混合库；自动跳过备份/回收/内部目录且不误删正常归档笔记，支持只读预览检查。" },
@@ -481,9 +482,9 @@
         "tag": "03 · 控制与可迁移",
         "title": "数据始终在你手里",
         "items": [
-          { "title": "五级权限管理", "desc": "排除页面不读、不存、不计数、不回显，撤权即时隔离；QuickKV 调用强制校验显式数据目录，不静默回退到活动桌面实例。" },
+          { "title": "五级权限管理与精准依赖保护", "desc": "排除页面不读、不存、不计数、不回显（含 `task-save` 即时输出脱敏）；块子树依赖校验减少无关兄弟块连带拦截，受限依赖名统一脱敏为 `[restricted]`；QuickKV 调用强制校验显式数据目录。" },
           { "title": "低开销研究准备与证据汇总", "desc": "批量读取自动去重共享块、分页并仅存纯哈希覆盖缓存；同时汇总已有条目、人工纠正与待复核失效项。" },
-          { "title": "研究进度接续", "desc": "单次只读恢复即可带回环境状态、检查点与相关召回。" },
+          { "title": "跨窗口持续学习与进度接续", "desc": "单次只读恢复即可带回环境状态、检查点（`study_stage`、`frontier_remaining`、`pause_reason`）与相关召回；需共享同一本地数据目录（不包含跨设备/云端自动同步）。" },
           { "title": "备份与迁移", "desc": "WAL 安全 ZIP 导出/恢复，支持跨机器平滑迁移。" }
         ]
       }
@@ -554,7 +555,7 @@
       "agent_setup": "AI 部署指南",
       "prompts": "研究提示词",
       "source": "GitHub 源码",
-      "release": "最新 Release (v0.11.0)"
+      "release": "最新 Release (v0.12.0)"
     }
   },
   "faq": {
