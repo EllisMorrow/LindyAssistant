@@ -5,7 +5,7 @@ license: GPL-3.0-only
 compatibility: Requires Python 3.10+ (stdlib + built-in sqlite3) and the companion run_lindy.py + lindy_assistant/ package in the same repository.
 metadata:
   author: EllisMorrow
-  version: "0.13.0"
+  version: "0.14.0"
   homepage: https://github.com/EllisMorrow/LindyAssistant
 ---
 
@@ -28,7 +28,7 @@ metadata:
 | Single page / alias / tag / context · 读单页/查别名/标签/上下文 | `read --page <P> --compact [--outline \| --no-expand --offset <N> --limit-chars <M> \| --all-warnings] [--read-only]` (no file / `virtual_concept` → `index-query --target`) · `index-query --read-only --compact --target <NAME> [--include-backlinks]` / `--tag <T> [--include-children]` / `--mentions <Q>` / `--insights` / `--context --page <P> [--line N\|--block-id ID]` · `cue-list --id <FULL_ID> [--include-stale]`. |
 | View live desktop window / chart · 看盘面/读取当前窗口 | **Visual-first** (skip DB `scan`, recall, help checks, and chart APIs when vision suffices; check `<DATA_ROOT>/USER_TOOLS.md` if present): `python "<REPO_ROOT>/tools/window_capture/cli.py" capture --app openbar\|window --mode standard\|hd\|region --json` → read returned image path once. For chart-only authorization, pass `--privacy-profile chart-only` with `--region`/`--mask`/`--privacy-config` (never assume masks auto-detect all sensitive UI). **Optional exact bars** (only when numbers/stats/verification are requested; replay-safe): `tools/openbar_bars.py`. See [../docs/WINDOW-CAPTURE.md](../docs/WINDOW-CAPTURE.md) · [../docs/OPENBAR-BARS.md](../docs/OPENBAR-BARS.md). |
 | Save / correct / retract memory · 保存/纠正/撤回 | Dedupe via `recall --include-candidates` first. `ingest`/`correct` (`--source-page` or `--dialogue-source`). Revise or `retract --id <FULL_ID> --expected-rev <N> --reason ...` requires full 36-char UUID + latest `--expected-rev <N>` from `recall --id`. |
-| Setup / graph / vault / panel / semantic / backup · 配置/多库/面板/语义/备份 | See [CLI-REFERENCE.md](../docs/CLI-REFERENCE.md): `status [--summary]`, `dashboard [--open\|--text]`, `runtime-calls [--enable\|--disable]`, `doctor`, `vault-list\|show\|add\|init\|remove` (global flags: `--vault <ALIAS>`, `--expect-instance`, `--no-create`, `--session-readonly`), `graph-list\|add\|default\|relocate` (never blind `--force`), `rules-show\|set`, `index-auth` (**all new grants default off; ask user first**), `index-build\|status`, `semantic-status\|install --approve-download\|decline\|idle\|unload` (**ask with model name/size/deps/source first**), `llm-*` (**default off, loopback-only**), `backup-*`, `tool-*`. |
+| Setup / graph / vault / panel / memory / semantic / backup · 配置/多库/面板/记忆库/语义/备份 | See [CLI-REFERENCE.md](../docs/CLI-REFERENCE.md): `status [--summary]`, `dashboard [--with-memory\|--open\|--text\|--clean-snapshots]`, `memory [--open\|--topic T\|--status S\|--clean-snapshots]` (read-only browser; "打开我的记忆库 / 看看你记住了什么"), `runtime-calls [--enable\|--disable]`, `doctor`, `vault-list\|show\|add\|init\|remove` (keep active `--vault`/`LINDY_DATA_ROOT` consistent per window; global flags: `--vault <ALIAS>`, `--expect-instance`, `--no-create`, `--session-readonly`), `graph-list\|add\|default\|relocate` (never blind `--force`), `rules-show\|set`, `index-auth` (**all new grants default off; ask user first**), `index-build\|status`, `semantic-status\|install --approve-download\|decline\|idle\|unload` (**ask with model name/size/deps/source first**), `llm-*` (**default off, loopback-only**), `backup-*`, `tool-*`. |
 | Unrelated chat | Answer directly; do not touch the DB. |
 
 ## 2. Core Workflow Rules

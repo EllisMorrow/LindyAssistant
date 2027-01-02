@@ -6,7 +6,7 @@
 
 A plain-language map of what Lindy Assistant can do, what works out of the box, and what is optional. No CLI memorization required — just talk to your AI agent naturally.
 
-> Covers all built-in and optional capabilities as of `v0.13.0` (`schema v11`, zero new mandatory dependencies).
+> Covers all built-in and optional capabilities as of `v0.14.0` (`schema v11`, zero new mandatory dependencies).
 
 | Category | Status | What It Does | Try Saying | Details |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@ A plain-language map of what Lindy Assistant can do, what works out of the box, 
 | **Optional Local LLM Helper** | Optional (default off) | Default-OFF, loopback-only OpenAI-compatible helper for complex candidate filtering and classification. | *"Use local filtering for this complex research query."* | [CLI-REFERENCE](CLI-REFERENCE.md) |
 | **External Tools & Window Vision** | Optional | Optional Tine CLI, Caelune, QuickKV, and background window screenshot capture (visual-first routing). | *"Read what is currently shown in my desktop chart window."* | [EXTERNAL-TOOLS](EXTERNAL-TOOLS.md) |
 | **Structured Research & Evidence** | Optional | Opt-in quantitative catalog and sidecar evidence tracking kept cleanly separate from personal notes. | *"Check structured research status for this topic."* | [STRUCTURED-RESEARCH](STRUCTURED-RESEARCH.md) |
-| **Local HTML Control Panel** | Built-in | Zero-server, zero-CDN, bilingual light/dark local HTML snapshot for vaults, models, tools, tasks, and calls. | *"Open the Lindy Assistant control panel."* | [CLI-REFERENCE](CLI-REFERENCE.md) |
+| **Local Control Panel & Memory Browser** | Built-in | Zero-server, zero-CDN, bilingual light/dark HTML snapshots for vaults, models, tools, tasks, calls, and read-only knowledge browsing (`memory` / `dashboard --with-memory`). | *"Open my memory browser and control panel."* | [CLI-REFERENCE](CLI-REFERENCE.md) |
 | **Privacy, Scope & Safe Backups** | Built-in | Read-only originals, strict `exclude` protection, persistent scopes, WAL-safe ZIP backups, empty-dir restore. | *"Show my permission scope and backup status."* | [PRIVACY-AND-SECURITY](PRIVACY-AND-SECURITY.md) |
 | **Cross-Agent Handoff** | Built-in | Carry saved findings, sources, and task checkpoints across Codex, Gemini/Antigravity, Claude Code, etc. | *"Continue where the previous AI agent left off."* | [AGENT-ONBOARDING](AGENT-ONBOARDING.md) |
 

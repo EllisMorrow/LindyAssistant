@@ -15,7 +15,7 @@ Start with a question and a few notes. Lindy follows aliases, tags and reference
 
 > Try asking: *“When did I change my mind? Separate the reasons I wrote down at the time from explanations I added later.”*
 
-[![Version](https://img.shields.io/badge/version-v0.13.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.13.0)
+[![Version](https://img.shields.io/badge/version-v0.14.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.14.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.md)
@@ -146,9 +146,15 @@ Different tools overlap in features and make smart tradeoffs for different jobs.
 
 ---
 
-## Core Capabilities (`v0.13.0`) & Use Cases
+## Core Capabilities (`v0.14.0`) & Use Cases
 
-**What’s new in v0.13.0 — Multi-Vault Isolation, Complete Reading, Optional Local LLM & Local Control Panel**:
+**What’s new in v0.14.0 — Read-Only Memory Browser, Control Panel Polish & Accurate Stats *(includes v0.13.1 fixes)***:
+- **Single-file local Memory Browser (`memory` / `dashboard --with-memory`)**: Zero-server, zero-CDN, zero-LLM offline HTML view with 4-layer navigation (KPI panorama, Topics sidebar incl. uncategorized, 30/page paginated filter list, Detail view with conditions/exceptions/sources/cues/authorized links/evolution + copyable review requests). Uses bounded 3-pass keyset pagination (`--before-cursor`) and full-vault authorized SQL `--query` search so stores past 5,000–10,000+ entries remain fully reachable without loading all bodies at once.
+- **Ownership-verified snapshot safety**: Every generated HTML binds a one-way SHA-256 `lindy-owner` tag to `(kind, full_instance_id)`. `--clean-snapshots [--dry-run]` removes **only** verified snapshots belonging to this exact instance (never loose names like `memory_backup.html`, legacy HTML, or other vaults) and refuses to overwrite unowned files.
+- **Accurate knowledge stats & task visibility (`v0.13.1` fix)**: Unified read-only counts across `status`, `status --summary`, `dashboard`, and `memory` now include `status == 'candidate'` items and candidate-only topics, keep manual corrections mutually exclusive, enforce live `ScopeRules`/provenance/`image_evidence` checks, fix false `[restricted]` task redaction, and display `pause_reason` plus friendly task buckets.
+- **Control panel polish**: Balanced 6-column KPIs, Chinese-first model/tool labels with collapsible technical details, localized timestamps, full local paths with Copy button (private local HTML only — chat summaries stay redacted), and optional `total_tokens` column. *Existing users need no DB migration, re-scan, or re-learning (`schema v11` unchanged).*
+
+**Previous highlight (`v0.13.0` — Multi-Vault Isolation, Complete Reading, Optional Local LLM & Local Control Panel)**:
 - **Multi-vault switching & safety**: Lightweight `vaults.json` aliases (`--vault`), instance ID verification (`--expect-instance`), `--no-create`, `--session-readonly`, process-level `LINDY_DATA_ROOT`, explicit `vault-init` (refuses non-empty or raw graph dirs), and canonical symlink/junction `cache_root` collision checks.
 - **Complete reading & virtual concepts**: Unmaterialized concept backlinks via `refs.target_norm` with cursor pagination past large excluded ranges (zero Tine dependency), direct authorized `read --block-id <UUID>`, outline `collapsed_blocks_count` & `unexpanded_block_refs_count`, and collapsed repetitive warnings (`--all-warnings` for raw output).
 - **Optional loopback local LLM & Tine hardening**: Default-OFF, loopback-only OpenAI-compatible helper (`off` / `on_demand` / `smart`, DNS-pinned loopback check, bounded batching, circuit breaker, end-to-end `recall --cards --local-filter` protecting `manual_correction` items) plus `tine.cli/1` contract parsers and layered capability probes.
