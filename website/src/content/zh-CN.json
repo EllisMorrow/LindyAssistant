@@ -2,7 +2,7 @@
   "lang": "zh-CN",
   "other_lang": "en",
   "repo": {
-    "version": "v0.12.0",
+    "version": "v0.13.0",
     "github_url": "https://github.com/EllisMorrow/LindyAssistant"
   },
   "links": {
@@ -12,7 +12,7 @@
     "roadmap": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/ROADMAP.zh-CN.md",
     "prompts": "https://github.com/EllisMorrow/LindyAssistant/blob/main/docs/PROMPTS.zh-CN.md",
     "releases": "https://github.com/EllisMorrow/LindyAssistant/releases",
-    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.12.0",
+    "release_latest": "https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.13.0",
     "license": "https://github.com/EllisMorrow/LindyAssistant/blob/main/LICENSE",
     "contributing": "https://github.com/EllisMorrow/LindyAssistant/blob/main/CONTRIBUTING.md",
     "issues": "https://github.com/EllisMorrow/LindyAssistant/issues",
@@ -448,7 +448,7 @@
     "footnote": "实际使用中，很多工作流也可以将通用记忆与基于笔记的个人专家库互补使用。"
   },
   "capabilities": {
-    "eyebrow": "产品核心能力（v0.12.0）",
+    "eyebrow": "产品核心能力（v0.13.0）",
     "title": "轻量、透明、可长期信赖。",
     "lead": "核心仅依赖 Python 3.10+ 标准库与内置 SQLite —— 无需云端托管、常驻后台或重型数据库。",
     "groups": [
@@ -555,7 +555,7 @@
       "agent_setup": "AI 部署指南",
       "prompts": "研究提示词",
       "source": "GitHub 源码",
-      "release": "最新 Release (v0.12.0)"
+      "release": "最新 Release (v0.13.0)"
     }
   },
   "faq": {
