@@ -711,9 +711,26 @@ def _main_impl(argv: list[str] | None = None) -> int:
     p_dash.add_argument("--out", default=None, help="Explicit output HTML path outside repo.")
     p_dash.add_argument("--open", action="store_true", help="Open generated HTML in the default browser via file:// URI.")
     p_dash.add_argument("--deep", action="store_true", help="Run deep external tool capability probes.")
+    p_dash.add_argument("--with-memory", action="store_true", help="Also generate linked read-only Memory Browser HTML snapshot.")
+    p_dash.add_argument("--clean-snapshots", action="store_true", help="Delete only ownership-verified snapshots for this instance in cache.")
+    p_dash.add_argument("--dry-run", action="store_true", help="Preview --clean-snapshots without deleting any files.")
     p_dash.add_argument("--text", action="store_true", help="Print compact text summary instead of writing HTML.")
     _add_data_args(p_dash)
     p_dash.add_argument("--json", action="store_true")
+
+    p_mem = sub.add_parser("memory", help="Generate read-only single-file local Memory Browser HTML (no server, no CDN).")
+    p_mem.add_argument("--graph", default=None)
+    p_mem.add_argument("--out", default=None, help="Explicit output HTML path outside repo.")
+    p_mem.add_argument("--open", action="store_true", help="Open generated HTML in the default browser via file:// URI.")
+    p_mem.add_argument("--topic", default="", help="Optional topic filter (applied in SQL before body load).")
+    p_mem.add_argument("--status", default="", help="Optional status filter (current/all/formal/correction/candidate/needs_review/superseded/withdrawn).")
+    p_mem.add_argument("--query", default="", help="Optional full-vault authorized SQL keyword search.")
+    p_mem.add_argument("--before-cursor", dest="before_cursor", default="", help="Keyset cursor to load the next older history batch.")
+    p_mem.add_argument("--max-items", type=int, default=2000, help="Max items per view (1..5000).")
+    p_mem.add_argument("--clean-snapshots", action="store_true", help="Delete only ownership-verified snapshots for this instance in cache.")
+    p_mem.add_argument("--dry-run", action="store_true", help="Preview --clean-snapshots without deleting any files.")
+    _add_data_args(p_mem)
+    p_mem.add_argument("--json", action="store_true")
 
     p_rcalls = sub.add_parser("runtime-calls", help="Read or toggle optional privacy-safe per-instance invocation log (default OFF).")
     p_rcalls.add_argument("--limit", type=int, default=40)
@@ -1234,6 +1251,7 @@ def _main_impl(argv: list[str] | None = None) -> int:
         or (args.cmd == "structured-cache" and getattr(args, "action", "") != "status")
         or (args.cmd == "structured-backup" and getattr(args, "action", "") != "verify")
         or (args.cmd == "runtime-calls" and (bool(getattr(args, "enable", False)) or bool(getattr(args, "disable", False))))
+        or (args.cmd in ("dashboard", "memory") and bool(getattr(args, "clean_snapshots", False)) and not bool(getattr(args, "dry_run", False)))
     )
     if session_ro and _ro_blocked:
         print(json.dumps({"ok": False, "status": "session_readonly", "error": "session_readonly_mode", "cmd": args.cmd}, ensure_ascii=False))
@@ -1482,15 +1500,95 @@ def _main_impl(argv: list[str] | None = None) -> int:
         print(json.dumps({"ok": True, **read_runtime_calls(rc_paths, limit=int(args.limit))}, ensure_ascii=False, indent=2))
         return 0
 
+    if args.cmd == "memory":
+        import webbrowser
+        from .memory_browser import (
+            clean_owned_snapshots,
+            collect_memory_snapshot,
+            default_memory_path,
+            write_memory_browser,
+        )
+
+        m_paths = resolve_paths(args.data_root, trial=args.trial)
+        if getattr(args, "clean_snapshots", False):
+            res_cl = clean_owned_snapshots(m_paths, dry_run=bool(getattr(args, "dry_run", False)))
+            print(json.dumps(res_cl, ensure_ascii=False))
+            return 0 if res_cl.get("ok") else 2
+        m_lang = os.environ.get("LINDY_LANG", "zh-CN")
+        snap_m = collect_memory_snapshot(
+            m_paths,
+            graph_arg=args.graph,
+            topic_filter=str(args.topic or ""),
+            status_filter=str(args.status or ""),
+            query_text=str(getattr(args, "query", "") or ""),
+            before_cursor=str(getattr(args, "before_cursor", "") or ""),
+            max_items=int(args.max_items),
+        )
+        if snap_m.get("error") in ("invalid_cursor", "graph_not_found", "rules_unreadable", "rules_missing_unexpectedly"):
+            print(json.dumps({"ok": False, "status": snap_m["error"], "error": snap_m["error"]}, ensure_ascii=False))
+            return 2
+        if session_ro:
+            cnt = snap_m["counts"]
+            print(json.dumps({
+                "ok": bool(snap_m.get("available")),
+                "status": "session_readonly_text_only",
+                "available": bool(snap_m.get("available")),
+                "error": snap_m.get("error", ""),
+                "counts": cnt,
+                "truncated": bool(snap_m.get("truncated")),
+                "summary": (
+                    f"memory current={cnt['current_total']} "
+                    f"(formal={cnt['formal']} [excl_corr={cnt['formal_excl_correction']}, corr={cnt['correction']}], "
+                    f"cand={cnt['candidate']}) topics={cnt['topics']} review={cnt['needs_review']}"
+                ),
+            }, ensure_ascii=False))
+            return 0
+        out_mp = Path(args.out) if args.out else default_memory_path(m_paths, str(snap_m.get("instance_short") or "default"))
+        # Link back to sibling dashboard_<inst>.html if it already exists
+        from .dashboard import default_dashboard_path
+        dash_cand = Path(os.path.abspath(out_mp)).parent / default_dashboard_path(m_paths, {"vault": {"instance_short": snap_m.get("instance_short") or "default"}}).name
+        if dash_cand.is_file():
+            snap_m["dashboard_href"] = dash_cand.name
+        ok_m, info_m = write_memory_browser(m_paths, snap_m, out_path=out_mp, default_lang=m_lang, session_ro=session_ro)
+        if not ok_m:
+            print(json.dumps({"ok": False, **info_m}, ensure_ascii=False))
+            return 2
+        opened_m = False
+        if args.open:
+            try:
+                opened_m = bool(webbrowser.open(Path(str(info_m["path"])).resolve().as_uri()))
+            except Exception:
+                opened_m = False
+        print(json.dumps({"ok": True, **info_m, "counts": snap_m["counts"], "opened": opened_m}, ensure_ascii=False))
+        return 0
+
     if args.cmd == "dashboard":
         import webbrowser
-        from .dashboard import write_dashboard_snapshot
+        from .dashboard import default_dashboard_path, write_dashboard_snapshot
+        from .memory_browser import (
+            clean_owned_snapshots,
+            collect_memory_snapshot,
+            default_memory_path,
+            write_memory_browser,
+        )
         from .runtime_status import collect_runtime_status, format_status_summary
 
         d_paths = resolve_paths(args.data_root, trial=args.trial)
+        if getattr(args, "clean_snapshots", False):
+            res_cl = clean_owned_snapshots(d_paths, dry_run=bool(getattr(args, "dry_run", False)))
+            print(json.dumps(res_cl, ensure_ascii=False))
+            return 0 if res_cl.get("ok") else 2
         d_src = "explicit_or_vault" if (args.data_root is not None) else ("env_LINDY_DATA_ROOT" if os.environ.get("LINDY_DATA_ROOT", "").strip() else "default_bootstrap")
         d_lang = os.environ.get("LINDY_LANG", "zh-CN")
-        snap = collect_runtime_status(d_paths, graph_arg=args.graph, session_ro=session_ro, deep_probe=bool(args.deep), source_label=d_src)
+        want_html = (not args.text) and (not session_ro)
+        snap = collect_runtime_status(
+            d_paths,
+            graph_arg=args.graph,
+            session_ro=session_ro,
+            deep_probe=bool(args.deep),
+            source_label=d_src,
+            include_full_paths=want_html,
+        )
         if args.text:
             txt_s = format_status_summary(snap, lang=d_lang)
             if args.json:
@@ -1502,8 +1600,53 @@ def _main_impl(argv: list[str] | None = None) -> int:
             txt_s = format_status_summary(snap, lang=d_lang)
             print(json.dumps({"ok": True, "status": "session_readonly_text_only", "health": snap["health"], "summary": txt_s}, ensure_ascii=False))
             return 0
-        out_p = Path(args.out) if args.out else None
-        ok_d, info_d = write_dashboard_snapshot(d_paths, snap, out_path=out_p, default_lang=d_lang, session_ro=session_ro)
+        out_p = Path(args.out) if args.out else default_dashboard_path(d_paths, snap)
+        out_p_abs = Path(os.path.abspath(out_p.expanduser()))
+        mem_href = ""
+        mem_info: dict[str, object] | None = None
+        if getattr(args, "with_memory", False):
+            from .dashboard import verify_snapshot_ownership
+            from .memory_browser import _validate_safe_out_path
+
+            # Preflight BOTH target safety/ownership AND memory snapshot health before ANY write!
+            res_dp, err_dp = _validate_safe_out_path(out_p_abs, REPO_ROOT)
+            if err_dp or res_dp is None:
+                print(json.dumps({"ok": False, "status": "unsafe_output_path", "error": err_dp or "unsafe_output_path"}, ensure_ascii=False))
+                return 2
+            full_inst_d = read_instance_id(d_paths) or ""
+            inst_s = str(snap.get("vault", {}).get("instance_short") or (full_inst_d[:8] if full_inst_d else "uninit"))
+            if res_dp.exists():
+                ok_do, why_do, _st_do = verify_snapshot_ownership(
+                    res_dp,
+                    expected_inst_short=inst_s,
+                    expected_full_instance_id=full_inst_d,
+                    expected_kind="dashboard",
+                )
+                if not ok_do:
+                    print(json.dumps({"ok": False, "status": "unsafe_output_path", "error": "refuse_overwrite_unowned_file", "reason": why_do}, ensure_ascii=False))
+                    return 2
+            mem_out = (out_p_abs.parent / default_memory_path(d_paths, inst_s).name) if args.out else default_memory_path(d_paths, inst_s)
+            snap_m = collect_memory_snapshot(
+                d_paths,
+                graph_arg=args.graph,
+                dashboard_href=out_p_abs.name,
+            )
+            if snap_m.get("error") in ("invalid_cursor", "graph_not_found", "rules_unreadable", "rules_missing_unexpectedly"):
+                print(json.dumps({"ok": False, "status": snap_m["error"], "error": snap_m["error"]}, ensure_ascii=False))
+                return 2
+            ok_m, info_m = write_memory_browser(d_paths, snap_m, out_path=mem_out, default_lang=d_lang, session_ro=session_ro)
+            if not ok_m:
+                print(json.dumps({"ok": False, **info_m}, ensure_ascii=False))
+                return 2
+            mem_href = Path(str(info_m["path"])).name
+            mem_info = info_m
+        else:
+            existing_mem = default_memory_path(d_paths, str(snap.get("vault", {}).get("instance_short") or "default"))
+            if Path(os.path.abspath(existing_mem)).parent == out_p_abs.parent and existing_mem.is_file():
+                mem_href = existing_mem.name
+        ok_d, info_d = write_dashboard_snapshot(
+            d_paths, snap, out_path=out_p, default_lang=d_lang, memory_href=mem_href, session_ro=session_ro
+        )
         if not ok_d:
             print(json.dumps({"ok": False, **info_d}, ensure_ascii=False))
             return 2
@@ -1513,7 +1656,13 @@ def _main_impl(argv: list[str] | None = None) -> int:
                 opened = bool(webbrowser.open(Path(str(info_d["path"])).resolve().as_uri()))
             except Exception:
                 opened = False
-        print(json.dumps({"ok": True, **info_d, "opened": opened}, ensure_ascii=False))
+        resp_d: dict[str, object] = {"ok": True, **info_d, "opened": opened}
+        if mem_info is not None:
+            resp_d["memory_path"] = mem_info.get("path")
+            resp_d["memory_bytes"] = mem_info.get("bytes")
+            resp_d["memory_item_count"] = mem_info.get("item_count")
+            resp_d["memory_truncated"] = mem_info.get("truncated")
+        print(json.dumps(resp_d, ensure_ascii=False))
         return 0
 
     if args.cmd == "status":
@@ -1532,7 +1681,13 @@ def _main_impl(argv: list[str] | None = None) -> int:
         env = inspect_env_state(paths)
         instance_id = env["instance_id"]
         glist = list_graphs(paths)
-        default_graph = next((g for g in glist if g.get("is_default")), None)
+        if args.graph:
+            default_graph = next((g for g in glist if g.get("name") == args.graph or g.get("graph_id") == args.graph), None)
+            if default_graph is None:
+                print(json.dumps({"ok": False, "status": "graph_not_found", "error": "graph_not_found", "graph": args.graph}, ensure_ascii=False))
+                return 2
+        else:
+            default_graph = next((g for g in glist if g.get("is_default")), None)
         raw_tools = probe_tools(paths, deep=args.deep)
         if args.deep:
             tools_out = raw_tools
@@ -1568,8 +1723,32 @@ def _main_impl(argv: list[str] | None = None) -> int:
         if isinstance(ip, dict) and ip.get("should_prompt"):
             out_st["semantic_install_prompt"] = ip
         if default_graph and default_graph.get("graph_id"):
+            from .runtime_status import _safe_knowledge_counts
+            import sqlite3 as _st_sqlite
+
             dgid = str(default_graph["graph_id"])
             rel_rules, rel_r_st = load_persisted_rules_checked(paths.data_root, dgid)
+            _rules_bad = rel_r_st == "rules_unreadable"
+            _rules_err = "rules_unreadable" if _rules_bad else ""
+            if rel_r_st == "missing" and paths.state_db.is_file():
+                _rconn = None
+                try:
+                    _rconn = _st_sqlite.connect(f"{paths.state_db.resolve().as_uri()}?mode=ro", uri=True)
+                    if has_unexpected_missing_rules(_rconn, dgid):
+                        _rules_bad = True
+                        _rules_err = "rules_missing_unexpectedly"
+                except _st_sqlite.Error:
+                    pass
+                finally:
+                    if _rconn is not None:
+                        _rconn.close()
+            out_st["knowledge"] = _safe_knowledge_counts(
+                paths,
+                dgid,
+                effective_rules=rel_rules,
+                rules_unreadable=_rules_bad,
+                rules_error=_rules_err,
+            )
             if rel_r_st == "rules_unreadable":
                 out_st["relation_index"] = {
                     "exists": True,

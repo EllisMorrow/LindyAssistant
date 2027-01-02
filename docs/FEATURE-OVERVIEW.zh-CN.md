@@ -6,7 +6,7 @@
 
 用通俗语言一图了解林迪助手能做什么、哪些开箱即用、哪些属于可选增强。无需背诵 CLI 参数——直接用自然语言跟 AI 对话即可。
 
-> 覆盖截至 `v0.13.0` 的全部内置与可选能力（保持 `schema v11` 与零新增强制依赖）。
+> 覆盖截至 `v0.14.0` 的全部内置与可选能力（保持 `schema v11` 与零新增强制依赖）。
 
 | 功能分类 | 状态 | 一句话用途 | 自然语言示例 | 详情 |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@
 | **可选回环本地模型辅助** | 可选（默认关闭） | 默认关闭、仅限本机回环的 OpenAI 兼容辅助，用于复杂筛选与分类。 | “这次复杂检索启用本地模型筛选，不可用则自动退回。” | [CLI-REFERENCE](CLI-REFERENCE.zh-CN.md) |
 | **外置工具与后台视觉读取** | 可选扩展 | 按需接入 Tine CLI、Caelune、QuickKV 及后台窗口视觉截图工具。 | “看一下我行情软件当前标签页的盘面。” | [EXTERNAL-TOOLS](EXTERNAL-TOOLS.zh-CN.md) |
 | **结构化研究与证据追溯** | 可选扩展 | 可选接入量化数据与证据追踪，与个人主观经验库保持清晰边界。 | “先检查这个主题的结构化研究状态再汇总证据。” | [STRUCTURED-RESEARCH](STRUCTURED-RESEARCH.zh-CN.md) |
-| **单文件本地 HTML 控制面板** | 内置 | 零服务端、零外网、深浅色与中英切换快照，一屏总览库/模型/工具/任务。 | “打开林迪助手控制面板。” | [CLI-REFERENCE](CLI-REFERENCE.zh-CN.md) |
+| **本地控制面板与只读记忆库浏览器** | 内置 | 零服务端、零外网、深浅色与中英切换的单文件快照：总览库/模型/工具/任务/调用，并支持分页浏览已授权知识（`memory` / `dashboard --with-memory`）。 | “打开我的记忆库和控制面板。” | [CLI-REFERENCE](CLI-REFERENCE.zh-CN.md) |
 | **隐私分级、权限与安全备份** | 内置 | 原始笔记只读、`exclude` 绝对保护、WAL 安全备份、仅空目录恢复校验。 | “查看当前权限边界和最近一次备份状态。” | [PRIVACY-AND-SECURITY](PRIVACY-AND-SECURITY.zh-CN.md) |
 | **跨 Agent 接续与可迁移性** | 内置 | 在 Codex、Gemini/Antigravity、Claude Code 等客户端间接续已保存成果与断点。 | “接续上一个 AI 的研究进度。” | [AGENT-ONBOARDING](AGENT-ONBOARDING.zh-CN.md) |
 

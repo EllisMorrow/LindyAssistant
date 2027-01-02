@@ -2,6 +2,22 @@
 
 # 更新日志
 
+## v0.14.0 *（已统一纳入 v0.13.1 修复）*
+
+- **知识统计口径修正与任务可见性修复（`v0.13.1` 修复）**（`status`、`status --summary`、`dashboard` 与 `memory` 共用同一套只读权威口径；纯 Python 3.10+ 标准库，`schema v11` 不变，零新增强制依赖）：
+  - 修复 `_safe_knowledge_counts()` 误按 `status == 'active'` 过滤而漏计全部 `status == 'candidate'` 候选知识及候选专属主题的问题。现在 `formal_excl_correction`、`correction`、`candidate` 互斥相加等于 `current_total`；`formal` 明确包含人工纠偏；旧表 `manual_corrections` 单独统计不重复计数；`needs_review`（`stale`）与历史记录（`superseded`、`withdrawn`、其他）单独列示。数据库或规则不可读时诚实返回 `available: false` 与 `stats_error`，绝不伪造 `0`。
+  - 修复 `runtime_status.py` 调用 `list_checkpoints()` 时未传 `conn=` 与 `effective_rules=` 导致的合法任务误显示 `[受权限保护]` 问题，真正受限的任务继续保持脱敏；补充 `pause_reason`、`study_stage_count` 及诚实任务分桶（`active`、`paused`、`waiting_verify`、`completed`、`other`）。
+  - 新增批量 SQL `_blocked_knowledge_ids()`（零 N+1 查询），按实时 `ScopeRules` 与 `catalog_state` 统一过滤统计、主题、最近条目与记忆库浏览器。
+- **单文件本地只读记忆库浏览器（`v0.14.0`）**：
+  - 新增 `lindy_assistant/memory_browser.py` 与 `memory [--graph G] [--out PATH] [--open] [--topic T] [--status S] [--query Q] [--before-cursor C] [--max-items 2000] [--clean-snapshots [--dry-run]]`：零服务端/零端口/零 CDN/零模型调用，动态 SHA-256 `script-src` CSP，HTML+JSON 双重转义防 XSS，四层浏览结构（统计总览与分布条、主题导航含未分类、每页 30 条分页筛选列表、详情页含条件/例外/出处/线索/已授权关联/演进链、“复制给助手的审核请求”与手动复制兜底、返回滚动位置保留与 `Escape`/`Enter`/`Space` 键盘操作）。
+  - 有界三阶段 SQL 加载与稳定游标分页（`COALESCE(NULLIF(updated_at,''), created_at) DESC, knowledge_id DESC`）：先用轻量元数据算出全库精确 `counts`/`topics`，再按批只读 `max_items + 1` 条已授权正文（自动化测试覆盖 `5,200+` 条分 6 批遍历；另行合成基准实测 `10,200/10,200` 唯一零遗漏零重复），并提供 `--query` 全库授权 SQL 搜索。界面显式区分全库当前总量、当前已载入数量、当前筛选数量及批次筛选 vs 全库搜索；指向当前批次之外已授权条目的关联仅显示安全 `unloaded` 续查按钮，绝不泄露受限内容。
+  - 可验证归属的快照管理：生成 HTML 内嵌绑定 `(kind, full_instance_id)` 的单向 SHA-256 `lindy-owner` 元数据。`clean_owned_snapshots()` **仅清理**当前实例精确规范文件名且归属校验通过的快照（绝不误删 `memory_backup.html` 等同名用户文件、旧版无标记快照、其他实例快照、伪造标记文件、软链或联接），支持 `--dry-run` 预览，删除前再次核对 `lstat` 签名。`write_dashboard_snapshot()` 与 `write_memory_browser()` 拒绝覆盖归属不明、旧版或其他实例的 HTML 文件。
+  - 新增 `dashboard --with-memory`（生成并互链 `dashboard_<inst>.html` 与 `memory_<inst>.html`），并在 `--session-readonly` 下严格只返回文本摘要、拦截真实删除（允许 `--dry-run` 只读预览）。
+  - 修正 `docs/CLI-REFERENCE*.md` 中 `recall --local-filter auto` 触发阈值描述，与实际代码一致（`SMART_MIN_CANDIDATES = 5`、`SMART_MIN_CHARS = 600` 简单规模启发式规则）。
+- **控制面板易用性升级（`v0.14.0`）**：
+  - 6 栏响应式 KPI 卡片、分布堆叠条、最近记忆概览、本地可读时间格式、独立“记忆库”入口卡片、中文优先的模型/工具名称与折叠技术详情、任务分桶与 `pause_reason` 展示，以及调用表按需显示 `本地Tokens` 列。
+  - 仅在用户私有的本地 HTML 面板中显示完整真实路径（`data_root_full`、`cache_root_full`）并提供“复制路径”按钮；聊天摘要（`status --summary`）与复制的诊断文本继续脱敏。
+
 ## v0.13.0
 
 - **多知识库隔离、完整读取、可选本地模型协作与本地控制面板**（纯 Python 3.10+ 标准库，保持 `schema v11`、`REL_INDEX_VERSION=1` 与零新增强制依赖，现有知识库无需迁移或强制重扫）。

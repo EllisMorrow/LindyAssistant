@@ -2,6 +2,22 @@
 
 # Changelog
 
+## v0.14.0 *(includes v0.13.1 fixes)*
+
+- **Accurate Knowledge Statistics & Task Visibility (`v0.13.1` fix)** (unified read-only source of truth across `status`, `status --summary`, `dashboard`, and `memory`; pure Python 3.10+ stdlib, `schema v11` unchanged, zero new mandatory dependencies):
+  - Fixed `_safe_knowledge_counts()` silently dropping `status == 'candidate'` rows and candidate-only topics. Mutually exclusive buckets (`formal_excl_correction`, `correction`, `candidate`) now sum exactly to `current_total`; `formal` explicitly includes manual corrections; legacy `manual_corrections` tracked separately without double-counting; `needs_review` (`stale`) and history (`superseded`, `withdrawn`, other) stay separate. Returns `available: false` + `stats_error` on DB/rules failure instead of faking `0`.
+  - Fixed `runtime_status.py` calling `list_checkpoints()` without `conn=` or `effective_rules=`, eliminating false `restricted_free_text` redaction on authorized tasks while keeping genuinely restricted tasks protected; exposes `pause_reason`, `study_stage_count`, and honest task status buckets (`active`, `paused`, `waiting_verify`, `completed`, `other`).
+  - Added bulk `_blocked_knowledge_ids()` SQL filtering (zero N+1 queries) enforcing live `ScopeRules` and `catalog_state` across counts, topics, recent items, and the Memory Browser.
+- **Single-File Local Read-Only Memory Browser (`v0.14.0`)**:
+  - Added `lindy_assistant/memory_browser.py` and `memory [--graph G] [--out PATH] [--open] [--topic T] [--status S] [--query Q] [--before-cursor C] [--max-items 2000] [--clean-snapshots [--dry-run]]`: pure stdlib, zero server/ports/CDN/LLM calls, dynamic SHA-256 `script-src` CSP, HTML+JSON XSS escaping, 4-layer navigation (KPI panorama + distribution bar, Topics sidebar incl. uncategorized, 30/page paginated filter list, Detail view with conditions/exceptions/sources/cues/authorized links/evolution + copy-request button with manual fallback + scroll preservation + Escape/Enter/Space).
+  - Bounded 3-pass SQL loading with stable keyset cursor (`COALESCE(NULLIF(updated_at,''), created_at) DESC, knowledge_id DESC`): computes exact global `counts`/`topics` from lightweight metadata first, loads only `max_items + 1` authorized bodies per batch (automated test walks `5,200+` items across 6 batches; separate synthetic benchmark verified `10,200/10,200` unique with zero omissions/duplicates across 6 batches), and adds `--query` full-vault authorized SQL search. Explicitly distinguishes vault total, loaded count, filtered count, and batch vs full-vault search scope; authorized links outside the current batch render as copyable `unloaded` placeholders without leaking restricted items.
+  - Ownership-verified snapshot management: embeds one-way SHA-256 `lindy-owner` metadata bound to `(kind, full_instance_id)`. `clean_owned_snapshots()` deletes **only** verified snapshots matching this exact instance's canonical names (never loose names like `memory_backup.html`, legacy HTML, other vaults, forged meta, symlinks, or junctions), supports `--dry-run`, and re-checks `lstat` signatures before unlink. `write_dashboard_snapshot()` and `write_memory_browser()` refuse to overwrite unowned, legacy, or other-instance HTML files.
+  - Added `dashboard --with-memory` (writes and cross-links `dashboard_<inst>.html` and `memory_<inst>.html`) and strict `--session-readonly` text-only fallback / deletion blocking (`--dry-run` remains allowed read-only).
+  - Aligned `docs/CLI-REFERENCE*.md` `recall --local-filter auto` threshold with actual code (`SMART_MIN_CANDIDATES = 5`, `SMART_MIN_CHARS = 600` heuristic).
+- **Control Panel Usability Polish (`v0.14.0`)**:
+  - Balanced 6-column KPI grid, stacked distribution bar, recent-items overview, localized human-readable timestamps, dedicated Memory Browser section, Chinese-first model/tool labels with collapsible technical details, task buckets & `pause_reason`, and optional `total_tokens` column in the calls table.
+  - Shows full local `data_root_full` and `cache_root_full` paths **only** inside the private local HTML panel with a Copy Path button; chat summaries (`status --summary`) and copied diagnostic text stay redacted.
+
 ## v0.13.0
 
 - **Multi-Vault Isolation, Complete Reading, Optional Local LLM & Local Control Panel** (pure Python 3.10+ stdlib, `schema v11` and `REL_INDEX_VERSION=1` unchanged, zero new mandatory dependencies, no migration or forced re-scan required for existing stores).

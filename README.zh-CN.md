@@ -15,7 +15,7 @@
 
 > 试着问：*“我在哪些情况下推翻了以前的判断？请把当时写下的理由和事后补充的解释分开。”*
 
-[![版本](https://img.shields.io/badge/version-v0.13.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.13.0)
+[![版本](https://img.shields.io/badge/version-v0.14.0-2563eb)](https://github.com/EllisMorrow/LindyAssistant/releases/tag/v0.14.0)
 [![CI](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EllisMorrow/LindyAssistant/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--only-ea580c)](LICENSE)
 [![核心](https://img.shields.io/badge/core-Python%203.10%2B%20stdlib-0f766e)](docs/INSTALLATION.zh-CN.md)
@@ -146,9 +146,15 @@ python3 scripts/install.py --client auto
 
 ---
 
-## 核心能力（`v0.13.0`）与适用场景
+## 核心能力（`v0.14.0`）与适用场景
 
-**v0.13.0 核心更新 —— 多知识库隔离、完整读取、可选本地模型协作与本地控制面板**：
+**v0.14.0 核心更新 —— 本地只读记忆库浏览器、控制面板易用性优化与统计修复 *（已纳入 v0.13.1 修复）***：
+- **单文件本地只读记忆库浏览器（`memory` / `dashboard --with-memory`）**：零服务端、零外网、零大模型调用的离线 HTML 视图，四层浏览（KPI 总览与分布条、主题导航含未分类、每页 30 条筛选列表、详情页含条件/例外/出处/线索/已授权关联/演进链与可复制审核请求）。采用三阶段有界游标分页（`--before-cursor`）与全库授权 SQL 搜索（`--query`），知识超过 5,000～10,000+ 条仍可完整访问且避免全量正文加载。
+- **可验证归属的快照安全管理**：每个生成 HTML 内嵌绑定 `(kind, full_instance_id)` 的单向 SHA-256 `lindy-owner` 标记；`--clean-snapshots [--dry-run]` **仅清理**当前实例精确归属校验通过的快照（绝不误删 `memory_backup.html` 等个人文件、旧版快照或其他实例快照），并拒绝覆盖归属不明的文件。
+- **知识统计与任务展示修复（`v0.13.1` 修复）**：`status`、`status --summary`、`dashboard` 与 `memory` 共用同一只读权威口径，正确统计 `status == 'candidate'` 候选知识及候选专属主题，人工纠偏互斥不重复计数，对齐实时权限/出处/`image_evidence` 校验，消除合法任务误显示 `[受权限保护]` 并展示 `pause_reason` 与友好任务分桶。
+- **控制面板易用性优化**：6 栏 KPI、中文优先模型/工具卡片与折叠技术详情、本地可读时间、仅在私有 HTML 中显示完整真实路径与复制按钮（聊天摘要继续脱敏）以及可选 `本地Tokens` 列。*老用户无需迁移数据库、无需重扫或重新学习（保持 `schema v11`）。*
+
+**上期核心更新（`v0.13.0` —— 多知识库隔离、完整读取、可选本地模型协作与本地控制面板）**：
 - **多知识库切换与隔离防护**：轻量 `vaults.json` 别名（`--vault`）、实例 ID 校验（`--expect-instance`）、`--no-create`、`--session-readonly`、进程级 `LINDY_DATA_ROOT`、显式 `vault-init`（拒绝非空目录与原始笔记目录）以及软链/联接规范化 `cache_root` 冲突拦截。
 - **完整读取与虚拟概念页**：基于 `refs.target_norm` 游标分页查询无独立文件概念的已授权反链（零 Tine 依赖）、`read --block-id <UUID>` 定向读取授权块子树、大纲折叠与未展开引用计数、重复告警自动折叠（`--all-warnings` 查看全量）。
 - **可选回环本地模型与 Tine 适配**：默认关闭、仅限本机回环（含 DNS 解析校验）的 OpenAI 兼容辅助（`off` / `on_demand` / `smart`、有界分批、冷却熔断、端到端 `recall --cards --local-filter` 保护 `manual_correction`）以及 `tine.cli/1` 契约解析与分层探测。

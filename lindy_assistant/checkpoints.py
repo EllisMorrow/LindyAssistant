@@ -393,6 +393,8 @@ def list_checkpoints(
             "updated_by": data.get("updated_by"),
             "completed_count": len(data.get("completed_pages") or []),
             "pending_count": len(data.get("pending_pages") or []),
+            "pause_reason": data.get("pause_reason") or "",
+            "study_stage_count": len(data.get("study_stage") or {}) if isinstance(data.get("study_stage"), dict) else 0,
             "next_step": data.get("next_step"),
         }
         if data.get("restricted_free_text"):
